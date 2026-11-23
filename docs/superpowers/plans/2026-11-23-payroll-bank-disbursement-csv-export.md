@@ -205,17 +205,17 @@ Expected: Exit code 0 tanpa error.
 **Files:**
 - Verify: Seluruh file yang diubah dan ditambahkan.
 
-- [ ] **Step 1: Jalankan seluruh suite pengujian modul payroll**
+- [x] **Step 1: Jalankan seluruh suite pengujian modul payroll**
 
-Run: `pnpm test run apps/hris/src/lib/payroll-export.test.ts apps/hris/src/server/services/payroll-bank-export.test.ts`
+Run: `pnpm test run apps/hris/src/lib/payroll-export.test.ts apps/hris/src/server/services/payroll-bank-export.test.ts apps/hris/src/server/actions/payroll-export.actions.test.ts`
 Expected: PASS semua suite pengujian.
 
-- [ ] **Step 2: Jalankan Typecheck dan Lint Monorepo**
+- [x] **Step 2: Jalankan Typecheck dan Lint Monorepo**
 
 Run: `pnpm typecheck` dan `pnpm lint`
 Expected: Clean pass tanpa error.
 
-- [ ] **Step 3: Verifikasi responsivitas & alur kerja UI di browser**
+- [x] **Step 3: Verifikasi responsivitas & alur kerja UI di browser**
 
 Verifikasi visual bahwa:
 1. Tombol ekspor tersembunyi saat periode `DRAFT`, dan muncul saat periode `CALCULATED`/`APPROVED`/`PUBLISHED`/`LOCKED`.
