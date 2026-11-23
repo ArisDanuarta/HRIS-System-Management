@@ -61,14 +61,14 @@
 **Interfaces:**
 - Model `Asset`: Tambahkan `imageKey String? @map("image_key")`.
 
-- [ ] **Step 1: Perbarui definisi model `Asset` di `packages/db/prisma/schema/sysmgmt.prisma`**
+- [x] **Step 1: Perbarui definisi model `Asset` di `packages/db/prisma/schema/sysmgmt.prisma`**
 Tambahkan field `imageKey String? @map("image_key")` setelah field `notes`.
 
-- [ ] **Step 2: Jalankan migrasi Prisma untuk skema sysmgmt**
+- [x] **Step 2: Jalankan migrasi Prisma untuk skema sysmgmt**
 Jalankan perintah migrasi dev di workspace `@pspk/db`:
 `pnpm --filter @pspk/db exec dotenv -e ../../.env -- prisma migrate dev --name add_asset_image_key`
 
-- [ ] **Step 3: Generate ulang Prisma Client & verifikasi type check**
+- [x] **Step 3: Generate ulang Prisma Client & verifikasi type check**
 Jalankan `pnpm db:generate` dan pastikan Prisma Client mengenali field `imageKey` pada tipe `Asset`.
 
 ---
