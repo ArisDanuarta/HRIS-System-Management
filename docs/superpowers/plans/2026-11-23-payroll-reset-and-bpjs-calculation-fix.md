@@ -45,7 +45,7 @@
 - Consumes: `masterComponents`, `empOverride`, `baseForCalculation`.
 - Produces: Nilai potongan BPJS yang akurat (1-2% dari Gaji Pokok, atau nominal wajar jika override berupa nominal rupiah).
 
-- [ ] **Step 1: Tulis unit test untuk verifikasi kalkulasi BPJS Kesehatan & Ketenagakerjaan**
+- [x] **Step 1: Tulis unit test untuk verifikasi kalkulasi BPJS Kesehatan & Ketenagakerjaan**
 
 Buat file `apps/hris/src/server/services/payroll-calculation-bpjs.test.ts` untuk memvalidasi:
 1. Gaji pokok Rp 12.500.000 tanpa override menghasilkan BPJS Kes Rp 125.000 (1%) dan BPJS TK Rp 250.000 (2%).
@@ -53,12 +53,12 @@ Buat file `apps/hris/src/server/services/payroll-calculation-bpjs.test.ts` untuk
 3. Jika ada override data dummy berupa nominal Rupiah $> 100$ (misal 120.000), sistem defensif menggunakannya sebagai nominal Rp 120.000 dan **TIDAK** mengalikannya lagi sebagai persentase 120.000%.
 4. Total potongan untuk karyawan bergaji 12.5M berada di kisaran ratusan ribu rupiah, bukan miliaran rupiah.
 
-- [ ] **Step 2: Jalankan unit test untuk memastikan kegagalan awal (RED)**
+- [x] **Step 2: Jalankan unit test untuk memastikan kegagalan awal (RED)**
 
 Run: `pnpm test run apps/hris/src/server/services/payroll-calculation-bpjs.test.ts`
 Expected: FAIL (karena implementasi lama mengalikan 120000 sebagai persentase sehingga menghasilkan Rp 15 Miliar).
 
-- [ ] **Step 3: Perbaiki logika `PERCENT_OF_BASE` di `payroll.service.ts` & `seed-dummy.ts`**
+- [x] **Step 3: Perbaiki logika `PERCENT_OF_BASE` di `payroll.service.ts` & `seed-dummy.ts`**
 
 Pembaruan di `apps/hris/src/server/services/payroll.service.ts`:
 ```typescript
@@ -75,7 +75,7 @@ Pembaruan di `apps/hris/src/server/services/payroll.service.ts`:
 }
 ```
 
-- [ ] **Step 4: Jalankan kembali unit test untuk verifikasi kelulusan (GREEN)**
+- [x] **Step 4: Jalankan kembali unit test untuk verifikasi kelulusan (GREEN)**
 
 Run: `pnpm test run apps/hris/src/server/services/payroll-calculation-bpjs.test.ts`
 Expected: PASS seluruh tes.

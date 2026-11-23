@@ -139,7 +139,9 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
     await calculatePeriodPayroll("period-nov-2026");
 
     expect(mockPayslipCreate).toHaveBeenCalledTimes(1);
-    const createdData = mockPayslipCreate.mock.calls[0][0].data;
+    const firstCall = mockPayslipCreate.mock.calls[0];
+    if (!firstCall || !firstCall[0]) throw new Error("Payslip create was not called with arguments");
+    const createdData = firstCall[0].data;
 
     // Periksa baris lines
     const lines = createdData.lines.create;
@@ -212,7 +214,9 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
     await calculatePeriodPayroll("period-nov-2026");
 
     expect(mockPayslipCreate).toHaveBeenCalledTimes(1);
-    const createdData = mockPayslipCreate.mock.calls[0][0].data;
+    const firstCall = mockPayslipCreate.mock.calls[0];
+    if (!firstCall || !firstCall[0]) throw new Error("Payslip create was not called with arguments");
+    const createdData = firstCall[0].data;
 
     const lines = createdData.lines.create;
     const bpjsKesLine = lines.find((l: { label: string }) => l.label.includes("Kesehatan"));

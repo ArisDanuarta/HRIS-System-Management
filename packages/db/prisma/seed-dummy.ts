@@ -823,8 +823,8 @@ export async function seedDummyData(prisma: PrismaClient) {
       { comp: tjMakanComp, val: 660000 },
       { comp: tjKomunikasiComp, val: 350000 },
       { comp: tjJabatanComp, val: baseVal > 10000000 ? 1500000 : 500000 },
-      { comp: potBpjsKeshComp, val: Math.round(baseVal * 0.01) },
-      { comp: potBpjsTkComp, val: Math.round(baseVal * 0.02) },
+      { comp: potBpjsKeshComp, val: 1 }, // 1% (PERCENT_OF_BASE)
+      { comp: potBpjsTkComp, val: 2 }, // 2% (PERCENT_OF_BASE)
       { comp: potPph21Comp, val: Math.round(baseVal * 0.025) },
     ];
 

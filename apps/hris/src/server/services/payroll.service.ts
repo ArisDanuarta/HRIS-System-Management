@@ -288,8 +288,10 @@ export async function calculatePeriodPayroll(
         } else if (comp.calcType === "PERCENT_OF_BASE") {
           // Komponen persentase default (seperti BPJS) hanya untuk pegawai bulanan tetap
           if (empOverride) {
-            const percent = Number(empOverride.amount);
-            amount = Math.round((percent / 100) * baseForCalculation);
+            const val = Number(empOverride.amount);
+            // Defensif: jika nilai di database berupa nominal rupiah (> 100, misal hasil input/seed nominal 120.000),
+            // gunakan langsung sebagai nominal rupiah. Jika <= 100 (misal 1 atau 2), hitung persentase dari gaji pokok!
+            amount = val > 100 ? val : Math.round((val / 100) * baseForCalculation);
           } else if (wageType === "MONTHLY") {
             const percent = Number(comp.defaultValue || 0);
             amount = Math.round((percent / 100) * baseForCalculation);
