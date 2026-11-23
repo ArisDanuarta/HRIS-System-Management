@@ -640,13 +640,12 @@ export async function revertPayrollPeriod(periodId: string) {
   }
 
   await prisma.$transaction([
+    prisma.payslip.deleteMany({
+      where: { periodId: period.id },
+    }),
     prisma.payrollPeriod.update({
       where: { id: period.id },
       data: { status: "DRAFT" },
-    }),
-    prisma.payslip.updateMany({
-      where: { periodId: period.id },
-      data: { status: "DRAFT", publishedAt: null },
     }),
   ]);
 
