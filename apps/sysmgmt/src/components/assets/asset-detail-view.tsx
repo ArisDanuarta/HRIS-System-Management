@@ -33,7 +33,6 @@ import {
   ZoomIn,
   Upload,
   X,
-  Image as ImageIcon,
 } from "lucide-react";
 
 interface AssetDetailViewProps {

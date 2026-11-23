@@ -4,6 +4,46 @@ Dokumen ini diperbarui secara berkala pada setiap akhir fase/tugas.
 
 ---
 
+## [Fitur Upload & Pengelolaan Foto Aset Inventaris (System Management)] — 2026-11-23
+
+- **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (0 Error Typecheck, 0 Warning Lint, Test 63/63 Files 494/494 PASS, Production Build 100% Sukses)
+- **Scope & Filosofi:**
+  - Menambahkan kapabilitas pengelolaan foto fisik inventaris (opsional) pada modul Manajemen Aset (`apps/sysmgmt`) yang terintegrasi menyeluruh dari skema basis data hingga tampilan UI/UX Pro Max:
+    1. **Skema Basis Data & Migrasi Prisma (`packages/db`):**
+       - Menambahkan field `imageKey String? @map("image_key")` pada model `Asset` di skema `sysmgmt.prisma`.
+       - Dibuat migrasi Prisma `20261123151900_add_asset_image_key` dan berhasil dideploy ke PostgreSQL lokal (`pspk_platform`).
+       - Field bersifat nullable sehingga menjamin 100% backward compatibility dengan data aset yang sudah ada serta alur impor massal Excel.
+    2. **Keamanan Upload & Proteksi Biner Magic Bytes (`apps/sysmgmt`):**
+       - Route `POST /api/assets/upload-image`:
+         - Otorisasi ketat: Memeriksa session aktif dan permission `sysmgmt.asset.write:all` (Admin IT & Super Admin).
+         - Pembatasan ukuran file maksimal 3 MB.
+         - Whitelist MIME types: `image/jpeg`, `image/png`, `image/webp`.
+         - Validasi biner **Magic Bytes** (`isValidImageMagicBytes`) untuk memverifikasi header biner berkas dan menangkal eksploitasi file injection, polyglot files, maupun pemalsuan ekstensi berkas.
+         - Penyimpanan berkas menggunakan `getStorageProvider().put(...)` dengan key unik `assets/images/${uuid}_${Date.now()}.${ext}` dan pencatatan audit log `AssetImage` CREATE.
+    3. **Streaming Endpoint & Proteksi Path Traversal:**
+       - Route `GET /api/assets/images/[...path]`:
+         - Otorisasi sesi dan hak akses baca aset (`sysmgmt.asset.read:all`, `sysmgmt.asset.read:own`, atau peran internal).
+         - Sanitasi path ketat: Memblokir karakter traversal `..` dan null-byte injection `\0`.
+         - Streaming berkas via Node stream ke Web ReadableStream dengan header caching HTTP (`Cache-Control: public, max-age=86400, stale-while-revalidate=604800`) untuk performa tinggi dan hemat bandwidth.
+    4. **Pencegahan File Yatim (Zero Orphan Files Cleanup):**
+       - Pada `updateAssetAction`: Jika foto aset diganti atau dihapus, berkas fisik lama otomatis dihapus dari storage disk via `getStorageProvider().delete()`.
+       - Pada `deleteAssetAction`: Jika aset yang dihapus memiliki foto, berkas gambarnya otomatis dibersihkan dari disk storage.
+       - Riwayat perubahan foto tercatat transparan di `writeAudit` (before & after `imageKey`).
+    5. **Pembaruan Zod Schemas & Kueri:**
+       - Menambahkan `imageKey` pada `createAssetSchema`, `updateAssetSchema`, dan `importAssetRowSchema`.
+       - Memperbarui interface `SerializedAsset` dan pemetaan `imageKey` pada kueri `getAssetsDirectory` serta `getAssetById`.
+    6. **UI/UX Pro Max pada Antarmuka Aset:**
+       - **Form Modal (`asset-form-modal.tsx`):** Area *drag-and-drop dropzone* modern dengan garis putus-putus, ikon kamera, indikator format & batas 3 MB, loading progress spinner saat mengunggah, kartu pratinjau thumbnail interaktif, tombol "Ganti Foto", dan tombol "Hapus Foto".
+       - **Tabel Direktori Aset (`asset-list-view.tsx`):** Thumbnail $44\times 44$px di samping nama aset dengan efek hover micro-interaction, fallback ikon kategori adaptif (`Laptop` untuk IT dan `Package` untuk Non-IT), serta fitur *Quick Lightbox Zoom Modal* saat thumbnail diklik tanpa harus berpindah halaman.
+       - **Halaman Detail Aset (`asset-detail-view.tsx`):** Menampilkan *Hero Asset Photo Card* rasio 4:3 di bagian atas sidebar kanan dengan tombol zoom penuh, atau kartu placeholder ilustratif modern dengan CTA "Unggah Foto Sekarang" bagi pengguna dengan izin kelola aset.
+- **Verifikasi Kualitas:**
+  - `pnpm typecheck`: 9 packages lolos (0 error).
+  - `pnpm lint`: 0 error, 0 warning di seluruh monorepo.
+  - `pnpm test`: 63 test files, 494 tests pass (100%).
+  - `pnpm build`: Build Next.js Turbopack pada `@pspk/hris` dan `@pspk/sysmgmt` sukses 100%.
+
+---
+
 ## [Perbaikan Reset Penggajian ke Draf Awal, Perbaikan Kalkulasi BPJS, & Desain UI/UX Onboarding Draf] — 2026-11-23
 
 - **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (0 Error Typecheck, 0 Warning Lint, Test 61/61 Files 479/479 PASS, Production Build 100% Sukses)

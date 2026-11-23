@@ -218,19 +218,19 @@ Periksa bahwa penambahan thumbnail di tabel tidak menyebabkan layout shift atau 
 **Interfaces:**
 - Seluruh verifikasi monorepo bebas error dan siap digunakan di production.
 
-- [ ] **Step 1: Jalankan seluruh pengujian unit di `apps/sysmgmt`**
+- [x] **Step 1: Jalankan seluruh pengujian unit di `apps/sysmgmt`**
 `pnpm --filter @pspk/sysmgmt test`
 
-- [ ] **Step 2: Jalankan pemeriksaan TypeScript strict di seluruh monorepo**
+- [x] **Step 2: Jalankan pemeriksaan TypeScript strict di seluruh monorepo**
 `pnpm typecheck`
 
-- [ ] **Step 3: Jalankan linting ESLint**
+- [x] **Step 3: Jalankan linting ESLint**
 `pnpm lint`
 
-- [ ] **Step 4: Jalankan build produksi**
+- [x] **Step 4: Jalankan build produksi**
 `pnpm build`
 
-- [ ] **Step 5: Dokumentasikan progress di `docs/PROGRESS.md`**
+- [x] **Step 5: Dokumentasikan progress di `docs/PROGRESS.md`**
 Catat penambahan kolom database, endpoint API upload/streaming, server actions, dan pembaruan UI aset ke dalam dokumen progres proyek.
 
 ---
