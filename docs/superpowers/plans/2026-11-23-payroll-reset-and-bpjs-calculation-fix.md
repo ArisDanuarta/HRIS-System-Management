@@ -167,15 +167,16 @@ Pastikan `getPayrollPeriodById` untuk periode November 2026 mengembalikan `total
 **Interfaces:**
 - Menampilkan *Empty State* yang jelas pada tabel karyawan saat periode berstatus `DRAFT` dan belum ada slip gaji yang diproses.
 
-- [ ] **Step 1: Tambahkan kondisi Empty State pada tabel karyawan**
+- [x] **Step 1: Tambahkan kondisi Empty State pada tabel karyawan**
 
 Pada bagian daftar tabel karyawan di `PayrollDetailView`, jika `period.status === "DRAFT"` dan `period.payslips.length === 0`:
 Tampilkan kartu informasi elegan:
-- Ikon `Clock` atau `Play` dengan warna navy PSPK.
-- Judul: *"Periode Penggajian Berada dalam Status Draf Awal"*
-- Deskripsi: *"Belum ada slip gaji yang dikalkulasi untuk periode ini. Silakan klik tombol 'Kalkulasi Payroll Massal' di atas untuk memproses gaji seluruh pegawai aktif."*
+- Ikon `Calculator` dengan aksen warna navy PSPK (`#102E50`) dan gold (`#F2AF3E`).
+- Judul: *"Periode Penggajian Siap Dikalkulasi"* (Lora serif).
+- Deskripsi & Fitur Rincian: Kalkulasi BPJS 1% & 2%, PPh 21 TER Gross 2024, Timesheet Jam Freelance.
+- Direct Action CTA: Tombol *"Mulai Kalkulasi Payroll Massal"* interaktif di dalam kartu empty state.
 
-- [ ] **Step 2: Uji verifikasi lint & typecheck**
+- [x] **Step 2: Uji verifikasi lint & typecheck**
 
 Run: `pnpm --filter @pspk/hris lint && pnpm --filter @pspk/hris typecheck`
 Expected: Exit code 0 tanpa error.

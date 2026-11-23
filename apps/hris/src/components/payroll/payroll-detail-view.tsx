@@ -1231,7 +1231,9 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
             </div>
           )}
         </div>
-      </div>
+      </>
+    )}
+  </div>
 
       {/* Modal Detail Slip */}
       <PayslipDetailModal
@@ -1267,10 +1269,15 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Tindakan ini akan mengembalikan status periode penggajian beserta seluruh slip gaji
-              menjadi <strong>Draf Awal (DRAFT)</strong>. Gunakan ini untuk menahan proses hingga
-              seluruh jam kerja timesheet freelance resmi disetujui (ACC) oleh atasan proyek.
+              Tindakan ini akan mengembalikan status periode penggajian ke <strong>Draf Awal (DRAFT)</strong> dan membersihkan data kalkulasi slip gaji lama (seluruh metrik kembali menjadi Rp 0).
             </p>
+
+            <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                <strong>Data Timesheet Aman:</strong> Lembar waktu freelance per jam yang telah disetujui (ACC) oleh atasan proyek tetap tersimpan utuh dan tidak akan hilang.
+              </span>
+            </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
