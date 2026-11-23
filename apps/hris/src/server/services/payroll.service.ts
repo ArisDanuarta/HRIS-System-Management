@@ -652,7 +652,7 @@ export async function revertPayrollPeriod(periodId: string) {
 }
 
 /**
- * Rekap Penggajian untuk Transfer Perbankan (CSV Format)
+ * Rekap Penggajian untuk Transfer Perbankan (Disbursement Bank CSV Format)
  */
 export async function generatePayrollBankExport(periodId: string) {
   const period = await prisma.payrollPeriod.findUnique({
@@ -666,9 +666,11 @@ export async function generatePayrollBankExport(periodId: string) {
               fullName: true,
               bankName: true,
               bankAccountEnc: true,
+              bankAccountName: true,
             },
           },
         },
+        orderBy: [{ employee: { employeeNo: "asc" } }],
       },
     },
   });
@@ -697,6 +699,7 @@ export async function generatePayrollBankExport(periodId: string) {
     "Nama Pegawai",
     "Nama Bank",
     "Nomor Rekening",
+    "Atas Nama Rekening",
     "Nominal Transfer (Rp)",
     "Keterangan",
   ];
@@ -713,6 +716,10 @@ export async function generatePayrollBankExport(periodId: string) {
       }
     }
 
+    const accountHolderName = p.employee.bankAccountName || p.employee.fullName;
+    const transferAmount = Math.round(Number(p.netAmount));
+    const transferNote = `Payroll PSPK ${periodLabel} - ${p.employee.employeeNo}`;
+
     rows.push(
       [
         idx + 1,
@@ -720,16 +727,20 @@ export async function generatePayrollBankExport(periodId: string) {
         p.employee.fullName,
         p.employee.bankName || "-",
         plainAccount,
-        Number(p.netAmount),
-        `Payroll PSPK ${periodLabel}`,
+        accountHolderName,
+        transferAmount,
+        transferNote,
       ]
         .map(sanitizeCsvField)
         .join(","),
     );
   });
 
-  const csvContent = rows.join("\r\n");
-  const filename = `Payroll_PSPK_${period.year}_${String(period.month).padStart(2, "0")}_${period.kind}.csv`;
+  // Tambahkan UTF-8 Byte Order Mark (BOM) agar Microsoft Excel & aplikasi perbankan
+  // mengenali encoding UTF-8 secara instan tanpa mojibake
+  const UTF8_BOM = "\uFEFF";
+  const csvContent = UTF8_BOM + rows.join("\r\n");
+  const filename = `Rekap_Transfer_Bank_PSPK_${period.year}_${String(period.month).padStart(2, "0")}_${period.kind}.csv`;
 
   return {
     filename,
