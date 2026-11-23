@@ -89,7 +89,7 @@ Jalankan `pnpm db:generate` dan pastikan Prisma Client mengenali field `imageKey
   - Request: URL path mis. `/api/assets/images/assets/images/abc-123_17000000.png`.
   - Response: Image stream binary dengan header `Content-Type`, `Content-Length`, dan `Cache-Control`.
 
-- [ ] **Step 1: Buat route handler `POST /api/assets/upload-image`**
+- [x] **Step 1: Buat route handler `POST /api/assets/upload-image`**
 Implementasikan upload gambar dengan:
 1. Pemeriksaan session & RBAC (`assertCan(authCtx, "sysmgmt.asset.write:all")` atau role `admin_it`/`super_admin`).
 2. Validasi batas ukuran file (maksimal 3MB).
@@ -98,14 +98,14 @@ Implementasikan upload gambar dengan:
 5. Simpan ke storage dengan key: `assets/images/${crypto.randomUUID()}_${Date.now()}.${extension}`.
 6. Catat audit log upload aset gambar.
 
-- [ ] **Step 2: Buat route handler `GET /api/assets/images/[...path]`**
+- [x] **Step 2: Buat route handler `GET /api/assets/images/[...path]`**
 Implementasikan streaming gambar dengan:
 1. Pemeriksaan session & RBAC (`sysmgmt.asset.read:all` atau `sysmgmt.asset.read:own`).
 2. Sanitasi path key (cegah `..` atau akses folder di luar `assets/images/`).
 3. Cek keberadaan file di `getStorageProvider()`.
 4. Stream file via Response Web Stream / Buffer dengan header caching HTTP yang optimal.
 
-- [ ] **Step 3: Buat automated tests untuk kedua endpoint API**
+- [x] **Step 3: Buat automated tests untuk kedua endpoint API**
 Buat `route.test.ts` untuk menguji:
 1. Penolakan akses jika belum login (401) atau tidak memiliki role/permission (403).
 2. Penolakan jika ukuran file > 3MB (400).
@@ -113,7 +113,7 @@ Buat `route.test.ts` untuk menguji:
 4. Keberhasilan upload dan pengembalian key serta URL yang benar.
 5. Keberhasilan streaming gambar dan pencegahan path traversal pada route GET.
 
-- [ ] **Step 4: Jalankan tes API dan pastikan PASS**
+- [x] **Step 4: Jalankan tes API dan pastikan PASS**
 `pnpm test run apps/sysmgmt/src/app/api/assets`
 
 ---
