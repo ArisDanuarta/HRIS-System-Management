@@ -749,61 +749,149 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
 
       {/* Tabel & Mobile Card Daftar Slip Pegawai */}
       <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-full sm:max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Cari nama pegawai atau NIP..."
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-            />
-          </div>
+        {period.payslips.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 sm:p-10 text-center max-w-2xl mx-auto my-2 transition-all">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#102E50]/5 border border-[#102E50]/15 flex items-center justify-center mx-auto mb-4 text-[#102E50] shadow-xs">
+              <Calculator className="w-8 h-8 sm:w-10 sm:h-10 text-[#102E50]" />
+            </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <label className="text-xs font-medium text-slate-500 whitespace-nowrap">Divisi:</label>
-            <select
-              value={selectedDeptFilter}
-              onChange={(e) => {
-                setSelectedDeptFilter(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="flex-1 sm:flex-none text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800 font-medium focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] max-w-full truncate"
-            >
-              <option value="ALL">Semua Divisi</option>
-              {departments.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#102E50] border border-blue-200 text-xs font-semibold mb-3">
+              <Sparkles className="w-3.5 h-3.5 text-[#F2AF3E]" />
+              <span>Tahap 1: Draf Awal Siklus Penggajian</span>
+            </div>
 
-        <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
-          {/* Mobile Card View (< sm) */}
-          <div className="sm:hidden divide-y divide-slate-100">
-            {filteredPayslips.length === 0 ? (
-              <div className="py-12 px-4 text-center text-slate-400">
-                {period.status === "DRAFT" ? (
-                  <div>
-                    <Play className="w-8 h-8 mx-auto mb-2 text-slate-300 stroke-1" />
-                    <p className="font-semibold text-slate-600 text-xs">
-                      Periode masih dalam status Draf Awal.
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 font-serif mb-2">
+              Periode Penggajian Siap Dikalkulasi
+            </h3>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-lg mx-auto mb-6">
+              Belum ada slip gaji yang dibuat pada periode ini. Klik tombol di bawah untuk mengkalkulasi slip gaji seluruh pegawai aktif secara otomatis sesuai standar regulasi dan ketentuan lembaga PSPK.
+            </p>
+
+            {/* Fitur yang dihitung otomatis */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-6 text-left max-w-xl mx-auto">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs">
+                <div className="font-bold text-slate-800 flex items-center gap-1.5 mb-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>BPJS Pegawai</span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  1% Kesehatan & 2% Ketenagakerjaan proporsional otomatis.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs">
+                <div className="font-bold text-slate-800 flex items-center gap-1.5 mb-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Pajak PPh 21</span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Metode Gross TER (Kategori A, B, C) tarif resmi 2024.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs">
+                <div className="font-bold text-slate-800 flex items-center gap-1.5 mb-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Timesheet Jam</span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Sinkronisasi lembar waktu freelance yang telah disetujui.
+                </p>
+              </div>
+            </div>
+
+            {/* Tombol Aksi Langsung */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={isPending || isTimesheetBlocked}
+                onClick={handleCalculate}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[44px] bg-[#102E50] hover:bg-[#1a4473] active:bg-[#0c233d] text-white text-xs sm:text-sm font-bold rounded-xl shadow-md shadow-[#102E50]/15 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group"
+              >
+                {isPending ? (
+                  <RefreshCw className="w-4 h-4 animate-spin text-[#F2AF3E]" />
+                ) : (
+                  <Play className="w-4 h-4 text-[#F2AF3E] fill-[#F2AF3E] transition-transform group-hover:scale-110" />
+                )}
+                <span>
+                  {isPending ? "Sedang Mengkalkulasi Gaji Seluruh Pegawai..." : "Mulai Kalkulasi Payroll Massal"}
+                </span>
+              </button>
+            </div>
+
+            {isTimesheetBlocked && (
+              <p className="text-xs text-amber-700 font-semibold mt-3 flex items-center justify-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Kalkulasi ditahan: Harap selesaikan persetujuan lembar waktu freelance di atas terlebih dahulu.</span>
+              </p>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="relative flex-1 max-w-full sm:max-w-sm">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Cari nama pegawai atau NIP..."
+                  value={searchTerm}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <label className="text-xs font-medium text-slate-500 whitespace-nowrap">Divisi:</label>
+                <select
+                  value={selectedDeptFilter}
+                  onChange={(e) => {
+                    setSelectedDeptFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="flex-1 sm:flex-none text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800 font-medium focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] max-w-full truncate"
+                >
+                  <option value="ALL">Semua Divisi</option>
+                  {departments.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+              {/* Mobile Card View (< sm) */}
+              <div className="sm:hidden divide-y divide-slate-100">
+                {filteredPayslips.length === 0 ? (
+                  <div className="py-12 px-4 text-center">
+                    <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
+                      <Search className="w-5 h-5 text-slate-400" />
+                    </div>
+                    <p className="font-bold text-slate-700 text-sm">
+                      Tidak ada data pegawai yang sesuai
                     </p>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Klik tombol &quot;Kalkulasi Payroll Massal&quot; di atas untuk menghitung slip seluruh pegawai aktif.
+                    <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                      Tidak ditemukan slip gaji dengan kata kunci &quot;{searchTerm}&quot; pada divisi yang dipilih.
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchTerm("");
+                        setSelectedDeptFilter("ALL");
+                        setCurrentPage(1);
+                      }}
+                      className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#102E50] bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3 text-[#102E50]" />
+                      <span>Reset Filter & Pencarian</span>
+                    </button>
                   </div>
                 ) : (
-                  <p className="text-xs">Tidak ada slip gaji yang sesuai dengan pencarian.</p>
-                )}
-              </div>
-            ) : (
               paginatedPayslips.map((p) => (
                 <div
                   key={`mobile-${p.id}`}
@@ -946,20 +1034,27 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 {filteredPayslips.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-slate-400">
-                      {period.status === "DRAFT" ? (
-                        <div>
-                          <Play className="w-8 h-8 mx-auto mb-2 text-slate-300 stroke-1" />
-                          <p className="font-semibold text-slate-600">
-                            Periode masih dalam status Draf Awal.
-                          </p>
-                          <p className="text-xs text-slate-400 mt-1">
-                            Klik tombol &quot;Kalkulasi Payroll Massal&quot; di atas untuk
-                            menghitung slip seluruh pegawai aktif.
-                          </p>
-                        </div>
-                      ) : (
-                        "Tidak ada slip gaji yang sesuai dengan pencarian."
-                      )}
+                      <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
+                        <Search className="w-5 h-5 text-slate-400" />
+                      </div>
+                      <p className="font-bold text-slate-700 text-sm">
+                        Tidak ada data pegawai yang sesuai
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                        Tidak ditemukan slip gaji dengan kata kunci &quot;{searchTerm}&quot; pada divisi yang dipilih.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchTerm("");
+                          setSelectedDeptFilter("ALL");
+                          setCurrentPage(1);
+                        }}
+                        className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#102E50] bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3 text-[#102E50]" />
+                        <span>Reset Filter & Pencarian</span>
+                      </button>
                     </td>
                   </tr>
                 ) : (
