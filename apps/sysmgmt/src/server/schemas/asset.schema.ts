@@ -22,6 +22,7 @@ export const createAssetSchema = z.object({
   status: assetStatusSchema.default("IN_STOCK"),
   location: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+  imageKey: z.string().optional().nullable(),
 });
 
 export const updateAssetSchema = createAssetSchema.extend({
@@ -62,6 +63,7 @@ export const importAssetRowSchema = z.object({
   purchasePrice: z.number().min(0, "Harga pembelian tidak boleh negatif").optional().nullable(),
   location: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+  imageKey: z.string().optional().nullable(),
 });
 
 export const importAssetsBatchSchema = z.object({

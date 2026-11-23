@@ -42,6 +42,7 @@ export interface SerializedAsset {
   status: AssetStatus;
   location: string | null;
   notes: string | null;
+  imageKey: string | null;
   createdAt: Date;
   updatedAt: Date;
   activeAssignment?: SerializedAssetAssignment | null;
@@ -167,6 +168,7 @@ export async function getAssetsDirectory(params?: AssetFilterParams) {
       status: item.status,
       location: item.location,
       notes: item.notes,
+      imageKey: item.imageKey ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       activeAssignment: serializedActiveAss,
@@ -248,6 +250,7 @@ export async function getAssetById(id: string): Promise<SerializedAsset | null> 
     status: item.status,
     location: item.location,
     notes: item.notes,
+    imageKey: item.imageKey ?? null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
     activeAssignment,

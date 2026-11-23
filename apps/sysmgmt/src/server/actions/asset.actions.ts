@@ -7,6 +7,7 @@ import { prisma, writeAudit, getModuleFlags, isModuleActive } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
+import { getStorageProvider } from "@pspk/storage";
 import {
   createAssetSchema,
   updateAssetSchema,
@@ -91,6 +92,7 @@ export async function createAssetAction(rawInput: CreateAssetInput) {
         status: parsed.status || "IN_STOCK",
         location: parsed.location || null,
         notes: parsed.notes || null,
+        imageKey: parsed.imageKey || null,
       },
     });
 
@@ -106,6 +108,7 @@ export async function createAssetAction(rawInput: CreateAssetInput) {
         name: created.name,
         category: created.category,
         status: created.status,
+        imageKey: created.imageKey,
       },
       ip: actor.ip,
       userAgent: actor.userAgent,
