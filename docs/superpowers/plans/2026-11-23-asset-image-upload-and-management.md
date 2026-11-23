@@ -192,18 +192,18 @@ Pastikan proses tambah aset baru (tanpa foto dan dengan foto) serta edit aset be
 - `asset-list-view.tsx`: Kolom Nama & Spesifikasi memiliki thumbnail $44\times 44$px dengan fallback ikon kategori, hover zoom, dan lightbox preview modal saat diklik.
 - `asset-detail-view.tsx`: Hero Photo Card modern (16:9 / 4:3) dengan tombol zoom modal, atau placeholder profesional dengan CTA upload cepat untuk admin.
 
-- [ ] **Step 1: Perbarui tampilan baris tabel pada `asset-list-view.tsx`**
+- [x] **Step 1: Perbarui tampilan baris tabel pada `asset-list-view.tsx`**
 1. Tampilkan thumbnail gambar berukuran $44\times 44$px dengan `object-cover rounded-lg border border-slate-200/80 shadow-xs`.
 2. Jika aset tidak memiliki foto (`!asset.imageKey`), tampilkan container ikon fallback elegan (`Laptop` untuk kategori IT dan `Package` untuk Non-IT) dengan latar belakang bernuansa brand PSPK (`bg-slate-100 text-[#102E50]`).
 3. Tambahkan state `lightboxImage: { src: string; title: string; tag: string } | null` dan modal lightbox fullscreen sederhana saat thumbnail diklik.
 
-- [ ] **Step 2: Perbarui tampilan halaman detail pada `asset-detail-view.tsx`**
+- [x] **Step 2: Perbarui tampilan halaman detail pada `asset-detail-view.tsx`**
 1. Rancang Hero Photo Card pada kartu informasi utama aset:
    - Jika ada foto: Tampilkan foto aset resolusi tinggi dengan sudut membulat, border elegan, dan tombol overlay "Lihat Foto Penuh (Zoom)".
    - Jika belum ada foto: Tampilkan placeholder ilustratif modern yang rapi dengan keterangan "Belum ada foto fisik inventaris", dilengkapi tombol cepat "Unggah Foto" yang langsung membuka modal edit.
 2. Tambahkan modal Lightbox Viewer resolusi tinggi dengan tombol tutup dan informasi tag aset.
 
-- [ ] **Step 3: Pastikan responsivitas pada layar mobile, tablet, dan desktop**
+- [x] **Step 3: Pastikan responsivitas pada layar mobile, tablet, dan desktop**
 Periksa bahwa penambahan thumbnail di tabel tidak menyebabkan layout shift atau teks terpotong pada layar sempit, dan lightbox modal mudah ditutup dengan tombol Escape maupun klik luar.
 
 ---

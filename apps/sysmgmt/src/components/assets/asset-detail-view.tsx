@@ -59,6 +59,21 @@ export function AssetDetailView({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [isCheckinModalOpen, setIsCheckinModalOpen] = useState(false);
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsLightboxOpen(false);
+      }
+    }
+    if (isLightboxOpen) {
+      document.addEventListener("keydown", handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isLightboxOpen]);
 
   const activeAssignment = asset.activeAssignment;
   const assignments = asset.assignments || [];
@@ -316,8 +331,79 @@ export function AssetDetailView({
           </div>
         </div>
 
-        {/* Kolom Kanan: Status & Pemegang Saat Ini */}
+        {/* Kolom Kanan: Foto Fisik, Status & Pemegang Saat Ini */}
         <div className="lg:col-span-4 space-y-6">
+          {/* Card Foto Fisik Aset (Hero Photo Card) */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                Foto Fisik Inventaris
+              </span>
+              {asset.imageKey && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  Foto Terlampir
+                </span>
+              )}
+            </div>
+
+            {asset.imageKey ? (
+              <div className="space-y-3">
+                <div
+                  onClick={() => setIsLightboxOpen(true)}
+                  className="relative group cursor-pointer aspect-4/3 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shadow-xs"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/assets/images/${asset.imageKey}`}
+                    alt={asset.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                  <div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/30 flex items-center justify-center transition-colors">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/70 text-white text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-xs">
+                      <ZoomIn className="w-3.5 h-3.5" />
+                      <span>Perbesar Foto</span>
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+                  <span>Klik gambar untuk tampilan penuh</span>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditModalOpen(true)}
+                      className="text-[#102E50] hover:text-[#1a4473] font-semibold hover:underline cursor-pointer"
+                    >
+                      Ubah Foto
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 bg-slate-50/70 border border-dashed border-slate-200 rounded-xl text-center space-y-2.5">
+                <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <Camera className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-700">Belum Ada Foto Fisik</p>
+                  <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+                    Foto inventaris memudahkan identifikasi kondisi saat serah terima barang ke pegawai.
+                  </p>
+                </div>
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#102E50]/10 hover:bg-[#102E50]/15 text-[#102E50] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Unggah Foto Sekarang</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Card Status Fisik */}
           <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
@@ -518,6 +604,47 @@ export function AssetDetailView({
         onClose={() => setIsCheckinModalOpen(false)}
         asset={asset}
       />
+
+      {/* Lightbox Zoom Modal Pratinjau Foto Penuh */}
+      {isLightboxOpen && asset.imageKey && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setIsLightboxOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative bg-white rounded-2xl shadow-2xl border border-slate-700/40 overflow-hidden max-w-2xl w-full max-h-[85vh] flex flex-col"
+          >
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <span className="font-mono text-xs font-bold text-[#F2AF3E] bg-white/10 px-2 py-0.5 rounded">
+                  {asset.assetTag}
+                </span>
+                <h4 className="text-sm font-semibold text-white mt-1 truncate">
+                  {asset.name}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsLightboxOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-100 flex items-center justify-center flex-1 overflow-auto max-h-[70vh]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/assets/images/${asset.imageKey}`}
+                alt={asset.name}
+                className="max-h-[60vh] max-w-full object-contain rounded-lg shadow-sm"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
