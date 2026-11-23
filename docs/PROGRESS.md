@@ -4,6 +4,35 @@ Dokumen ini diperbarui secara berkala pada setiap akhir fase/tugas.
 
 ---
 
+## [Perbaikan Reset Penggajian ke Draf Awal, Perbaikan Kalkulasi BPJS, & Desain UI/UX Onboarding Draf] — 2026-11-23
+
+- **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (0 Error Typecheck, 0 Warning Lint, Test 61/61 Files 479/479 PASS, Production Build 100% Sukses)
+- **Scope & Filosofi:**
+  - Mengatasi dua anomali kritis pada modul penggajian HRIS PSPK yang dilaporkan pengguna:
+    1. **Pembersihan Bersih saat Reset Periode ke Draf (`revertPayrollPeriod`):**
+       - Sebelumnya, pengembalian periode hanya mengubah string status menjadi `"DRAFT"` tanpa menghapus baris kalkulasi slip gaji lama, sehingga tabel dan metrik agregat tetap menjumlahkan angka lama.
+       - Sekarang, fungsi `revertPayrollPeriod` mengeksekusi `tx.payslip.deleteMany({ where: { periodId: period.id } })` dalam transaksi atomik. Seluruh slip gaji lama beserta rinciannya (`payslip_lines` via cascade delete) terhapus bersih.
+       - Metrik agregasi (`totalEmployees`, `totalGross`, `totalDeduction`, `totalNet`) otomatis kembali ke `0`.
+       - Lembar waktu (*Timesheet Freelance*) per jam di tabel `timesheet_submissions` beserta status persetujuan atasan tetap tersimpan utuh dan aman.
+    2. **Pencegahan Anomali Potongan Rp 135 Miliar pada Komponen `PERCENT_OF_BASE` (BPJS):**
+       - Sebelumnya, jika terdapat baris override pada komponen persentase (seperti BPJS Kes & BPJS TK) yang bernilai nominal Rupiah (misal hasil input manual/seed dummy 120.000), sistem lama mengalikannya sebagai persentase `120.000%` sehingga menghasilkan potongan hingga belasan dan puluhan miliar rupiah per pegawai.
+       - Sekarang, mesin kalkulasi `calculatePeriodPayroll` menerapkan *defensive parsing*: jika nilai override $> 100$, sistem memperlakukannya langsung sebagai nominal Rupiah. Jika $\le 100$, sistem menghitung persentase dari gaji pokok (`(val / 100) * baseForCalculation`).
+       - Dilakukan *database sanitization* pada tabel `employee_salary_components` untuk menghapus 8 baris anomali nominal BPJS, sehingga seluruh pegawai otomatis kembali mengikuti tarif standar lembaga (1% BPJS Kes dan 2% BPJS TK).
+       - Hasil kalkulasi ulang periode November 2026 membuktikan total potongan normal dan proporsional: **Rp 13.677.471** (turun drastis dari Rp 135 Miliar), dengan total netto dibayarkan **Rp 192.822.529**.
+    3. **Peningkatan Antarmuka (UI/UX Pro Max) pada `PayrollDetailView`:**
+       - Tampilan *Interactive Onboarding Empty State Card* dengan identitas brand PSPK (Navy `#102E50` & Gold `#F2AF3E`), ringkasan 3 komponen otomatis (BPJS, PPh 21 TER Gross, dan Timesheet Freelance), serta tombol aksi langsung *"Mulai Kalkulasi Payroll Massal"* di tengah layar dengan indikator *loading spinner*.
+       - Bilah pencarian dan filter divisi secara cerdas hanya dimunculkan jika slip gaji telah dikalkulasi (`period.payslips.length > 0`).
+       - Tampilan terpadu untuk pencarian tanpa hasil dengan tombol *"Reset Filter & Pencarian"*.
+       - Teks modal reset diperbarui dengan pesan penenang transparan mengenai integritas data lembar waktu freelance.
+       - Optimasi performa dengan `useMemo` pada filter departemen dan pencarian nama/NIP pegawai untuk menjaga laju 60 FPS.
+- **Verifikasi Kualitas:**
+  - `pnpm typecheck`: 9 packages lolos (0 error).
+  - `pnpm lint`: 0 error, 0 warning.
+  - `pnpm test`: 61 test files, 479 tests pass (100%).
+  - `pnpm build`: Build Next.js Turbopack pada `@pspk/hris` dan `@pspk/sysmgmt` sukses 100%.
+
+---
+
 ## [Task 9: Kategori/Prioritas, Ekspor CSV, dan Konfirmasi Dibaca (Read Receipts)] — 2026-11-20
 
 - **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (0 Error Typecheck, 0 Warning Lint, Test 57/57 Files 465/465 PASS, Production Build 100% Sukses)

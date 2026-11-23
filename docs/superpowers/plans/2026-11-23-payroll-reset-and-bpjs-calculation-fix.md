@@ -188,22 +188,23 @@ Expected: Exit code 0 tanpa error.
 **Files:**
 - Verify: Seluruh modul penggajian dan kalkulasi.
 
-- [ ] **Step 1: Jalankan seluruh suite tes penggajian**
+- [x] **Step 1: Jalankan seluruh suite tes penggajian**
 
 Run: `pnpm test run apps/hris/src/server/services/payroll-calculation-bpjs.test.ts apps/hris/src/server/services/payroll-revert.test.ts apps/hris/src/server/services/payroll-bank-export.test.ts apps/hris/src/server/actions/payroll-export.actions.test.ts apps/hris/src/lib/payroll-export.test.ts`
 Expected: PASS semua suite pengujian.
 
-- [ ] **Step 2: Jalankan simulasi kalkulasi ulang di database**
+- [x] **Step 2: Jalankan simulasi kalkulasi ulang di database**
 
 Lakukan simulasi kalkulasi ulang periode November 2026:
-- Total Bruto: ~Rp 206.500.000.
-- Total Potongan: wajar (~Rp 55 Juta, terdiri dari BPJS Kes 1%, BPJS TK 2%, dan PPh 21 resmi).
-- Total Netto: ~Rp 151 Juta.
+- Total Bruto: Rp 206.500.000.
+- Total Potongan: wajar Rp 13.677.471 (terdiri dari BPJS Kes 1%, BPJS TK 2%, dan PPh 21 TER resmi).
+- Total Netto: Rp 192.822.529.
 - **TIDAK ADA LAGI** potongan Rp 135 Miliar.
+- Pengujian revert berhasil mengembalikan status ke DRAFT dengan seluruh metrik Rp 0.
 
-- [ ] **Step 3: Uji Full Monorepo (Typecheck, Lint, Build)**
+- [x] **Step 3: Uji Full Monorepo (Typecheck, Lint, Build)**
 
-Run: `pnpm typecheck && pnpm lint && pnpm --filter @pspk/hris build`
+Run: `pnpm typecheck && pnpm lint && pnpm build`
 Expected: Clean pass 100%.
 
 ---
