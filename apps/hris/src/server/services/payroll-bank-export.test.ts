@@ -150,4 +150,65 @@ describe("generatePayrollBankExport", () => {
     vi.mocked(prisma.payrollPeriod.findUnique).mockResolvedValue(null);
     await expect(generatePayrollBankExport("invalid-id")).rejects.toThrow("Periode tidak ditemukan.");
   });
+
+  it("harus memiliki performa O(N) tinggi pada dataset besar (250+ karyawan dalam waktu < 50ms)", async () => {
+    const TOTAL_EMPLOYEES = 250;
+    const mockPayslips = Array.from({ length: TOTAL_EMPLOYEES }, (_, i) => {
+      const empNo = `PSPK-202611-${String(i + 1).padStart(4, "0")}`;
+      const amount = 5000000 + i * 50000;
+      return {
+        id: `slip-${i + 1}`,
+        periodId: "period-perf",
+        employeeId: `emp-${i + 1}`,
+        grossAmount: new Prisma.Decimal(amount + 500000),
+        totalDeduction: new Prisma.Decimal(500000),
+        netAmount: new Prisma.Decimal(amount),
+        wageType: i % 5 === 0 ? "HOURLY" : "MONTHLY",
+        totalHours: i % 5 === 0 ? new Prisma.Decimal(120) : null,
+        hourlyRate: i % 5 === 0 ? new Prisma.Decimal(35000) : null,
+        timesheetKey: null,
+        status: "APPROVED",
+        publishedAt: null,
+        pdfKey: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        employee: {
+          employeeNo: empNo,
+          fullName: `Karyawan Uji Performa ${i + 1}`,
+          bankName: i % 2 === 0 ? "Bank Mandiri" : "BCA",
+          bankAccountEnc: `enc_08${String(i + 1).padStart(8, "0")}`,
+          bankAccountName: `Karyawan Uji Performa ${i + 1}`,
+        },
+      };
+    });
+
+    vi.mocked(prisma.payrollPeriod.findUnique).mockResolvedValue({
+      id: "period-perf",
+      year: 2026,
+      month: 11,
+      kind: "REGULAR",
+      status: "APPROVED",
+      cutoffDate: new Date("2026-11-25"),
+      lockedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      payslips: mockPayslips,
+    } as unknown as NonNullable<Awaited<ReturnType<typeof prisma.payrollPeriod.findUnique>>>);
+
+    const startTime = performance.now();
+    const result = await generatePayrollBankExport("period-perf");
+    const durationMs = performance.now() - startTime;
+
+    // Verifikasi performa eksekusi < 50ms untuk 250 payslips
+    expect(durationMs).toBeLessThan(50);
+
+    // Verifikasi jumlah baris (1 baris header + 250 data)
+    const content = result.csvContent.replace(/^\uFEFF/, "");
+    const lines = content.split("\r\n");
+    expect(lines.length).toBe(TOTAL_EMPLOYEES + 1);
+
+    // Verifikasi baris terakhir
+    expect(lines[TOTAL_EMPLOYEES]).toContain("PSPK-202611-0250");
+    expect(lines[TOTAL_EMPLOYEES]).toContain("Karyawan Uji Performa 250");
+  });
 });
