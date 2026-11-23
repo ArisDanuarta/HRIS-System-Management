@@ -89,7 +89,7 @@ Expected: PASS seluruh tes.
 - Consumes: `getActorInfo`, `prisma.payrollPeriod.findUnique`, `generatePayrollBankExport`, `writeAudit`.
 - Produces: `exportPayrollBankCsvAction(input: { periodId: string }) => Promise<{ ok: true; filename: string; csvContent: string } | { ok: false; error: string }>`
 
-- [ ] **Step 1: Periksa status periode sebelum mengekspor data perbankan**
+- [x] **Step 1: Periksa status periode sebelum mengekspor data perbankan**
 
 Tambahkan pengecekan status periode di dalam `exportPayrollBankCsvAction`:
 ```typescript
@@ -110,7 +110,7 @@ if (period.status === "DRAFT") {
 }
 ```
 
-- [ ] **Step 2: Lengkapi pencatatan Audit Log dengan detail format**
+- [x] **Step 2: Lengkapi pencatatan Audit Log dengan detail format**
 
 Pastikan `writeAudit` mencatat:
 ```typescript
@@ -127,7 +127,7 @@ await writeAudit({
 });
 ```
 
-- [ ] **Step 3: Uji verifikasi typecheck pada file actions**
+- [x] **Step 3: Uji verifikasi typecheck pada file actions**
 
 Run: `pnpm --filter @pspk/hris typecheck`
 Expected: Exit code 0 tanpa error tipe data.
@@ -143,7 +143,7 @@ Expected: Exit code 0 tanpa error tipe data.
 - Consumes: `exportPayrollExcelAction`, `exportPayrollBankCsvAction` dari `@/server/actions/payroll.actions`.
 - Produces: Komponen antarmuka dropdown ekspor yang ramah ponsel/tablet dengan penanganan download Blob client-side.
 
-- [ ] **Step 1: Buat state handler untuk ekspor CSV di `PayrollDetailView`**
+- [x] **Step 1: Buat state handler untuk ekspor CSV di `PayrollDetailView`**
 
 Implementasikan fungsi unduh file CSV:
 ```typescript
@@ -175,7 +175,7 @@ const handleExportCsv = async () => {
 };
 ```
 
-- [ ] **Step 2: Rancang antarmuka Dropdown Ekspor Responsif**
+- [x] **Step 2: Rancang antarmuka Dropdown Ekspor Responsif**
 
 Gantikan tombol ekspor tunggal dengan komponen dropdown yang memiliki spesifikasi:
 1. **Tombol Pemicu (Trigger Button):**
@@ -193,7 +193,7 @@ Gantikan tombol ekspor tunggal dengan komponen dropdown yang memiliki spesifikas
 3. **Optimasi Responsif:**
    - Menggunakan `right-0 sm:right-auto sm:left-0` atau positioning cerdas agar dropdown tidak terpotong tepi layar pada resolusi HP (<640px).
 
-- [ ] **Step 3: Uji verifikasi lint & typecheck pada komponen UI**
+- [x] **Step 3: Uji verifikasi lint & typecheck pada komponen UI**
 
 Run: `pnpm --filter @pspk/hris lint` dan `pnpm --filter @pspk/hris typecheck`
 Expected: Exit code 0 tanpa error.

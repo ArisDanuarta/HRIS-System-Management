@@ -18,6 +18,7 @@ import {
   RefreshCw,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Clock,
   FileSpreadsheet,
   ExternalLink,
@@ -30,6 +31,7 @@ import {
   lockPayrollAction,
   revertPayrollAction,
   exportPayrollExcelAction,
+  exportPayrollBankCsvAction,
 } from "@/server/actions/payroll.actions";
 import { PayslipDetailModal, PayslipDetailData } from "./payslip-detail-modal";
 import { TimesheetInputModal } from "./timesheet-input-modal";
@@ -79,6 +81,29 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // State untuk Dropdown Ekspor Payroll Responsif
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const exportDropdownRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        exportDropdownRef.current &&
+        !exportDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsExportOpen(false);
+      }
+    }
+    if (isExportOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isExportOpen]);
 
   const monthNames = [
     "Januari",
@@ -187,8 +212,10 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
   };
 
   const handleExportExcel = async () => {
+    setIsExportOpen(false);
     setActionError(null);
-    startTransition(async () => {
+    setIsExportingExcel(true);
+    try {
       const res = await exportPayrollExcelAction({ periodId: period.id });
       if (!res.ok) {
         setActionError(res.error);
@@ -212,7 +239,41 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-    });
+    } catch {
+      setActionError("Terjadi kesalahan saat mengunduh berkas Excel.");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setIsExportOpen(false);
+    setActionError(null);
+    setIsExportingCsv(true);
+    try {
+      const res = await exportPayrollBankCsvAction({ periodId: period.id });
+      if (!res.ok) {
+        setActionError(res.error);
+        return;
+      }
+
+      // Berkas CSV telah memiliki UTF-8 BOM (\uFEFF) dari server service
+      const blob = new Blob([res.csvContent], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", res.filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch {
+      setActionError("Terjadi kesalahan saat mengunduh berkas CSV transfer perbankan.");
+    } finally {
+      setIsExportingCsv(false);
+    }
   };
 
   // Stepper tahap siklus
@@ -259,22 +320,84 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
 
           {/* Tombol Aksi Siklus */}
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-            {/* Tombol Ekspor Rekap Payroll (Excel) */}
+            {/* Tombol Dropdown Ekspor Payroll Responsif */}
             {period.status !== "DRAFT" && (
-              <button
-                type="button"
-                disabled={isPending}
-                onClick={handleExportExcel}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100/80 text-emerald-800 text-xs font-semibold rounded-lg shadow-2xs transition-colors cursor-pointer"
-                title="Unduh rekap data transfer perbankan & rincian komponen payroll resmi (.xlsx)"
-              >
-                {isPending ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-600" />
-                ) : (
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <div className="relative w-full sm:w-auto" ref={exportDropdownRef}>
+                <button
+                  type="button"
+                  disabled={isPending || isExportingExcel || isExportingCsv}
+                  onClick={() => setIsExportOpen((prev) => !prev)}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[40px] bg-emerald-50 border border-emerald-300 hover:bg-emerald-100/80 text-emerald-800 text-xs font-semibold rounded-lg shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  title="Pilih format berkas untuk mengekspor data penggajian"
+                >
+                  {isExportingExcel || isExportingCsv ? (
+                    <RefreshCw className="w-4 h-4 animate-spin text-emerald-600 shrink-0" />
+                  ) : (
+                    <Download className="w-4 h-4 text-emerald-700 shrink-0" />
+                  )}
+                  <span>
+                    {isExportingExcel
+                      ? "Mengunduh Excel..."
+                      : isExportingCsv
+                        ? "Mengunduh CSV..."
+                        : "Ekspor Payroll"}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-emerald-600 transition-transform duration-200 shrink-0 ${
+                      isExportOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {/* Dropdown Menu Popover */}
+                {isExportOpen && (
+                  <div className="absolute right-0 mt-1.5 w-full sm:w-72 bg-white rounded-xl shadow-lg border border-slate-200 p-1.5 z-30 transition-all">
+                    <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1">
+                      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        Pilih Format Berkas
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isExportingExcel || isExportingCsv}
+                      onClick={handleExportExcel}
+                      className="w-full text-left flex items-start gap-3 p-2.5 rounded-lg hover:bg-emerald-50/70 transition-colors cursor-pointer group disabled:opacity-50"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-emerald-200 transition-colors">
+                        <FileSpreadsheet className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-slate-800 group-hover:text-emerald-900">
+                          Rekap Payroll Resmi (.xlsx)
+                        </p>
+                        <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                          3 Sheet: Rekap Bank, Ledger Gaji, & Summary.
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isExportingExcel || isExportingCsv}
+                      onClick={handleExportCsv}
+                      className="w-full text-left flex items-start gap-3 p-2.5 rounded-lg hover:bg-blue-50/70 transition-colors cursor-pointer group disabled:opacity-50 mt-1"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-blue-100 text-[#102E50] flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-blue-200 transition-colors">
+                        <CreditCard className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-slate-800 group-hover:text-[#102E50]">
+                          Rekap Transfer Bank (.csv)
+                        </p>
+                        <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                          Disbursement list siap upload ke portal kliring/internet banking.
+                        </p>
+                      </div>
+                    </button>
+                  </div>
                 )}
-                <span>Ekspor Rekap Payroll (Excel)</span>
-              </button>
+              </div>
             )}
 
             {/* Aksi 1: Kalkulasi Massal (Saat DRAFT atau CALCULATED) */}
