@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useState, useTransition, useMemo } from "react";
 import Link from "next/link";
 import { formatRupiah, formatDate } from "@pspk/shared";
 import {
@@ -23,6 +23,9 @@ import {
   FileSpreadsheet,
   ExternalLink,
   AlertTriangle,
+  Calculator,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import {
   calculatePayrollAction,
@@ -121,26 +124,30 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
   ];
   const periodTitle = `${period.kind === "THR" ? "THR" : "Gaji Reguler"} - ${monthNames[period.month - 1]} ${period.year}`;
 
-  // Filter daftar departemen unik
-  const departments = Array.from(
-    new Set(
-      period.payslips.map((p) => p.employee.currentDepartment?.name).filter(Boolean) as string[],
-    ),
-  );
+  // Filter daftar departemen unik (di-memoize untuk performa 60 FPS)
+  const departments = useMemo(() => {
+    return Array.from(
+      new Set(
+        period.payslips.map((p) => p.employee.currentDepartment?.name).filter(Boolean) as string[],
+      ),
+    );
+  }, [period.payslips]);
 
-  // Filter slip
-  const filteredPayslips = period.payslips.filter((p) => {
+  // Filter slip (di-memoize untuk pencarian instan tanpa frame drop)
+  const filteredPayslips = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    const matchSearch =
-      q === "" ||
-      p.employee.fullName.toLowerCase().includes(q) ||
-      p.employee.employeeNo.toLowerCase().includes(q);
+    return period.payslips.filter((p) => {
+      const matchSearch =
+        q === "" ||
+        p.employee.fullName.toLowerCase().includes(q) ||
+        p.employee.employeeNo.toLowerCase().includes(q);
 
-    const matchDept =
-      selectedDeptFilter === "ALL" || p.employee.currentDepartment?.name === selectedDeptFilter;
+      const matchDept =
+        selectedDeptFilter === "ALL" || p.employee.currentDepartment?.name === selectedDeptFilter;
 
-    return matchSearch && matchDept;
-  });
+      return matchSearch && matchDept;
+    });
+  }, [period.payslips, searchTerm, selectedDeptFilter]);
 
   const totalItems = filteredPayslips.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));

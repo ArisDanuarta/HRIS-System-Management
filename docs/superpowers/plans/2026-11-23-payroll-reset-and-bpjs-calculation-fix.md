@@ -92,7 +92,7 @@ Expected: PASS seluruh tes.
 - Consumes: `periodId: string`.
 - Produces: Status periode kembali ke `DRAFT`, seluruh data `payslip` pada periode tersebut dihapus bersih (`totalEmployees: 0, totalGross: 0, totalDeduction: 0, totalNet: 0`).
 
-- [ ] **Step 1: Tulis unit test untuk verifikasi revert menghapus slip gaji**
+- [x] **Step 1: Tulis unit test untuk verifikasi revert menghapus slip gaji**
 
 Buat file `apps/hris/src/server/services/payroll-revert.test.ts` untuk memvalidasi:
 1. Memanggil `revertPayrollPeriod` pada periode yang memiliki slip gaji menghapus seluruh `payslip` (`prisma.payslip.deleteMany`).
@@ -100,12 +100,12 @@ Buat file `apps/hris/src/server/services/payroll-revert.test.ts` untuk memvalida
 3. Menolak jika periode berstatus `LOCKED`.
 4. Menolak jika periode sudah berstatus `DRAFT`.
 
-- [ ] **Step 2: Jalankan unit test untuk memastikan kegagalan awal (RED)**
+- [x] **Step 2: Jalankan unit test untuk memastikan kegagalan awal (RED)**
 
 Run: `pnpm test run apps/hris/src/server/services/payroll-revert.test.ts`
 Expected: FAIL (karena implementasi lama memanggil `updateMany` bukan `deleteMany`).
 
-- [ ] **Step 3: Perbarui fungsi `revertPayrollPeriod` di `payroll.service.ts`**
+- [x] **Step 3: Perbarui fungsi `revertPayrollPeriod` di `payroll.service.ts`**
 
 Pembaruan di `apps/hris/src/server/services/payroll.service.ts`:
 ```typescript
@@ -120,7 +120,7 @@ await prisma.$transaction([
 ]);
 ```
 
-- [ ] **Step 4: Jalankan kembali unit test untuk verifikasi kelulusan (GREEN)**
+- [x] **Step 4: Jalankan kembali unit test untuk verifikasi kelulusan (GREEN)**
 
 Run: `pnpm test run apps/hris/src/server/services/payroll-revert.test.ts`
 Expected: PASS seluruh tes.
@@ -136,7 +136,7 @@ Expected: PASS seluruh tes.
 - Menghapus record `employee_salary_components` untuk komponen BPJS Kesehatan (`DED_BPJS_KES`) dan BPJS Ketenagakerjaan (`DED_BPJS_TK`) yang memiliki `amount > 100`.
 - Menjalankan reset pada periode aktif November 2026 (`a11e79d9-75e8-4a08-9b98-a3fcd14b5467`) agar data slip gaji lama yang anomali terhapus dan metrik kembali ke Rp 0.
 
-- [ ] **Step 1: Jalankan query pembersihan data anomali BPJS**
+- [x] **Step 1: Jalankan query pembersihan data anomali BPJS**
 
 Hapus data override nominal BPJS yang salah di `employeeSalaryComponent`:
 ```sql
@@ -146,14 +146,14 @@ WHERE component_id IN (
 );
 ```
 
-- [ ] **Step 2: Eksekusi pembersihan slip gaji lama pada periode November 2026**
+- [x] **Step 2: Eksekusi pembersihan slip gaji lama pada periode November 2026**
 
 Hapus slip gaji lama yang memuat potongan 135 Miliar pada periode November 2026:
 ```sql
 DELETE FROM hris.payslips WHERE period_id = 'a11e79d9-75e8-4a08-9b98-a3fcd14b5467';
 ```
 
-- [ ] **Step 3: Verifikasi data di database**
+- [x] **Step 3: Verifikasi data di database**
 
 Pastikan `getPayrollPeriodById` untuk periode November 2026 mengembalikan `totalEmployees: 0, totalGross: 0, totalDeduction: 0, totalNet: 0`.
 
