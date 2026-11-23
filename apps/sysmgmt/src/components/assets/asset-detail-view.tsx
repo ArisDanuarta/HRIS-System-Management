@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -29,6 +29,11 @@ import {
   RotateCcw,
   User,
   History,
+  Camera,
+  ZoomIn,
+  Upload,
+  X,
+  Image as ImageIcon,
 } from "lucide-react";
 
 interface AssetDetailViewProps {

@@ -34,6 +34,7 @@ import {
   Eye,
   FileSpreadsheet,
   Upload,
+  X,
 } from "lucide-react";
 
 interface AssetListViewProps {
@@ -94,8 +95,9 @@ export function AssetListView({
   const [deletingAsset, setDeletingAsset] = useState<SerializedAsset | null>(null);
   const [checkoutAsset, setCheckoutAsset] = useState<SerializedAsset | null>(null);
   const [checkinAsset, setCheckinAsset] = useState<SerializedAsset | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string; tag: string } | null>(null);
 
-  // Micro-interaction: Deteksi klik di luar popover dan tombol Escape untuk menutup menu
+  // Micro-interaction: Deteksi klik di luar popover dan tombol Escape untuk menutup menu & lightbox
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (excelMenuRef.current && !excelMenuRef.current.contains(event.target as Node)) {
@@ -105,6 +107,7 @@ export function AssetListView({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setIsExcelMenuOpen(false);
+        setLightboxImage(null);
       }
     }
     if (isExcelMenuOpen) {
@@ -532,19 +535,58 @@ export function AssetListView({
                         </div>
                       </td>
 
-                      {/* Nama & Spesifikasi */}
+                      {/* Nama & Spesifikasi (Thumbnail Foto Aset & Teks) */}
                       <td className="py-3.5 px-4 align-top">
-                        <div className="font-semibold text-slate-900 group-hover:text-[#102E50] transition-colors">
-                          {asset.name}
-                        </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
-                          {asset.brand && <span className="font-medium text-slate-600">{asset.brand}</span>}
-                          {asset.model && <span>{asset.model}</span>}
-                          {asset.serialNumber && (
-                            <span className="font-mono text-slate-400 bg-slate-50 px-1.5 py-0.2 rounded border border-slate-200/60">
-                              S/N: {asset.serialNumber}
-                            </span>
+                        <div className="flex items-start gap-3">
+                          {asset.imageKey ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightboxImage({
+                                  src: `/api/assets/images/${asset.imageKey}`,
+                                  title: asset.name,
+                                  tag: asset.assetTag,
+                                })
+                              }
+                              className="relative w-11 h-11 rounded-lg overflow-hidden border border-slate-200/90 bg-slate-50 shrink-0 group/thumb hover:border-[#102E50] transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+                              title="Klik untuk memperbesar foto aset"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={`/api/assets/images/${asset.imageKey}`}
+                                alt={asset.name}
+                                className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform duration-200"
+                              />
+                              <div className="absolute inset-0 bg-slate-900/0 group-hover/thumb:bg-slate-900/20 flex items-center justify-center transition-colors">
+                                <Eye className="w-3.5 h-3.5 text-white opacity-0 group-hover/thumb:opacity-100 transition-opacity" />
+                              </div>
+                            </button>
+                          ) : (
+                            <div className="w-11 h-11 rounded-lg border border-slate-200/80 bg-slate-50 flex items-center justify-center shrink-0 text-slate-400">
+                              {asset.category === "IT" ? (
+                                <Laptop className="w-5 h-5 text-slate-400/80" />
+                              ) : (
+                                <Package className="w-5 h-5 text-slate-400/80" />
+                              )}
+                            </div>
                           )}
+                          <div className="min-w-0 flex-1">
+                            <Link
+                              href={`/aset/${asset.id}`}
+                              className="font-semibold text-slate-900 hover:text-[#102E50] transition-colors block truncate"
+                            >
+                              {asset.name}
+                            </Link>
+                            <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
+                              {asset.brand && <span className="font-medium text-slate-600">{asset.brand}</span>}
+                              {asset.model && <span>{asset.model}</span>}
+                              {asset.serialNumber && (
+                                <span className="font-mono text-slate-400 bg-slate-50 px-1.5 py-0.2 rounded border border-slate-200/60">
+                                  S/N: {asset.serialNumber}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </td>
 
@@ -772,6 +814,47 @@ export function AssetListView({
           router.refresh();
         }}
       />
+
+      {/* Lightbox Zoom Modal Pratinjau Foto */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative bg-white rounded-2xl shadow-2xl border border-slate-700/40 overflow-hidden max-w-2xl w-full max-h-[85vh] flex flex-col"
+          >
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <span className="font-mono text-xs font-bold text-[#F2AF3E] bg-white/10 px-2 py-0.5 rounded">
+                  {lightboxImage.tag}
+                </span>
+                <h4 className="text-sm font-semibold text-white mt-1 truncate">
+                  {lightboxImage.title}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-100 flex items-center justify-center flex-1 overflow-auto max-h-[70vh]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lightboxImage.src}
+                alt={lightboxImage.title}
+                className="max-h-[60vh] max-w-full object-contain rounded-lg shadow-sm"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
