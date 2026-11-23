@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SerializedAsset } from "@/server/queries/asset.queries";
 import { createAssetAction, updateAssetAction } from "@/server/actions/asset.actions";
@@ -15,6 +15,10 @@ import {
   Laptop,
   CheckCircle2,
   Settings,
+  Camera,
+  Trash2,
+  Upload,
+  Image as ImageIcon,
 } from "lucide-react";
 
 interface AssetFormModalProps {
@@ -90,6 +94,64 @@ function AssetFormInnerModal({
   const [location, setLocation] = useState(asset?.location || "Kantor PSPK");
   const [notes, setNotes] = useState(asset?.notes || "");
 
+  // Image Upload State
+  const [imageKey, setImageKey] = useState<string | null>(asset?.imageKey || null);
+  const [imagePreview, setImagePreview] = useState<string | null>(
+    asset?.imageKey ? `/api/assets/images/${asset.imageKey}` : null,
+  );
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = async (file: File) => {
+    setUploadError(null);
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedTypes.includes(file.type)) {
+      setUploadError("Format berkas tidak didukung. Harap pilih gambar JPG, PNG, atau WebP.");
+      return;
+    }
+
+    if (file.size > 3 * 1024 * 1024) {
+      setUploadError("Ukuran gambar melebihi batas 3 MB. Harap perkecil ukuran berkas.");
+      return;
+    }
+
+    setIsUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/assets/upload-image", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setUploadError(data.error || "Gagal mengunggah gambar aset.");
+        return;
+      }
+
+      setImageKey(data.key);
+      setImagePreview(data.url || URL.createObjectURL(file));
+    } catch {
+      setUploadError("Terjadi kesalahan jaringan saat mengunggah foto.");
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
+  const handleRemoveImage = () => {
+    setImageKey(null);
+    setImagePreview(null);
+    setUploadError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -147,6 +209,7 @@ function AssetFormInnerModal({
           status,
           location: location.trim() || null,
           notes: notes.trim() || null,
+          imageKey: imageKey || null,
         });
 
         if (!res.ok) {
@@ -168,6 +231,7 @@ function AssetFormInnerModal({
           status,
           location: location.trim() || null,
           notes: notes.trim() || null,
+          imageKey: imageKey || null,
         });
 
         if (!res.ok) {
@@ -476,6 +540,127 @@ function AssetFormInnerModal({
                   ))}
               </datalist>
             </div>
+          </div>
+
+          {/* Foto Fisik Aset (Opsional) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                <Camera className="w-3.5 h-3.5 text-[#102E50]" />
+                <span>Foto Fisik Inventaris</span>
+                <span className="text-[11px] font-normal text-slate-400">(Opsional)</span>
+              </label>
+              {imagePreview && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  Foto Terlampir
+                </span>
+              )}
+            </div>
+
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleFileUpload(file);
+              }}
+            />
+
+            {imagePreview ? (
+              <div className="relative p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-4 transition-all hover:border-slate-300">
+                <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0 shadow-xs">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={imagePreview}
+                    alt="Pratinjau Foto Aset"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Foto unit aset terunggah</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    Foto fisik ini akan tampil pada katalog inventaris dan memudahkan verifikasi kondisi fisik barang.
+                  </p>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={isUploadingImage || isSubmitting}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#102E50] hover:text-[#1a4473] bg-white px-2.5 py-1 rounded-md border border-slate-200 hover:border-[#102E50]/40 transition-colors shadow-2xs cursor-pointer"
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>Ganti Foto</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isUploadingImage || isSubmitting}
+                      onClick={handleRemoveImage}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/60 hover:bg-rose-50 px-2.5 py-1 rounded-md border border-rose-200 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Hapus Foto</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) handleFileUpload(file);
+                }}
+                onClick={() => {
+                  if (!isUploadingImage && !isSubmitting) {
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className={`relative border-2 border-dashed rounded-xl p-4 sm:p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
+                  isDragOver
+                    ? "border-[#102E50] bg-[#102E50]/5"
+                    : "border-slate-300 hover:border-[#102E50]/60 hover:bg-slate-50/60 bg-slate-50/30"
+                }`}
+              >
+                {isUploadingImage ? (
+                  <div className="flex flex-col items-center gap-2 py-2">
+                    <Loader2 className="w-6 h-6 text-[#102E50] animate-spin" />
+                    <p className="text-xs font-semibold text-slate-700">Mengunggah foto aset...</p>
+                    <p className="text-[11px] text-slate-500">Memvalidasi dan menyimpan ke direktori aman</p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-1.5 py-1">
+                    <div className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 mb-1">
+                      <Camera className="w-4 h-4 text-slate-600" />
+                    </div>
+                    <p className="text-xs font-semibold text-slate-800">
+                      Klik atau seret foto fisik aset ke area ini
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Mendukung format JPG, PNG, atau WebP (Ukuran maksimal 3 MB)
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {uploadError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-2 text-rose-700 text-[11px]">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{uploadError}</span>
+              </div>
+            )}
           </div>
 
           {/* Catatan / Keterangan Tambahan */}

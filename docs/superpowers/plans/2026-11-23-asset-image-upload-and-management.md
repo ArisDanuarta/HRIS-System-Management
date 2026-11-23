@@ -134,19 +134,19 @@ Buat `route.test.ts` untuk menguji:
 - `updateAssetAction`: memperbarui `imageKey`, membersihkan file lama dari storage jika diganti/dihapus.
 - `deleteAssetAction`: membersihkan file dari storage jika aset yang dihapus memiliki `imageKey`.
 
-- [ ] **Step 1: Perbarui Zod Schema di `asset.schema.ts`**
+- [x] **Step 1: Perbarui Zod Schema di `asset.schema.ts`**
 Tambahkan `imageKey: z.string().optional().nullable()` pada `createAssetSchema` (otomatis diwarisi `updateAssetSchema`).
 
-- [ ] **Step 2: Perbarui Server Queries di `asset.queries.ts`**
+- [x] **Step 2: Perbarui Server Queries di `asset.queries.ts`**
 1. Tambahkan `imageKey: string | null` pada interface `SerializedAsset`.
 2. Sertakan pemetaan `imageKey: item.imageKey ?? null` pada kueri `getAssetsDirectory` dan `getAssetById`.
 
-- [ ] **Step 3: Perbarui Server Actions di `asset.actions.ts`**
+- [x] **Step 3: Perbarui Server Actions di `asset.actions.ts`**
 1. Pada `createAssetAction`: sertakan `imageKey: parsed.imageKey || null` pada `prisma.asset.create` dan `writeAudit`.
 2. Pada `updateAssetAction`: jika `parsed.imageKey !== undefined && existing.imageKey && existing.imageKey !== parsed.imageKey`, hapus file lama di storage via `getStorageProvider().delete(existing.imageKey)`.
 3. Pada `deleteAssetAction`: sebelum atau sesudah delete record Prisma, jika `existing.imageKey` ada, hapus file dari storage via `getStorageProvider().delete(existing.imageKey)`.
 
-- [ ] **Step 4: Perbarui dan jalankan unit test actions & queries**
+- [x] **Step 4: Perbarui dan jalankan unit test actions & queries**
 Perbarui mock dan assertion pada `asset.actions.test.ts` dan `asset.queries.test.ts` untuk memvalidasi:
 1. Pembuatan dan pembaruan aset dengan `imageKey`.
 2. Pemanggilan `storage.delete` saat update mengganti foto dan saat delete aset berfoto.
@@ -162,22 +162,22 @@ Perbarui mock dan assertion pada `asset.actions.test.ts` dan `asset.queries.test
 **Interfaces:**
 - Dropzone upload gambar opsional dengan preview instan, status loading, dan tombol hapus/ganti foto.
 
-- [ ] **Step 1: Tambahkan state upload dan dropzone pada `asset-form-modal.tsx`**
+- [x] **Step 1: Tambahkan state upload dan dropzone pada `asset-form-modal.tsx`**
 1. State: `imageKey` (string | null), `imagePreview` (string | null), `isUploadingImage` (boolean), `uploadError` (string | null).
 2. Sinkronkan nilai awal dari `asset?.imageKey` saat modal dibuka dalam mode edit.
 
-- [ ] **Step 2: Implementasikan handler upload gambar ke `/api/assets/upload-image`**
+- [x] **Step 2: Implementasikan handler upload gambar ke `/api/assets/upload-image`**
 1. Validasi awal di client (ekstensi gambar, ukuran $\le 3$MB).
 2. Tampilkan progress / spinner loading saat mengunggah.
 3. Simpan `key` yang dikembalikan dari API ke dalam state `imageKey`.
 4. Buat URL preview lokal via `URL.createObjectURL` atau stream URL `/api/assets/images/${key}`.
 
-- [ ] **Step 3: Rancang tampilan UI/UX Pro Max untuk Dropzone & Image Preview Card**
+- [x] **Step 3: Rancang tampilan UI/UX Pro Max untuk Dropzone & Image Preview Card**
 1. Saat belum ada foto: Area drag-and-drop bergaris putus-putus (`border-dashed border-slate-300`), ikon kamera/gambar, tombol "Pilih Berkas", dan keterangan "Format JPG, PNG, WebP (Maks. 3 MB) - Opsional".
 2. Saat ada foto: Card pratinjau elegan dengan aspek rasio rapi, tombol badge "Hapus Foto" (merah) dan "Ganti Foto" (navy).
 3. Integrasikan `imageKey` ke dalam payload saat submit form memanggil `createAssetAction` atau `updateAssetAction`.
 
-- [ ] **Step 4: Uji interaksi form modal secara visual dan fungsional**
+- [x] **Step 4: Uji interaksi form modal secara visual dan fungsional**
 Pastikan proses tambah aset baru (tanpa foto dan dengan foto) serta edit aset berjalan mulus tanpa error konsol.
 
 ---
