@@ -43,7 +43,7 @@
 - Consumes: `prisma.payrollPeriod.findUnique`, `decryptField` dari `@pspk/shared`, `sanitizeCsvField` dari `@pspk/shared`.
 - Produces: `generatePayrollBankExport(periodId: string) => Promise<{ filename: string; csvContent: string }>`
 
-- [ ] **Step 1: Tulis unit test untuk verifikasi format CSV transfer perbankan**
+- [x] **Step 1: Tulis unit test untuk verifikasi format CSV transfer perbankan**
 
 Buat file `apps/hris/src/server/services/payroll-bank-export.test.ts` dengan skenario:
 1. Menghasilkan CSV dengan awalan UTF-8 BOM (`\uFEFF`).
@@ -52,12 +52,12 @@ Buat file `apps/hris/src/server/services/payroll-bank-export.test.ts` dengan ske
 4. Nominal transfer berupa angka bulat murni (contoh: `10600000`).
 5. Menolak jika periode tidak ditemukan.
 
-- [ ] **Step 2: Jalankan unit test untuk memastikan kegagalan awal (RED)**
+- [x] **Step 2: Jalankan unit test untuk memastikan kegagalan awal (RED)**
 
 Run: `pnpm test run apps/hris/src/server/services/payroll-bank-export.test.ts`
 Expected: FAIL (karena kolom `bankAccountName` belum dimasukkan dan BOM belum ada di implementasi saat ini).
 
-- [ ] **Step 3: Perbarui fungsi `generatePayrollBankExport` di `apps/hris/src/server/services/payroll.service.ts`**
+- [x] **Step 3: Perbarui fungsi `generatePayrollBankExport` di `apps/hris/src/server/services/payroll.service.ts`**
 
 Pembaruan yang dilakukan:
 1. Tambahkan `bankAccountName: true` pada include `employee` query payslip.
@@ -73,7 +73,7 @@ Pembaruan yang dilakukan:
    - `Keterangan` (`Payroll PSPK [Bulan] [Tahun] - [NIP]`)
 4. Gabungkan baris dengan CRLF `\r\n`.
 
-- [ ] **Step 4: Jalankan kembali unit test untuk verifikasi kelulusan (GREEN)**
+- [x] **Step 4: Jalankan kembali unit test untuk verifikasi kelulusan (GREEN)**
 
 Run: `pnpm test run apps/hris/src/server/services/payroll-bank-export.test.ts`
 Expected: PASS seluruh tes.

@@ -611,6 +611,26 @@ export async function exportPayrollBankCsvAction(input: { periodId: string }) {
       };
     }
 
+    const period = await prisma.payrollPeriod.findUnique({
+      where: { id: input.periodId },
+      select: { status: true },
+    });
+
+    if (!period) {
+      return {
+        ok: false as const,
+        error: "Periode penggajian tidak ditemukan.",
+      };
+    }
+
+    if (period.status === "DRAFT") {
+      return {
+        ok: false as const,
+        error:
+          "Periode berstatus Draf belum dapat diekspor. Silakan lakukan kalkulasi payroll terlebih dahulu.",
+      };
+    }
+
     const { filename, csvContent } = await generatePayrollBankExport(input.periodId);
 
     // Audit log ekspor data sensitif
@@ -621,7 +641,7 @@ export async function exportPayrollBankCsvAction(input: { periodId: string }) {
       action: "EXPORT",
       entityType: "PayrollPeriod",
       entityId: input.periodId,
-      after: { filename },
+      after: { filename, format: "csv", exportType: "bank_disbursement" },
       ip: actor.ip,
       userAgent: actor.userAgent,
     });
@@ -651,6 +671,26 @@ export async function exportPayrollExcelAction(input: { periodId: string }) {
       return {
         ok: false as const,
         error: "Hanya Admin HR atau Super Admin yang berwenang mengekspor data penggajian.",
+      };
+    }
+
+    const period = await prisma.payrollPeriod.findUnique({
+      where: { id: input.periodId },
+      select: { status: true },
+    });
+
+    if (!period) {
+      return {
+        ok: false as const,
+        error: "Periode penggajian tidak ditemukan.",
+      };
+    }
+
+    if (period.status === "DRAFT") {
+      return {
+        ok: false as const,
+        error:
+          "Periode berstatus Draf belum dapat diekspor. Silakan lakukan kalkulasi payroll terlebih dahulu.",
       };
     }
 
