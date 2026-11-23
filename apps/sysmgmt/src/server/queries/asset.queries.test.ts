@@ -48,6 +48,7 @@ describe("asset.queries.ts", () => {
         status: "ASSIGNED",
         location: "Kantor Jakarta",
         notes: "Unit staf IT",
+        imageKey: "assets/images/macbook-m3.png",
         createdAt: new Date("2026-01-15T08:00:00Z"),
         updatedAt: new Date("2026-01-15T08:00:00Z"),
         assignments: [
@@ -80,6 +81,7 @@ describe("asset.queries.ts", () => {
     expect(result.assets).toHaveLength(1);
     expect(result.assets[0]?.assetTag).toBe("PSPK-IT-2026-0001");
     expect(result.assets[0]?.purchasePrice).toBe(24999000);
+    expect(result.assets[0]?.imageKey).toBe("assets/images/macbook-m3.png");
     expect(result.assets[0]?.activeAssignment?.employee.fullName).toBe("Aris Danuarta");
     expect(result.assets[0]?.activeAssignment?.employee.departmentName).toBe("Teknologi & Sistem");
   });

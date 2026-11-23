@@ -32,6 +32,14 @@ const mockAuthCtx = {
   permissions: new Set(["sysmgmt.asset.write:all", "sysmgmt.asset.read:all"]),
 };
 
+const mockStorageDelete = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("@pspk/storage", () => ({
+  getStorageProvider: () => ({
+    delete: mockStorageDelete,
+  }),
+}));
+
 vi.mock("@pspk/auth", () => ({
   getSession: vi.fn().mockImplementation(() => Promise.resolve(mockSession)),
   getAuthContext: vi.fn().mockImplementation(() => Promise.resolve(mockAuthCtx)),
@@ -137,6 +145,38 @@ describe("asset.actions.ts", () => {
         }),
       );
     });
+
+    it("harus berhasil menyimpan imageKey saat aset dibuat dengan foto", async () => {
+      const db = await import("@pspk/db");
+
+      vi.mocked(db.prisma.asset.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(db.prisma.asset.create).mockResolvedValueOnce({
+        id: "asset-with-image",
+        assetTag: "PSPK-IT-2026-0003",
+        name: "MacBook Air M2",
+        category: "IT",
+        type: "Laptop",
+        status: "IN_STOCK",
+        imageKey: "assets/images/macbook-air.png",
+      } as never);
+
+      const result = await createAssetAction({
+        category: "IT",
+        type: "Laptop",
+        name: "MacBook Air M2",
+        assetTag: "PSPK-IT-2026-0003",
+        imageKey: "assets/images/macbook-air.png",
+      });
+
+      expect(result.ok).toBe(true);
+      expect(db.prisma.asset.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            imageKey: "assets/images/macbook-air.png",
+          }),
+        }),
+      );
+    });
   });
 
   describe("updateAssetAction", () => {
@@ -178,6 +218,42 @@ describe("asset.actions.ts", () => {
           entityId: "asset-update-1",
         }),
       );
+    });
+
+    it("harus membersihkan foto lama dari storage jika foto diganti", async () => {
+      const db = await import("@pspk/db");
+
+      vi.mocked(db.prisma.asset.findUnique).mockResolvedValueOnce({
+        id: "asset-img-1",
+        assetTag: "PSPK-IT-2026-0001",
+        name: "Laptop",
+        category: "IT",
+        type: "Laptop",
+        status: "IN_STOCK",
+        imageKey: "assets/images/old-photo.jpg",
+      } as never);
+
+      vi.mocked(db.prisma.asset.update).mockResolvedValueOnce({
+        id: "asset-img-1",
+        assetTag: "PSPK-IT-2026-0001",
+        name: "Laptop",
+        category: "IT",
+        type: "Laptop",
+        status: "IN_STOCK",
+        imageKey: "assets/images/new-photo.jpg",
+      } as never);
+
+      const result = await updateAssetAction({
+        id: "asset-img-1",
+        category: "IT",
+        type: "Laptop",
+        name: "Laptop",
+        assetTag: "PSPK-IT-2026-0001",
+        imageKey: "assets/images/new-photo.jpg",
+      });
+
+      expect(result.ok).toBe(true);
+      expect(mockStorageDelete).toHaveBeenCalledWith("assets/images/old-photo.jpg");
     });
   });
 
@@ -222,6 +298,25 @@ describe("asset.actions.ts", () => {
           entityType: "Asset",
         }),
       );
+    });
+
+    it("harus membersihkan foto fisik aset dari storage jika aset memiliki imageKey", async () => {
+      const db = await import("@pspk/db");
+
+      vi.mocked(db.prisma.asset.findUnique).mockResolvedValueOnce({
+        id: "asset-with-img-delete",
+        name: "Proyektor Ruang Rapat",
+        assetTag: "PSPK-IT-2026-0010",
+        assignments: [],
+        imageKey: "assets/images/projector.jpg",
+      } as never);
+
+      vi.mocked(db.prisma.asset.delete).mockResolvedValueOnce({} as never);
+
+      const result = await deleteAssetAction({ id: "asset-with-img-delete" });
+
+      expect(result.ok).toBe(true);
+      expect(mockStorageDelete).toHaveBeenCalledWith("assets/images/projector.jpg");
     });
   });
 

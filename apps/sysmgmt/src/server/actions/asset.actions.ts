@@ -171,8 +171,23 @@ export async function updateAssetAction(rawInput: UpdateAssetInput) {
         status: parsed.status,
         location: parsed.location || null,
         notes: parsed.notes || null,
+        imageKey: parsed.imageKey !== undefined ? (parsed.imageKey || null) : existing.imageKey,
       },
     });
+
+    // Orphan file cleanup: jika foto aset diubah atau dihapus, bersihkan berkas fisik lama
+    if (
+      parsed.imageKey !== undefined &&
+      existing.imageKey &&
+      existing.imageKey !== (parsed.imageKey || null)
+    ) {
+      try {
+        const storage = getStorageProvider();
+        await storage.delete(existing.imageKey);
+      } catch (storageErr) {
+        console.error("Gagal membersihkan berkas gambar lama di storage:", storageErr);
+      }
+    }
 
     await writeAudit({
       actorUserId: actor.userId,
@@ -186,12 +201,14 @@ export async function updateAssetAction(rawInput: UpdateAssetInput) {
         assetTag: existing.assetTag,
         status: existing.status,
         location: existing.location,
+        imageKey: existing.imageKey,
       },
       after: {
         name: updated.name,
         assetTag: updated.assetTag,
         status: updated.status,
         location: updated.location,
+        imageKey: updated.imageKey,
       },
       ip: actor.ip,
       userAgent: actor.userAgent,
@@ -244,6 +261,16 @@ export async function deleteAssetAction(rawInput: DeleteAssetInput) {
       where: { id: parsed.id },
     });
 
+    // Orphan file cleanup: bersihkan foto fisik aset di storage jika ada
+    if (existing.imageKey) {
+      try {
+        const storage = getStorageProvider();
+        await storage.delete(existing.imageKey);
+      } catch (storageErr) {
+        console.error("Gagal membersihkan berkas gambar aset yang dihapus di storage:", storageErr);
+      }
+    }
+
     await writeAudit({
       actorUserId: actor.userId,
       actorEmail: actor.email,
@@ -255,6 +282,7 @@ export async function deleteAssetAction(rawInput: DeleteAssetInput) {
         name: existing.name,
         assetTag: existing.assetTag,
         serialNumber: existing.serialNumber,
+        imageKey: existing.imageKey,
       },
       ip: actor.ip,
       userAgent: actor.userAgent,
