@@ -702,7 +702,11 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
             <span className="text-xs font-medium">Pegawai Diproses</span>
           </div>
           <div className="text-xl sm:text-2xl font-bold text-slate-900">{period.totalEmployees} Orang</div>
-          <div className="text-[11px] text-slate-400 mt-1">Status kepegawaian aktif</div>
+          <div className="text-[11px] text-slate-400 mt-1">
+            {period.status === "DRAFT" && period.totalEmployees === 0
+              ? "Menunggu kalkulasi awal"
+              : "Status kepegawaian aktif"}
+          </div>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
@@ -735,7 +739,11 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
           <div className="text-lg sm:text-xl font-bold text-[#F2AF3E] font-mono truncate">
             {formatRupiah(period.totalNet)}
           </div>
-          <div className="text-[11px] text-slate-300 mt-1">Total beban transfer lembaga</div>
+          <div className="text-[11px] text-slate-300 mt-1">
+            {period.status === "DRAFT" && period.totalNet === 0
+              ? "Siap diproses saat kalkulasi"
+              : "Total beban transfer lembaga"}
+          </div>
         </div>
       </div>
 
