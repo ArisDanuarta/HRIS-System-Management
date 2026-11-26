@@ -30,7 +30,6 @@ const manageOnlyCtx: AuthContext = {
   employeeId: "emp-ops",
   roles: ["tim_ops"],
   permissions: new Set(["hris.recruitment.read:all", "hris.recruitment.manage:all"]),
-  scopes: { departmentIds: [], employeeIds: [] },
 };
 
 const publishCtx: AuthContext = {
@@ -42,7 +41,6 @@ const publishCtx: AuthContext = {
     "hris.recruitment.manage:all",
     "hris.recruitment.publish:all",
   ]),
-  scopes: { departmentIds: [], employeeIds: [] },
 };
 
 const ACTOR = { userId: "user-hr", userEmail: "hr@pspk.id" };

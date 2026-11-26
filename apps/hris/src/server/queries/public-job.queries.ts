@@ -26,6 +26,7 @@ export interface PublicJobOpeningView {
   requirements: string | null;
   status: string;
   closesAt: Date | null;
+  isExpired: boolean;
   formSchema: JobFormSchema;
   formVersion: number;
 }
