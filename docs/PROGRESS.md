@@ -4276,3 +4276,29 @@ pnpm lint          # ESLint
 pnpm typecheck     # TypeScript check di seluruh workspace
 pnpm build         # Next.js standalone build
 ```
+
+
+---
+
+## Implementasi Rekrutmen & CV Vault — Tahap 1: Fondasi Skema, RBAC & Utilitas Dasar (26 November 2026 — Selesai)
+
+1. **Hasil Pra-cek Database & Infrastruktur:**
+   - Seluruh tabel rekrutmen eksisting (`hris.job_openings`, `hris.candidates`, `hris.applications`, `hris.interviews`) terverifikasi kosong (`0` baris, `0` duplikat email).
+   - `apps/hris/src/` tidak memiliki `middleware.ts` (proteksi sesi berada di `app/(app)/layout.tsx`), sehingga rute grup `(public)/lamar/[slug]` aman tanpa pengecualian middleware.
+   - `apps/hris/next.config.ts` menetapkan `experimental.serverActions.bodySizeLimit: "2mb"`, sehingga submit form publik dirancang memakai Route Handler multipart.
+2. **Skema Prisma & Migrasi Database (`packages/db`):**
+   - Memperbarui `packages/db/prisma/schema/hris.prisma`: menambahkan enum `JobOpeningStatus`, `CandidateAvailability`, `ConsentBasis`, `ContactChannel`, `ContactOutcome`, nilai `WITHDRAWN` pada `ApplicationStage`, melengkapi `JobOpening`, `Application`, `Candidate`, `EmployeeDocument` (`sha256`, `extractedText`), `Employee` (`sourceCandidate`), serta menambahkan model `CandidateDocument`, `CandidateWorkExperience`, dan `CandidateContactLog`.
+   - Menerapkan migrasi `20261126010000_add_recruitment_and_cv_vault_schema` dan `20261126020000_migrate_candidate_cv_and_search_indexes` (migrasi non-destruktif, copy `cv_key` lama, normalisasi email, drop `cv_key`, mengaktifkan `pg_trgm`, partial unique index email aktif, GIN trigram, array GIN `skills`/`domains`, serta FTS GIN `to_tsvector('indonesian', ...)` pada `extracted_text`).
+   - Menambahkan `module.recruitment.enabled` dan `module.talent_pool.enabled` pada `SYSTEM_MODULE_DEFINITIONS` di `packages/db/src/modules.ts` beserta ikon di `module-governance-view.tsx`.
+3. **RBAC & Matriks Peran (`packages/rbac`, `apps/sysmgmt`, `seed.ts`):**
+   - Menambahkan 8 permission (`hris.recruitment.read:all`, `hris.recruitment.manage:all`, `hris.recruitment.publish:all`, `hris.talent_pool.read:all`, `hris.talent_pool.manage:all`, `hris.talent_pool.contact:all`, `hris.talent_pool.export:all`, `hris.talent_pool.purge:all`) dan menetapkannya ke `super_admin` & `admin_hr`.
+   - Memetakan `recruitment` dan `talent_pool` pada `RESOURCE_METADATA` (`role.queries.ts`) dan `CATEGORY_ICONS` (`role-matrix-view.tsx`).
+   - Menjalankan `pnpm db:seed` idempoten (76 permissions, 5 roles, 8 module flags tersinkron).
+4. **Utilitas Infrastruktur & Guard Keamanan (`apps/hris`):**
+   - `apps/hris/src/lib/talent-pool-constants.ts`: daftar putih kategori dokumen pegawai aman (`TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES`).
+   - `apps/hris/src/lib/public-url.ts`: pembentuk Dynamic URL `/lamar/[slug]` dari request headers (`x-forwarded-host`/`x-forwarded-proto`/`host`) dengan fallback `resolveAppUrl("hris")`.
+   - `apps/hris/src/lib/upload-validation.ts`: validasi ukuran, MIME, magic bytes (PDF, JPEG, PNG, WebP), dan sanitasi nama file.
+   - `apps/hris/src/lib/pdf-text-extractor.ts`: ekstraksi teks PDF toleran galat menggunakan `unpdf` dengan batas timeout & panjang karakter.
+   - `apps/hris/src/app/api/documents/[...path]/route.ts`: pembaruan `checkDocumentAccess()` untuk prefix `candidates/` serta whitelist dokumen pegawai bagi pemegang `hris.talent_pool.read:all` (menolak KTP, NPWP, kontrak, penawaran, dan `OTHER` dengan `403`).
+5. **Dokumentasi:**
+   - Memperbarui `docs/DECISIONS.md` (Keputusan #12) dan `docs/OPEN_QUESTIONS.md` (#13).

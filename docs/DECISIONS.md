@@ -90,4 +90,15 @@ Dokumen ini mencatat keputusan penting, arsitektur, dan versi dependensi proyek.
   6. Setiap keberhasilan penggantian kata sandi wajib langsung menonaktifkan status `mustChangePassword`, mengisi `passwordChangedAt = now()`, dan mencatat rekam jejak audit resmi bertipe `FIRST_LOGIN_PASSWORD_INITIALIZED` di tabel `core.audit_logs`.
 - **Alasan:** Memenuhi standar kepatuhan tata kelola keamanan informasi (ISO 27001 & OWASP ASVS). Kata sandi sementara yang pernah dikirim melalui email pribadi atau dibuat oleh administrator berisiko tinggi disalahgunakan jika dibiarkan aktif permanen. Dengan kebijakan ini, integritas akun dijamin 100% karena pengguna pertama kali dipaksa mengamankan akun pribadi mereka sebelum dapat mengakses data organisasi.
 
+## 12. Pembukaan Kembali Modul Rekrutmen & Pembangunan CV Vault (November 2026)
+
+- **Keputusan:**
+  1. **Merevisi Keputusan #9 secara parsial:** Modul **Rekrutmen (`/rekrutmen`)** dan **CV Vault (`/cv-vault`)** dibuka kembali dan dibangun di `apps/hris`, lengkap dengan form lamaran publik mandiri (`/lamar/[slug]`). Modul **Pelatihan (`training`)** tetap dihapus dari cakupan sistem.
+  2. **Penempatan di `apps/hris` (bukan `apps/sysmgmt`):** `apps/sysmgmt` dibatasi hanya untuk `super_admin` dan `admin_it`, serta berfokus pada SOP/Kebijakan, aset, dan tata kelola TI. Data pelamar dan berkas kualifikasi SDM tetap berada di domain `hris` dengan proteksi RBAC granular (`hris.recruitment.*` dan `hris.talent_pool.*`) agar Tim Operasional dapat diberi akses tanpa membuka data sensitif pegawai (KTP, NPWP, rekening, kontrak gaji, slip gaji, kategori `OTHER`).
+  3. **Tabel Rekrutmen Eksisting Dipakai Ulang & Diperkaya:** `job_openings`, `candidates`, `applications`, `interviews`, dan enum `ApplicationStage` tidak di-drop; model dilengkapi dengan `CandidateDocument`, `CandidateWorkExperience`, `CandidateContactLog`, persetujuan UU PDP (`consentBasis`, `consentGivenAt`, `consentVersion`), status kontak (`doNotContact`), dan indeks pencarian PostgreSQL (`pg_trgm` + GIN FTS pada `extracted_text`).
+  4. **Dynamic URL & Pengaturan Rekrutmen:** `JobOpening` hanya menyimpan `slug` unik; URL penuh `/lamar/[slug]` dibentuk dinamis dari request headers (`x-forwarded-host`/`x-forwarded-proto`) atau `resolveAppUrl("hris")` agar bekerja mulus di `localhost:3001` maupun di domain produksi/VPS. Pengaturan rekrutmen disimpan di `core.system_settings` (`category = "RECRUITMENT"`).
+  5. **Feature Flags Modul:** Menambahkan `module.recruitment.enabled` dan `module.talent_pool.enabled` pada `SYSTEM_MODULE_DEFINITIONS` di `@pspk/db`.
+- **Alasan:** Menindaklanjuti masukan Tim Operasional & HR PSPK agar seluruh pelamar terdahulu, pegawai, dan alumni dapat dicari berdasarkan kualifikasi dan isi CV di satu tempat, serta memastikan lamaran baru masuk langsung terstruktur ke database disertai persetujuan UU PDP yang sah.
+
+
 
