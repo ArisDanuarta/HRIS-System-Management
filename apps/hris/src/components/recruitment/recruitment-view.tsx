@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Briefcase,
@@ -13,16 +12,17 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
-  ArrowRight,
-  Inbox,
 } from "lucide-react";
 import type {
+  ApplicationsBoardData,
+  InterviewerOption,
   JobOpeningSummaryItem,
   RecruitmentSettingsData,
   RecruitmentSummaryData,
 } from "@/server/queries/recruitment.queries";
 import { RecruitmentSummary } from "./recruitment-summary";
 import { JobList } from "./job-list";
+import { ApplicationsBoard } from "./applications-board";
 import { RecruitmentSettings } from "./recruitment-settings";
 import type { DepartmentOption } from "./job-editor-modal";
 import { RECRUITMENT_COPY } from "./copy";
@@ -36,6 +36,10 @@ const JobQrModal = dynamic(
   () => import("./job-qr-modal").then((m) => m.JobQrModal),
   { ssr: false },
 );
+const ApplicationDrawer = dynamic(
+  () => import("./application-drawer").then((m) => m.ApplicationDrawer),
+  { ssr: false },
+);
 
 type TabKey = "summary" | "jobs" | "applicants" | "settings";
 
@@ -43,11 +47,16 @@ interface RecruitmentViewProps {
   initialSummary: RecruitmentSummaryData;
   initialJobs: JobOpeningSummaryItem[];
   initialSettings: RecruitmentSettingsData;
+  initialBoard: ApplicationsBoardData;
+  interviewerOptions: InterviewerOption[];
   departments: DepartmentOption[];
   baseOrigin: string;
   canManage: boolean;
   canPublish: boolean;
   canAccessTalentPool: boolean;
+  canCreateEmployee: boolean;
+  initialTab?: TabKey;
+  initialApplicationId?: string | null;
 }
 
 function formatDateId(dateInput: Date | string): string {
@@ -66,17 +75,25 @@ export function RecruitmentView({
   initialSummary,
   initialJobs,
   initialSettings,
+  initialBoard,
+  interviewerOptions,
   departments,
   baseOrigin,
   canManage,
   canPublish,
   canAccessTalentPool,
+  canCreateEmployee,
+  initialTab = "summary",
+  initialApplicationId = null,
 }: RecruitmentViewProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<TabKey>("summary");
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const [editingJob, setEditingJob] = useState<JobOpeningSummaryItem | null>(null);
   const [isCreatingJob, setIsCreatingJob] = useState(false);
   const [qrJob, setQrJob] = useState<JobOpeningSummaryItem | null>(null);
+  const [activeApplicationId, setActiveApplicationId] = useState<string | null>(
+    initialApplicationId,
+  );
   const [toast, setToast] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
   const notify = (type: "success" | "error", msg: string) => {
@@ -213,57 +230,12 @@ export function RecruitmentView({
       )}
 
       {activeTab === "applicants" && (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h3 className="text-sm font-bold text-[#102E50] font-heading">
-                {RECRUITMENT_COPY.applicantsPreview.bannerTitle}
-              </h3>
-              <p className="text-xs text-slate-700 leading-relaxed max-w-2xl">
-                {RECRUITMENT_COPY.applicantsPreview.bannerBody}
-              </p>
-            </div>
-            {canAccessTalentPool && (
-              <Link
-                href="/cv-vault"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#102E50] text-white text-xs font-semibold hover:bg-[#0c233d] shrink-0"
-              >
-                <span>{RECRUITMENT_COPY.applicantsPreview.openVaultButton}</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            )}
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
-            <div className="flex items-center gap-2 mb-4">
-              <Inbox className="w-4 h-4 text-amber-600" />
-              <h3 className="text-sm font-bold text-[#102E50] font-heading">
-                {RECRUITMENT_COPY.applicantsPreview.recentUnreadTitle}
-              </h3>
-            </div>
-            {initialSummary.unreadApplications.length === 0 ? (
-              <p className="text-xs text-slate-500 py-8 text-center">
-                {RECRUITMENT_COPY.applicantsPreview.emptyUnread}
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {initialSummary.unreadApplications.map((app) => (
-                  <li key={app.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 truncate">
-                        {app.candidateName}
-                      </p>
-                      <p className="text-xs text-slate-500 truncate mt-0.5">{app.jobTitle}</p>
-                    </div>
-                    <span className="text-xs text-slate-500 shrink-0">
-                      {formatDateId(app.submittedAt)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
+        <ApplicationsBoard
+          initialBoard={initialBoard}
+          canManage={canManage}
+          onSelectApplication={(appId) => setActiveApplicationId(appId)}
+          onNotify={notify}
+        />
       )}
 
       {activeTab === "settings" && (
@@ -276,6 +248,20 @@ export function RecruitmentView({
       )}
 
       {/* Lazy-Loaded Modals */}
+      {activeApplicationId && (
+        <ApplicationDrawer
+          applicationId={activeApplicationId}
+          canManage={canManage}
+          canCreateEmployee={canCreateEmployee}
+          canAccessTalentPool={canAccessTalentPool}
+          emailTemplates={initialSettings.emailTemplates}
+          contactEmail={initialSettings.contactEmail}
+          interviewerOptions={interviewerOptions}
+          onClose={() => setActiveApplicationId(null)}
+          onUpdated={() => router.refresh()}
+          onNotify={notify}
+        />
+      )}
       {(isCreatingJob || editingJob) && (
         <JobEditorModal
           job={editingJob}

@@ -11,6 +11,8 @@ import {
   getRecruitmentSummary,
   getJobOpenings,
   getRecruitmentSettings,
+  getApplicationsBoardData,
+  getActiveInterviewerOptions,
 } from "@/server/queries/recruitment.queries";
 import { getOrgStructureData } from "@/server/queries/employee.queries";
 import { resolveHrisBaseUrl } from "@/lib/public-url";
@@ -25,7 +27,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function RekrutmenPage() {
+interface RekrutmenPageProps {
+  searchParams: Promise<{ tab?: string; applicationId?: string }>;
+}
+
+export default async function RekrutmenPage({ searchParams }: RekrutmenPageProps) {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
 
@@ -82,21 +88,44 @@ export default async function RekrutmenPage() {
     );
   }
 
-  const [initialSummary, initialJobs, initialSettings, orgDepartments] = await Promise.all([
+  const sp = await searchParams;
+  const initialTab =
+    sp.tab === "pelamar"
+      ? "applicants"
+      : sp.tab === "lowongan"
+        ? "jobs"
+        : sp.tab === "pengaturan"
+          ? "settings"
+          : "summary";
+
+  const [
+    initialSummary,
+    initialJobs,
+    initialSettings,
+    initialBoard,
+    interviewerOptions,
+    orgDepartments,
+  ] = await Promise.all([
     getRecruitmentSummary(authCtx),
     getJobOpenings(authCtx, "ALL"),
     getRecruitmentSettings(authCtx),
+    getApplicationsBoardData(authCtx, {}),
+    getActiveInterviewerOptions(authCtx),
     getOrgStructureData(),
   ]);
 
   const departments = orgDepartments.map((d) => ({ id: d.id, name: d.name }));
   const baseOrigin = resolveHrisBaseUrl(reqHeaders);
+  const canCreateEmployee =
+    authCtx.roles.includes("super_admin") || authCtx.roles.includes("admin_hr");
 
   return (
     <RecruitmentView
       initialSummary={initialSummary}
       initialJobs={initialJobs}
       initialSettings={initialSettings}
+      initialBoard={initialBoard}
+      interviewerOptions={interviewerOptions}
       departments={departments}
       baseOrigin={baseOrigin}
       canManage={can(authCtx, "hris.recruitment.manage:all")}
@@ -105,6 +134,9 @@ export default async function RekrutmenPage() {
         isModuleActive(moduleFlags, "talent_pool") &&
         can(authCtx, "hris.talent_pool.read:all")
       }
+      canCreateEmployee={canCreateEmployee}
+      initialTab={initialTab}
+      initialApplicationId={sp.applicationId || null}
     />
   );
 }

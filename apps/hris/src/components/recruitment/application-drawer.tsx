@@ -1,0 +1,821 @@
+"use client";
+
+import React, { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
+import {
+  X,
+  UserPlus,
+  ExternalLink,
+  FileText,
+  Download,
+  CalendarPlus,
+  Mail,
+  Save,
+  Clock,
+  CheckCircle2,
+  Ban,
+} from "lucide-react";
+import {
+  APPLICATION_BOARD_STAGES,
+  APPLICATION_STAGE_BADGE_MAP,
+  DEFAULT_REJECTION_REASONS,
+  RecruitmentEmailTemplates,
+  interpolateRecruitmentTemplate,
+} from "@/lib/recruitment-constants";
+import {
+  APPLICATION_STAGE_LABELS,
+  CANDIDATE_DOC_CATEGORY_LABELS,
+  CandidateDocCategory,
+} from "@/lib/talent-pool-constants";
+import { getEducationLevelLabel } from "@/lib/enum-labels";
+import type {
+  ApplicationDetailData,
+  InterviewerOption,
+} from "@/server/queries/recruitment.queries";
+import {
+  fetchApplicationDetailAction,
+  changeApplicationStageAction,
+  updateApplicationNotesAction,
+  scheduleInterviewAction,
+  sendApplicationEmailAction,
+} from "@/server/actions/recruitment.actions";
+import { RECRUITMENT_COPY } from "./copy";
+
+interface ApplicationDrawerProps {
+  applicationId: string;
+  canManage: boolean;
+  canCreateEmployee: boolean;
+  canAccessTalentPool: boolean;
+  emailTemplates: RecruitmentEmailTemplates;
+  contactEmail: string;
+  interviewerOptions: InterviewerOption[];
+  onClose: () => void;
+  onUpdated: () => void;
+  onNotify: (type: "success" | "error", msg: string) => void;
+}
+
+function formatDateTimeId(dateInput: Date | string | null): string {
+  if (!dateInput) return "-";
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
+}
+
+export function ApplicationDrawer({
+  applicationId,
+  canManage,
+  canCreateEmployee,
+  canAccessTalentPool,
+  emailTemplates,
+  contactEmail,
+  interviewerOptions,
+  onClose,
+  onUpdated,
+  onNotify,
+}: ApplicationDrawerProps) {
+  const [detail, setDetail] = useState<ApplicationDetailData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  // Rejection inline box
+  const [pendingRejectStage, setPendingRejectStage] = useState(false);
+  const [outcomeReason, setOutcomeReason] = useState<string>(DEFAULT_REJECTION_REASONS[0]);
+
+  // Internal Notes
+  const [notesDraft, setNotesDraft] = useState("");
+
+  // Interview scheduling
+  const [showInterviewForm, setShowInterviewForm] = useState(false);
+  const [interviewAt, setInterviewAt] = useState("");
+  const [interviewerId, setInterviewerId] = useState(interviewerOptions[0]?.id || "");
+  const [interviewNotes, setInterviewNotes] = useState("");
+  const [interviewScore, setInterviewScore] = useState("");
+
+  // Email Composer
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [emailTemplateKey, setEmailTemplateKey] = useState<
+    "received" | "interview" | "rejected" | "outreach" | "custom"
+  >("interview");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
+
+  const loadDetail = async (id: string) => {
+    setLoading(true);
+    setLoadError(null);
+    const res = await fetchApplicationDetailAction(id);
+    if (!res.ok) {
+      setLoadError(res.error);
+      setLoading(false);
+      return;
+    }
+    setDetail(res.data);
+    setNotesDraft(res.data.internalNotes || "");
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetchApplicationDetailAction(applicationId).then((res) => {
+      if (!active) return;
+      if (!res.ok) {
+        setLoadError(res.error);
+      } else {
+        setDetail(res.data);
+        setNotesDraft(res.data.internalNotes || "");
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [applicationId]);
+
+  const applyEmailTemplate = (
+    key: "received" | "interview" | "rejected" | "outreach" | "custom",
+    app: ApplicationDetailData,
+  ) => {
+    setEmailTemplateKey(key);
+    if (key === "custom") return;
+    const tpl = emailTemplates[key];
+    const vars = {
+      nama: app.candidate.fullName,
+      posisi: app.jobOpening.title,
+      kontak: contactEmail,
+    };
+    setEmailSubject(interpolateRecruitmentTemplate(tpl.subject, vars));
+    setEmailBody(interpolateRecruitmentTemplate(tpl.body, vars));
+  };
+
+  const handleStageSelect = (nextStage: string) => {
+    if (!detail) return;
+    if (nextStage === "REJECTED") {
+      setOutcomeReason(detail.outcomeReason || DEFAULT_REJECTION_REASONS[0]);
+      setPendingRejectStage(true);
+      return;
+    }
+
+    setPendingRejectStage(false);
+    startTransition(async () => {
+      const res = await changeApplicationStageAction({
+        applicationId: detail.id,
+        stage: nextStage as "APPLIED",
+      });
+      if (!res.ok) {
+        onNotify("error", res.error);
+        return;
+      }
+      onNotify(
+        "success",
+        `Tahap seleksi diubah menjadi ${APPLICATION_STAGE_LABELS[nextStage] || nextStage}.`,
+      );
+      await loadDetail(detail.id);
+      onUpdated();
+    });
+  };
+
+  const handleConfirmReject = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    startTransition(async () => {
+      const res = await changeApplicationStageAction({
+        applicationId: detail.id,
+        stage: "REJECTED",
+        outcomeReason: outcomeReason.trim(),
+      });
+      if (!res.ok) {
+        onNotify("error", res.error);
+        return;
+      }
+      setPendingRejectStage(false);
+      onNotify("success", "Lamaran dipindahkan ke Tidak Lanjut. Profil tetap ada di CV Vault.");
+      await loadDetail(detail.id);
+      onUpdated();
+    });
+  };
+
+  const handleSaveNotes = () => {
+    if (!detail) return;
+    startTransition(async () => {
+      const res = await updateApplicationNotesAction({
+        applicationId: detail.id,
+        internalNotes: notesDraft.trim() || null,
+      });
+      if (!res.ok) {
+        onNotify("error", res.error);
+        return;
+      }
+      onNotify("success", "Catatan seleksi HR disimpan.");
+      await loadDetail(detail.id);
+    });
+  };
+
+  const handleScheduleInterview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    startTransition(async () => {
+      const res = await scheduleInterviewAction({
+        applicationId: detail.id,
+        scheduledAt: interviewAt,
+        interviewerId,
+        notes: interviewNotes.trim() || null,
+        score: interviewScore !== "" ? Number(interviewScore) : null,
+        moveToInterviewStage: true,
+      });
+      if (!res.ok) {
+        onNotify("error", res.error);
+        return;
+      }
+      setShowInterviewForm(false);
+      setInterviewNotes("");
+      setInterviewScore("");
+      onNotify("success", "Jadwal wawancara berhasil ditambahkan.");
+      await loadDetail(detail.id);
+      onUpdated();
+    });
+  };
+
+  const handleSendEmail = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    startTransition(async () => {
+      const res = await sendApplicationEmailAction({
+        applicationId: detail.id,
+        templateKey: emailTemplateKey,
+        subject: emailSubject.trim(),
+        body: emailBody.trim(),
+      });
+      if (!res.ok) {
+        onNotify("error", res.error);
+        return;
+      }
+      setShowEmailForm(false);
+      onNotify(
+        "success",
+        res.data.simulated
+          ? "Email disimulasikan di mode dev dan dicatat ke log komunikasi."
+          : "Email berhasil dikirim ke pelamar.",
+      );
+      await loadDetail(detail.id);
+    });
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Detail Lamaran"
+    >
+      <div className="bg-white w-full max-w-2xl h-full shadow-2xl flex flex-col overflow-hidden">
+        {/* Top Bar */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-[#102E50] font-heading truncate">
+              {detail ? detail.candidate.fullName : "Memuat Lamaran..."}
+            </h2>
+            {detail && (
+              <p className="text-xs text-slate-500 truncate mt-0.5">
+                {detail.jobOpening.title} • Dikirim {formatDateTimeId(detail.submittedAt)}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup panel"
+            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+          {loading ? (
+            <div className="py-16 text-center text-xs text-slate-500">Memuat rincian lamaran...</div>
+          ) : loadError || !detail ? (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+              {loadError || "Data lamaran tidak ditemukan."}
+            </div>
+          ) : (
+            <>
+              {/* Stage & Actions Header */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`px-3 py-1 rounded-full border text-xs font-bold ${
+                      APPLICATION_STAGE_BADGE_MAP[detail.stage] || ""
+                    }`}
+                  >
+                    {APPLICATION_STAGE_LABELS[detail.stage] || detail.stage}
+                  </span>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canAccessTalentPool && (
+                      <Link
+                        href={`/cv-vault?q=${encodeURIComponent(detail.candidate.email)}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-[#102E50] hover:bg-slate-50"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>{RECRUITMENT_COPY.applicants.openInVault}</span>
+                      </Link>
+                    )}
+
+                    {detail.candidate.linkedEmployeeId ? (
+                      <Link
+                        href={`/karyawan/${detail.candidate.linkedEmployeeId}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{RECRUITMENT_COPY.applicants.alreadyEmployee}</span>
+                      </Link>
+                    ) : (
+                      canCreateEmployee && (
+                        <Link
+                          href={`/karyawan/baru?fromCandidateId=${detail.candidate.id}&fromApplicationId=${detail.id}`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#F2AF3E] hover:bg-[#e5a230] text-[#102E50] text-xs font-bold shadow-2xs"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          <span>{RECRUITMENT_COPY.applicants.convertToEmployee}</span>
+                        </Link>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                {canManage && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {APPLICATION_BOARD_STAGES.map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={isPending || detail.stage === st}
+                        onClick={() => handleStageSelect(st)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                          detail.stage === st
+                            ? "bg-[#102E50] text-white border-[#102E50]"
+                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {APPLICATION_STAGE_LABELS[st] || st}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {pendingRejectStage && (
+                  <form
+                    onSubmit={handleConfirmReject}
+                    className="rounded-xl border border-rose-200 bg-rose-50 p-3 space-y-2"
+                  >
+                    <p className="text-xs font-bold text-[#A8281C]">
+                      Alasan memindahkan ke Tidak Lanjut
+                    </p>
+                    <input
+                      type="text"
+                      required
+                      value={outcomeReason}
+                      onChange={(e) => setOutcomeReason(e.target.value)}
+                      className="w-full rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPendingRejectStage(false)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isPending}
+                        className="px-3 py-1.5 rounded-lg bg-[#A8281C] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {detail.stage === "REJECTED" && detail.outcomeReason && (
+                  <p className="text-xs text-[#A8281C] bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                    <strong>Alasan Tidak Lanjut:</strong> {detail.outcomeReason}
+                  </p>
+                )}
+              </div>
+
+              {/* Profil & Jawaban Form */}
+              <section className="space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Profil & Jawaban Form (v{detail.formVersion})
+                </h3>
+                <div className="rounded-xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-slate-400 block">Email</span>
+                    <span className="font-semibold text-slate-800">{detail.candidate.email}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Telepon / WhatsApp</span>
+                    <span className="font-semibold text-slate-800">
+                      {detail.candidate.phone || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Domisili</span>
+                    <span className="font-semibold text-slate-800">
+                      {detail.candidate.domicileCity || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Pendidikan</span>
+                    <span className="font-semibold text-slate-800">
+                      {detail.candidate.highestEducation
+                        ? getEducationLevelLabel(detail.candidate.highestEducation)
+                        : "-"}{" "}
+                      {detail.candidate.institution ? `• ${detail.candidate.institution}` : ""}
+                    </span>
+                  </div>
+                  {typeof detail.answers.availableStartDate === "string" &&
+                    detail.answers.availableStartDate && (
+                      <div>
+                        <span className="text-slate-400 block">Ketersediaan Bergabung</span>
+                        <span className="font-semibold text-slate-800">
+                          {detail.answers.availableStartDate}
+                        </span>
+                      </div>
+                    )}
+                  {typeof detail.answers.salaryExpectation === "string" &&
+                    detail.answers.salaryExpectation && (
+                      <div>
+                        <span className="text-slate-400 block">Ekspektasi Gaji</span>
+                        <span className="font-semibold text-slate-800">
+                          {detail.answers.salaryExpectation}
+                        </span>
+                      </div>
+                    )}
+                </div>
+
+                {detail.jobOpening.formSchema.customQuestions.length > 0 && (
+                  <div className="space-y-2">
+                    {detail.jobOpening.formSchema.customQuestions.map((q) => {
+                      const customMap =
+                        detail.answers.customAnswers &&
+                        typeof detail.answers.customAnswers === "object"
+                          ? (detail.answers.customAnswers as Record<string, unknown>)
+                          : {};
+                      const ans = customMap[q.id];
+                      const formatted = Array.isArray(ans)
+                        ? ans.join(", ")
+                        : typeof ans === "string" && ans
+                          ? ans
+                          : "-";
+                      return (
+                        <div
+                          key={q.id}
+                          className="rounded-xl border border-slate-200 p-3 text-xs space-y-1"
+                        >
+                          <p className="font-semibold text-slate-700">{q.label}</p>
+                          <p className="text-slate-900 whitespace-pre-line">{formatted}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Berkas Pelamar */}
+              <section className="space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Berkas Pelamar ({detail.documents.length})
+                </h3>
+                {detail.documents.length === 0 ? (
+                  <p className="text-xs text-slate-400">{RECRUITMENT_COPY.applicants.noDocuments}</p>
+                ) : (
+                  <div className="space-y-2">
+                    {detail.documents.map((doc) => {
+                      const docUrl = `/api/documents/${doc.fileKey}`;
+                      const catLabel =
+                        CANDIDATE_DOC_CATEGORY_LABELS[doc.category as CandidateDocCategory] ||
+                        doc.category;
+                      return (
+                        <div
+                          key={doc.id}
+                          className="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <FileText className="w-4 h-4 text-[#102E50] shrink-0" />
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 truncate">{doc.title}</p>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {catLabel} • {doc.fileName}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <a
+                              href={docUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
+                            >
+                              Buka
+                            </a>
+                            <a
+                              href={`${docUrl}?download=true&filename=${encodeURIComponent(doc.fileName)}`}
+                              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600"
+                              aria-label={`Unduh ${doc.fileName}`}
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Kirim Email dari Template */}
+              {canManage && (
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Komunikasi Email
+                    </h3>
+                    {detail.candidate.doNotContact ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#A8281C]">
+                        <Ban className="w-3.5 h-3.5" />
+                        Meminta tidak dihubungi lagi
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!showEmailForm) {
+                            applyEmailTemplate("interview", detail);
+                          }
+                          setShowEmailForm(!showEmailForm);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#102E50] hover:bg-slate-50 cursor-pointer"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>{showEmailForm ? "Tutup Form Email" : "Kirim Email Template"}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {showEmailForm && !detail.candidate.doNotContact && (
+                    <form
+                      onSubmit={handleSendEmail}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { key: "received", label: "Konfirmasi Masuk" },
+                            { key: "interview", label: "Undangan Wawancara" },
+                            { key: "rejected", label: "Tidak Lanjut" },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => applyEmailTemplate(opt.key, detail)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                              emailTemplateKey === opt.key
+                                ? "bg-[#102E50] text-white border-[#102E50]"
+                                : "bg-white text-slate-600 border-slate-200"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        value={emailSubject}
+                        onChange={(e) => setEmailSubject(e.target.value)}
+                        placeholder="Subjek email..."
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                      />
+                      <textarea
+                        rows={5}
+                        required
+                        value={emailBody}
+                        onChange={(e) => setEmailBody(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={isPending}
+                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#102E50] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          {isPending ? "Mengirim..." : "Kirim Email"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </section>
+              )}
+
+              {/* Jadwal Wawancara */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Jadwal Wawancara ({detail.interviews.length})
+                  </h3>
+                  {canManage && interviewerOptions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowInterviewForm(!showInterviewForm)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#102E50] hover:underline cursor-pointer"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5" />
+                      <span>{showInterviewForm ? "Tutup" : "Jadwalkan Wawancara"}</span>
+                    </button>
+                  )}
+                </div>
+
+                {showInterviewForm && (
+                  <form
+                    onSubmit={handleScheduleInterview}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Tanggal & Jam *
+                        </label>
+                        <input
+                          type="datetime-local"
+                          required
+                          value={interviewAt}
+                          onChange={(e) => setInterviewAt(e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Pewawancara *
+                        </label>
+                        <select
+                          required
+                          value={interviewerId}
+                          onChange={(e) => setInterviewerId(e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                        >
+                          {interviewerOptions.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.fullName}
+                              {opt.positionTitle ? ` (${opt.positionTitle})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="sm:col-span-2">
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Catatan / Tautan Rapat
+                        </label>
+                        <input
+                          type="text"
+                          value={interviewNotes}
+                          onChange={(e) => setInterviewNotes(e.target.value)}
+                          placeholder="Tautan Google Meet atau catatan penilaian..."
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Skor (0-100)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={interviewScore}
+                          onChange={(e) => setInterviewScore(e.target.value)}
+                          placeholder="Opsional"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={isPending}
+                        className="px-4 py-1.5 rounded-xl bg-[#102E50] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Simpan Jadwal
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {detail.interviews.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    {RECRUITMENT_COPY.applicants.noInterviews}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {detail.interviews.map((iv) => (
+                      <div
+                        key={iv.id}
+                        className="rounded-xl border border-slate-200 p-3 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#102E50]">
+                            {formatDateTimeId(iv.scheduledAt)}
+                          </span>
+                          {iv.score !== null && (
+                            <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 font-bold text-[10px]">
+                              Skor: {iv.score}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-slate-600">Pewawancara: {iv.interviewerName}</p>
+                        {iv.notes && <p className="text-slate-700 pt-0.5">{iv.notes}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Catatan Internal HR */}
+              <section className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Catatan Seleksi Internal HR
+                </h3>
+                <textarea
+                  rows={3}
+                  disabled={!canManage}
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  placeholder={RECRUITMENT_COPY.applicants.notesPlaceholder}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+                {canManage && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={handleSaveNotes}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#102E50] cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Simpan Catatan</span>
+                    </button>
+                  </div>
+                )}
+              </section>
+
+              {/* Riwayat Perpindahan Tahap */}
+              <section className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Riwayat Tahapan
+                </h3>
+                {detail.stageHistory.length === 0 ? (
+                  <p className="text-xs text-slate-400">{RECRUITMENT_COPY.applicants.noHistory}</p>
+                ) : (
+                  <ul className="space-y-1.5 text-xs">
+                    {detail.stageHistory.map((h) => (
+                      <li
+                        key={h.id}
+                        className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-slate-600"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-medium text-slate-800">
+                            {h.action === "PUBLIC_APPLICATION_SUBMIT"
+                              ? "Lamaran dikirim melalui form publik"
+                              : `Tahap diubah menjadi ${APPLICATION_STAGE_LABELS[h.afterStage || ""] || h.afterStage || "-"}`}
+                          </p>
+                          {h.outcomeReason && (
+                            <p className="text-[11px] text-[#A8281C]">Alasan: {h.outcomeReason}</p>
+                          )}
+                          <p className="text-[11px] text-slate-400">
+                            {formatDateTimeId(h.createdAt)} • {h.actorEmail || "Sistem"}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

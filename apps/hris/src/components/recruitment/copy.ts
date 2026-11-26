@@ -60,13 +60,25 @@ export const RECRUITMENT_COPY = {
     saveDraft: "Simpan Draf",
     saveChanges: "Simpan Perubahan",
   },
-  applicantsPreview: {
-    bannerTitle: "Ringkasan Pelamar Masuk",
-    bannerBody:
-      "Papan seleksi penuh (papan kolom dan daftar tahapan Baru Masuk hingga Diterima serta tombol Jadikan Pegawai) akan hadir pada Tahap 4. Sementara ini, semua pelamar yang masuk sudah otomatis tersimpan dan dapat dicari lengkap di CV Vault.",
-    openVaultButton: "Buka di CV Vault",
-    recentUnreadTitle: "Lamaran Terbaru yang Belum Dibaca",
-    emptyUnread: "Belum ada lamaran baru yang menunggu ditinjau.",
+  applicants: {
+    searchPlaceholder: "Cari nama pelamar, email, atau posisi...",
+    viewKanban: "Kanban",
+    viewList: "Daftar",
+    unreadOnly: "Belum dibaca",
+    allJobs: "Semua Lowongan",
+    emptyTitle: "Belum ada lamaran yang cocok",
+    emptyBody: "Coba ubah filter lowongan, tahap seleksi, atau kata kunci pencarian.",
+    rejectModalTitle: "Pindahkan ke Tidak Lanjut?",
+    rejectModalBody:
+      "Pelamar tetap tersimpan dengan status Tersedia di CV Vault agar mudah dihubungi lagi untuk peluang lain.",
+    rejectReasonPlaceholder: "Tuliskan alasan internal (wajib minimal 3 karakter)...",
+    convertToEmployee: "Jadikan Pegawai",
+    alreadyEmployee: "Sudah Menjadi Pegawai",
+    openInVault: "Lihat di CV Vault",
+    notesPlaceholder: "Tambahkan catatan seleksi internal tim HR...",
+    noDocuments: "Tidak ada berkas terlampir.",
+    noInterviews: "Belum ada wawancara terjadwal.",
+    noHistory: "Belum ada riwayat perpindahan tahap.",
   },
   settings: {
     title: "Pengaturan Rekrutmen & UU PDP",
