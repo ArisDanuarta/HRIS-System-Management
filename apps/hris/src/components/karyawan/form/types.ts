@@ -276,6 +276,16 @@ export interface ValidationErrorItem {
   category: EditCategoryKey;
 }
 
+export interface CandidateConversionContext {
+  candidateId: string;
+  applicationId?: string | null;
+  applicationTitle?: string | null;
+  fullName: string;
+  email: string;
+  whitelistedDocsCount: number;
+  alreadyLinkedEmployeeId?: string | null;
+}
+
 export interface WizardEmployeeFormProps {
   mode: FormMode;
   departments: DepartmentOption[];
@@ -286,4 +296,5 @@ export interface WizardEmployeeFormProps {
   employmentTypes?: EmploymentTypeOption[];
   workLocations?: WorkLocationOption[];
   legalEntities?: LegalEntityOption[];
+  conversionCandidate?: CandidateConversionContext | null;
 }

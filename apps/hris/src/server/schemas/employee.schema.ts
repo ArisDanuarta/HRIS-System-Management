@@ -159,6 +159,8 @@ export const baseEmployeeSchema = z.object({
   workExperiences: z.array(employeeWorkExperienceInputSchema).optional().default([]),
   createUserAccount: z.boolean().optional().default(true),
   accountRole: AccountRoleEnum.optional().default("staff"),
+  fromCandidateId: z.string().uuid("ID pelamar tidak valid.").optional(),
+  fromApplicationId: z.string().uuid("ID lamaran tidak valid.").optional(),
 });
 
 export const createEmployeeSchema = baseEmployeeSchema.superRefine((data, ctx) => {

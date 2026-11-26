@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import {
   prisma,
   writeAudit,
@@ -11,6 +12,8 @@ import {
 } from "@pspk/db";
 import { encryptField, decryptField } from "@pspk/shared";
 import { hashPassword } from "@pspk/auth";
+import { getStorageProvider } from "@pspk/storage";
+import { TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES } from "../../lib/talent-pool-constants";
 import {
   CreateEmployeeInput,
   UpdateEmployeeInput,
@@ -78,8 +81,67 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
       ? encryptField(data.bpjsKetenagakerjaanNo.trim())
       : null;
 
+  // 2b. Prepare candidate-to-employee document transfer if converted from CV Vault / Rekrutmen
+  let targetEmployeeId: string | undefined;
+  const copiedStorageKeys: string[] = [];
+  const copiedCandidateDocs: Array<{
+    category: string;
+    title: string;
+    fileName: string;
+    fileKey: string;
+    fileSize: number;
+    mimeType: string;
+    sha256: string | null;
+    extractedText: string | null;
+  }> = [];
+
+  if (data.fromCandidateId) {
+    const candidate = await prisma.candidate.findFirst({
+      where: { id: data.fromCandidateId, deletedAt: null },
+      include: {
+        documents: {
+          where: { category: { in: [...TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES] } },
+          orderBy: { createdAt: "desc" },
+        },
+      },
+    });
+    if (!candidate) {
+      throw new Error("Profil pelamar sumber tidak ditemukan.");
+    }
+    if (candidate.linkedEmployeeId) {
+      throw new Error("Pelamar ini sudah pernah dikonversi menjadi pegawai.");
+    }
+
+    targetEmployeeId = crypto.randomUUID();
+    const storage = getStorageProvider();
+
+    for (const doc of candidate.documents) {
+      try {
+        const buffer = await storage.get(doc.fileKey);
+        const ext = doc.fileName.split(".").pop()?.toLowerCase() || "pdf";
+        const destKey = `documents/${targetEmployeeId}/${doc.category.toLowerCase()}-${Date.now()}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
+        await storage.put(destKey, buffer, { contentType: doc.mimeType });
+        copiedStorageKeys.push(destKey);
+        copiedCandidateDocs.push({
+          category: doc.category,
+          title: doc.title,
+          fileName: doc.fileName,
+          fileKey: destKey,
+          fileSize: doc.fileSize,
+          mimeType: doc.mimeType,
+          sha256: doc.sha256,
+          extractedText: doc.extractedText,
+        });
+      } catch (copyErr) {
+        console.warn("[createEmployee] Gagal menyalin berkas pelamar:", doc.fileKey, copyErr);
+      }
+    }
+  }
+
   // 3. Database transaction
-  const result = await prisma.$transaction(async (tx) => {
+  let result;
+  try {
+    result = await prisma.$transaction(async (tx) => {
     let linkedUserId: string | null = null;
     let generatedPassword: string | null = null;
     const assignedRoleKey = data.accountRole || "staff";
@@ -182,6 +244,7 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
     // Create employee
     const newEmployee = await tx.employee.create({
       data: {
+        ...(targetEmployeeId ? { id: targetEmployeeId } : {}),
         employeeNo: data.employeeNo.trim(),
         userId: linkedUserId,
         fullName: data.fullName.trim(),
@@ -443,6 +506,87 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
       },
     });
 
+    // Link source candidate, copy whitelisted documents, and mark HIRED if converting from candidate
+    if (data.fromCandidateId) {
+      if (copiedCandidateDocs.length > 0) {
+        await tx.employeeDocument.createMany({
+          data: copiedCandidateDocs.map((doc) => ({
+            employeeId: newEmployee.id,
+            category: doc.category,
+            title: doc.title,
+            fileName: doc.fileName,
+            fileKey: doc.fileKey,
+            fileSize: doc.fileSize,
+            mimeType: doc.mimeType,
+            sha256: doc.sha256,
+            extractedText: doc.extractedText,
+            uploadedById: actor.id,
+          })),
+        });
+      }
+
+      await tx.candidate.update({
+        where: { id: data.fromCandidateId },
+        data: {
+          linkedEmployeeId: newEmployee.id,
+          availabilityStatus: "HIRED",
+        },
+      });
+
+      const now = new Date();
+      if (data.fromApplicationId) {
+        await tx.application.updateMany({
+          where: {
+            id: data.fromApplicationId,
+            candidateId: data.fromCandidateId,
+          },
+          data: {
+            stage: "HIRED",
+            stageChangedAt: now,
+            outcomeReason: null,
+          },
+        });
+      } else {
+        const latestActiveApp = await tx.application.findFirst({
+          where: {
+            candidateId: data.fromCandidateId,
+            stage: { in: ["APPLIED", "SCREENING", "INTERVIEW", "OFFER"] },
+          },
+          orderBy: { submittedAt: "desc" },
+          select: { id: true },
+        });
+        if (latestActiveApp) {
+          await tx.application.update({
+            where: { id: latestActiveApp.id },
+            data: {
+              stage: "HIRED",
+              stageChangedAt: now,
+              outcomeReason: null,
+            },
+          });
+        }
+      }
+
+      await writeAudit(
+        {
+          actorUserId: actor.id,
+          actorEmail: actor.email,
+          app: "hris",
+          action: "CONVERT_CANDIDATE_TO_EMPLOYEE",
+          entityType: "Candidate",
+          entityId: data.fromCandidateId,
+          after: {
+            employeeId: newEmployee.id,
+            applicationId: data.fromApplicationId || null,
+            copiedDocumentsCount: copiedCandidateDocs.length,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    }
+
     // Write audit log
     await writeAudit(
       {
@@ -475,6 +619,15 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
       assignedRoleName,
     };
   });
+  } catch (err) {
+    if (copiedStorageKeys.length > 0) {
+      const storage = getStorageProvider();
+      for (const k of copiedStorageKeys) {
+        await storage.delete(k).catch(() => {});
+      }
+    }
+    throw err;
+  }
 
   const { newEmployee, generatedPassword, assignedRoleKey, assignedRoleName } = result;
 

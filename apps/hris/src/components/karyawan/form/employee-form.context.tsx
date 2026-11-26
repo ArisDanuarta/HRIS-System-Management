@@ -38,6 +38,7 @@ import {
   EmploymentTypeOption,
   WorkLocationOption,
   LegalEntityOption,
+  CandidateConversionContext,
 } from "./types";
 import {
   EmployeeStatus,
@@ -176,6 +177,9 @@ interface EmployeeFormContextType {
   // Quick create employment type modal state
   isQuickCreateModalOpen: boolean;
   setIsQuickCreateModalOpen: (open: boolean) => void;
+
+  // Candidate conversion source
+  conversionCandidate: CandidateConversionContext | null;
 }
 
 const EmployeeFormContext = createContext<EmployeeFormContextType | null>(null);
@@ -206,6 +210,7 @@ export function EmployeeFormProvider({
     employmentTypes = [],
     workLocations = [],
     legalEntities = [],
+    conversionCandidate = null,
   } = props;
 
   const [currentStep, setCurrentStep] = useState<CreateStepNumber>(1);
@@ -1084,6 +1089,12 @@ export function EmployeeFormProvider({
           | "manager"
           | "admin_hr"
           | "admin_it",
+        fromCandidateId: conversionCandidate?.alreadyLinkedEmployeeId
+          ? undefined
+          : conversionCandidate?.candidateId,
+        fromApplicationId: conversionCandidate?.alreadyLinkedEmployeeId
+          ? undefined
+          : conversionCandidate?.applicationId || undefined,
         familyMembers: familyMembers
           .filter((fm) => fm.name.trim())
           .map((fm) => ({
