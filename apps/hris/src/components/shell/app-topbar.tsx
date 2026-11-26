@@ -45,6 +45,7 @@ export function AppTopbar({
   const getPageTitle = () => {
     if (pathname === "/" || pathname === "/dashboard") return "Beranda";
     if (pathname.startsWith("/kalender")) return "Kalender Kerja";
+    if (pathname.startsWith("/cv-vault")) return "CV Vault";
     if (pathname.startsWith("/notifikasi")) return "Pusat Notifikasi";
     if (pathname.startsWith("/komunikasi")) return "Komunikasi & Pengumuman";
     if (pathname.startsWith("/karyawan/struktur")) return "Bagan Struktur Organisasi";

@@ -40,6 +40,7 @@ export interface AppSidebarProps {
   pendingTimesheetsCount?: number;
   isHourlyEmployee?: boolean;
   moduleFlags?: ModuleFlags;
+  canAccessTalentPool?: boolean;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
   isMounted?: boolean;
@@ -55,6 +56,7 @@ export function AppSidebar({
   pendingTimesheetsCount = 0,
   isHourlyEmployee = false,
   moduleFlags,
+  canAccessTalentPool = false,
   mobileOpen = false,
   onCloseMobile,
   isMounted = true,
@@ -99,6 +101,7 @@ export function AppSidebar({
   const showOrgChart = isModuleActive(moduleFlags || {}, "org_chart");
   const showPerformance = isModuleActive(moduleFlags || {}, "performance");
   const showTimesheet = isModuleActive(moduleFlags || {}, "timesheet");
+  const showTalentPool = isModuleActive(moduleFlags || {}, "talent_pool") && canAccessTalentPool;
 
   const isNavActive = (href: string) => {
     if (href === "/dashboard") {
@@ -353,6 +356,15 @@ export function AppSidebar({
                   isCollapsed={isCollapsed}
                 />
               )}
+              {showTalentPool && (
+                <NavItem
+                  href="/cv-vault"
+                  label="CV Vault"
+                  icon={<FolderSearch className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/cv-vault")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
               <NavItem
                 href="/absensi/rekap"
                 label="Absensi Karyawan"
@@ -463,6 +475,15 @@ export function AppSidebar({
                   isCollapsed={isCollapsed}
                 />
               )}
+              {showTalentPool && (
+                <NavItem
+                  href="/cv-vault"
+                  label="CV Vault"
+                  icon={<FolderSearch className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/cv-vault")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
               <NavItem
                 href="/cuti/persetujuan"
                 label="Persetujuan Cuti"
@@ -516,6 +537,15 @@ export function AppSidebar({
                 isActive={pathname.startsWith("/komunikasi")}
                 isCollapsed={isCollapsed}
               />
+              {showTalentPool && (
+                <NavItem
+                  href="/cv-vault"
+                  label="CV Vault"
+                  icon={<FolderSearch className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/cv-vault")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
             </nav>
 
             {renderPersonalSection(false)}
@@ -556,6 +586,15 @@ export function AppSidebar({
                   label="Bagan Organisasi"
                   icon={<Network className="w-5 h-5 shrink-0" />}
                   isActive={isNavActive("/karyawan/struktur")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
+              {showTalentPool && (
+                <NavItem
+                  href="/cv-vault"
+                  label="CV Vault"
+                  icon={<FolderSearch className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/cv-vault")}
                   isCollapsed={isCollapsed}
                 />
               )}
