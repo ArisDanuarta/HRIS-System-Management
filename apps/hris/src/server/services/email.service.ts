@@ -387,3 +387,137 @@ Catatan                : SMTP_HOST belum dikonfigurasi di file .env.
     message: `Konfirmasi ganti kata sandi disimulasikan ke log server (SMTP belum dikonfigurasi).`,
   };
 }
+
+export interface SendTalentOutreachEmailParams {
+  to: string;
+  candidateName: string;
+  subject: string;
+  bodyText: string;
+  replyTo?: string;
+  senderName?: string;
+}
+
+function escapeHtmlBasic(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Mengirimkan email komunikasi rekrutmen / CV Vault ke pelamar.
+ * Jika SMTP belum dikonfigurasi di env lokal, email disimulasikan ke log server tanpa gagal.
+ */
+export async function sendTalentOutreachEmail(
+  params: SendTalentOutreachEmailParams,
+): Promise<EmailSendResult> {
+  const { to, candidateName, subject, bodyText, replyTo, senderName } = params;
+
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587;
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const rawSmtpPass = process.env.SMTP_PASS?.trim();
+  const smtpPass =
+    smtpHost && smtpHost.includes("gmail") && rawSmtpPass
+      ? rawSmtpPass.replace(/\s+/g, "")
+      : rawSmtpPass;
+  const defaultFrom = process.env.SMTP_FROM?.trim() || "PSPK Rekrutmen <rekrutmen@pspk.id>";
+  const fromHeader = senderName
+    ? `"${senderName.replace(/[\r\n"]/g, "")} - PSPK" <${
+        defaultFrom.match(/<([^>]+)>/)?.[1] || "no-reply@pspk.id"
+      }>`
+    : defaultFrom;
+
+  const paragraphsHtml = bodyText
+    .split(/\n{2,}/)
+    .map(
+      (block) =>
+        `<p style="margin:0 0 14px 0;font-size:14px;line-height:1.65;color:#1e293b;">${escapeHtmlBasic(block).replace(/\n/g, "<br/>")}</p>`,
+    )
+    .join("");
+
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html lang="id">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>${escapeHtmlBasic(subject)}</title>
+    </head>
+    <body style="font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;background-color:#f8fafc;color:#1e293b;margin:0;padding:20px;">
+      <div style="max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
+        <div style="background-color:#102E50;padding:22px 24px;border-bottom:4px solid #F2AF3E;">
+          <div style="color:#ffffff;font-size:17px;font-weight:700;margin:0;">Pusat Studi Pendidikan dan Kebijakan (PSPK)</div>
+          <div style="color:#cbd5e1;font-size:12px;margin-top:4px;">Tim Rekrutmen &amp; Operasional SDM</div>
+        </div>
+        <div style="padding:28px 24px;">
+          ${paragraphsHtml}
+        </div>
+        <div style="background-color:#f1f5f9;padding:16px 24px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;">
+          Email ini dikirim kepada ${escapeHtmlBasic(candidateName)} oleh Tim PSPK.
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  if (smtpHost && smtpUser && smtpPass) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: {
+          user: smtpUser,
+          pass: smtpPass,
+        },
+      });
+
+      await transporter.sendMail({
+        from: fromHeader,
+        to,
+        ...(replyTo ? { replyTo } : {}),
+        subject,
+        text: bodyText,
+        html: htmlContent,
+        headers: {
+          "X-Mailer": "PSPK-HRIS-TalentMailer",
+        },
+      });
+
+      return {
+        success: true,
+        simulated: false,
+        message: `Email berhasil dikirim ke ${to}.`,
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : "Kesalahan pengiriman SMTP";
+      console.error("[EMAIL SERVICE] Gagal mengirim email ke pelamar via SMTP:", err);
+      return {
+        success: false,
+        simulated: false,
+        message: `Gagal mengirim email via SMTP: ${errorMsg}`,
+        error: errorMsg,
+      };
+    }
+  }
+
+  console.log(`
+================================================================================
+📧 [SIMULASI EMAIL CV VAULT / REKRUTMEN PSPK]
+--------------------------------------------------------------------------------
+Kepada  : ${candidateName} <${to}>
+Subjek  : ${subject}
+Isi     :
+${bodyText}
+================================================================================
+  `);
+
+  return {
+    success: true,
+    simulated: true,
+    message: "Email disimulasikan ke log server (SMTP belum dikonfigurasi).",
+  };
+}

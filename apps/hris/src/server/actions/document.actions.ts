@@ -7,6 +7,8 @@ import { getSession, getAuthContext } from "@pspk/auth";
 import { can, AuthContext } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
 import { getStorageProvider } from "@pspk/storage";
+import { extractPdfTextSafe } from "../../lib/pdf-text-extractor";
+import { TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES } from "../../lib/talent-pool-constants";
 
 const ALLOWED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
@@ -166,11 +168,19 @@ export async function uploadEmployeeDocumentAction(formData: FormData) {
     const fileKey = `documents/${employeeId}/${category.toLowerCase()}-${timestamp}-${randomHex}.${ext}`;
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
 
     const storage = getStorageProvider();
     await storage.put(fileKey, buffer, {
       contentType: file.type,
     });
+
+    const isTalentIndexedCategory = (
+      TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES as readonly string[]
+    ).includes(category);
+    const extractedText = isTalentIndexedCategory
+      ? await extractPdfTextSafe(buffer, file.type)
+      : null;
 
     const doc = await prisma.employeeDocument.create({
       data: {
@@ -181,6 +191,8 @@ export async function uploadEmployeeDocumentAction(formData: FormData) {
         fileKey,
         fileSize: file.size,
         mimeType: file.type,
+        sha256,
+        extractedText,
         uploadedById: userId,
         educationId,
         trainingId,
