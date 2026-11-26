@@ -212,6 +212,51 @@ export const PERMISSIONS = [
     description: "Melihat pengumuman yang dikirim ke diri sendiri atau dibuat sendiri",
   },
 
+  // --- HRIS: Rekrutmen & Seleksi ---
+  {
+    key: "hris.recruitment.read:all",
+    module: "hris",
+    description: "Melihat lowongan, lamaran masuk, jawaban form, dan catatan seleksi",
+  },
+  {
+    key: "hris.recruitment.manage:all",
+    module: "hris",
+    description: "Membuat dan mengubah lowongan, pembuat form, tahap lamaran, serta template email",
+  },
+  {
+    key: "hris.recruitment.publish:all",
+    module: "hris",
+    description: "Membuka dan menutup lowongan serta mengaktifkan link lamaran publik",
+  },
+
+  // --- HRIS: CV Vault (Gudang CV & Arsip Talenta) ---
+  {
+    key: "hris.talent_pool.read:all",
+    module: "hris",
+    description: "Melihat CV Vault, profil talenta, dan berkas kualifikasi pelamar serta pegawai",
+  },
+  {
+    key: "hris.talent_pool.manage:all",
+    module: "hris",
+    description:
+      "Menambah, mengubah, mengarsipkan pelamar, mengunggah berkas, dan menandai jangan dihubungi",
+  },
+  {
+    key: "hris.talent_pool.contact:all",
+    module: "hris",
+    description: "Menghubungi pelamar melalui email (satuan/massal) dan mencatat log hubungan",
+  },
+  {
+    key: "hris.talent_pool.export:all",
+    module: "hris",
+    description: "Mengunduh paket CV ZIP dan mengekspor daftar shortlist talenta",
+  },
+  {
+    key: "hris.talent_pool.purge:all",
+    module: "hris",
+    description: "Menghapus data dan berkas pelamar secara permanen (kepatuhan UU PDP)",
+  },
+
   // --- System Management: Core & Users ---
   {
     key: "sysmgmt.dashboard.read:all",

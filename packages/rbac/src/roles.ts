@@ -58,6 +58,15 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
       "hris.broadcast.send:all",
       "hris.broadcast.read:all",
       "hris.broadcast.read:own",
+      // Rekrutmen & CV Vault
+      "hris.recruitment.read:all",
+      "hris.recruitment.manage:all",
+      "hris.recruitment.publish:all",
+      "hris.talent_pool.read:all",
+      "hris.talent_pool.manage:all",
+      "hris.talent_pool.contact:all",
+      "hris.talent_pool.export:all",
+      "hris.talent_pool.purge:all",
     ],
   },
   {

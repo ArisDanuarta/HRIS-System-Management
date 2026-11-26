@@ -45,6 +45,8 @@ import {
   CheckCircle2,
   Megaphone,
   Settings,
+  Briefcase,
+  FolderSearch,
 } from "lucide-react";
 
 interface RoleMatrixViewProps {
@@ -64,6 +66,8 @@ const CATEGORY_ICONS: Record<string, React.ElementType> = {
   timesheet: Clock,
   performance: TrendingUp,
   broadcast: Megaphone,
+  recruitment: Briefcase,
+  talent_pool: FolderSearch,
   dashboard: LayoutDashboard,
   user: UserCog,
   role: ShieldCheck,
