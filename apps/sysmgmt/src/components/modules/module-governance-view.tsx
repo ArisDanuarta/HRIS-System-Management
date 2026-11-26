@@ -24,6 +24,8 @@ import {
   Sparkles,
   Package,
   ArrowLeftRight,
+  Briefcase,
+  FolderSearch,
 } from "lucide-react";
 
 interface ModuleGovernanceViewProps {
@@ -37,6 +39,8 @@ const MODULE_ICONS: Record<string, React.ElementType> = {
   timesheet: Clock,
   asset_management: Package,
   asset_assignment: ArrowLeftRight,
+  recruitment: Briefcase,
+  talent_pool: FolderSearch,
 };
 
 export function ModuleGovernanceView({ governanceData }: ModuleGovernanceViewProps) {

@@ -24,10 +24,10 @@ describe("module.queries.ts", () => {
 
     const data = await getModuleGovernanceData();
 
-    expect(data.modules.length).toBe(6);
-    expect(data.stats.total).toBe(6);
-    // Secara default: seluruh 6 modul aktif (org_chart, org_struct, performance, timesheet, asset_management, asset_assignment)
-    expect(data.stats.activeCount).toBe(6);
+    expect(data.modules.length).toBe(8);
+    expect(data.stats.total).toBe(8);
+    // Secara default: seluruh 8 modul aktif
+    expect(data.stats.activeCount).toBe(8);
     expect(data.stats.inactiveCount).toBe(0);
 
     const orgChart = data.modules.find((m) => m.moduleKey === "org_chart");

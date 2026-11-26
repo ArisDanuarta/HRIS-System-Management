@@ -97,6 +97,32 @@ export const SYSTEM_MODULE_DEFINITIONS: SystemModuleDefinition[] = [
     impactDescription:
       "Jika dinonaktifkan, inventaris aset tetap berjalan normal sebagai katalog gudang tanpa alur peminjaman ke staf.",
   },
+  {
+    key: "module.recruitment.enabled",
+    moduleKey: "recruitment",
+    name: "Rekrutmen & Seleksi Pelamar",
+    category: "hris",
+    description:
+      "Pengelolaan lowongan kerja, pembuat form lamaran publik (/lamar/[slug]), serta alur seleksi kanban & daftar pelamar.",
+    defaultEnabled: true,
+    affectedNavItems: ["Rekrutmen (/rekrutmen)"],
+    affectedRoutes: ["/rekrutmen", "/lamar/[slug]"],
+    impactDescription:
+      "Menyembunyikan menu Rekrutmen di HRIS dan menonaktifkan akses halaman manajemen rekrutmen serta form lamaran publik.",
+  },
+  {
+    key: "module.talent_pool.enabled",
+    moduleKey: "talent_pool",
+    name: "CV Vault & Arsip Talenta",
+    category: "hris",
+    description:
+      "Pusat pencarian terpadu CV pelamar, pegawai, dan alumni PSPK beserta riwayat kerja, log kontak, dan ekspor paket ZIP.",
+    defaultEnabled: true,
+    affectedNavItems: ["CV Vault (/cv-vault)"],
+    affectedRoutes: ["/cv-vault"],
+    impactDescription:
+      "Menyembunyikan menu CV Vault di HRIS dan memblokir akses halaman pencarian talenta terpadu.",
+  },
 ];
 
 export type ModuleFlags = Record<string, boolean>;
