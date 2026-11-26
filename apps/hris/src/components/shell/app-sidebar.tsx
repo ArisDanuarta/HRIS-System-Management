@@ -59,6 +59,7 @@ export function AppSidebar({
   isHourlyEmployee = false,
   moduleFlags,
   canAccessTalentPool = false,
+  canAccessRecruitment = false,
   mobileOpen = false,
   onCloseMobile,
   isMounted = true,
@@ -104,6 +105,7 @@ export function AppSidebar({
   const showPerformance = isModuleActive(moduleFlags || {}, "performance");
   const showTimesheet = isModuleActive(moduleFlags || {}, "timesheet");
   const showTalentPool = isModuleActive(moduleFlags || {}, "talent_pool") && canAccessTalentPool;
+  const showRecruitment = isModuleActive(moduleFlags || {}, "recruitment") && canAccessRecruitment;
 
   const isNavActive = (href: string) => {
     if (href === "/dashboard") {
@@ -358,6 +360,15 @@ export function AppSidebar({
                   isCollapsed={isCollapsed}
                 />
               )}
+              {showRecruitment && (
+                <NavItem
+                  href="/rekrutmen"
+                  label="Rekrutmen"
+                  icon={<Briefcase className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/rekrutmen")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
               {showTalentPool && (
                 <NavItem
                   href="/cv-vault"
@@ -477,6 +488,15 @@ export function AppSidebar({
                   isCollapsed={isCollapsed}
                 />
               )}
+              {showRecruitment && (
+                <NavItem
+                  href="/rekrutmen"
+                  label="Rekrutmen"
+                  icon={<Briefcase className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/rekrutmen")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
               {showTalentPool && (
                 <NavItem
                   href="/cv-vault"
@@ -579,6 +599,15 @@ export function AppSidebar({
                   label="Bagan Organisasi"
                   icon={<Network className="w-5 h-5 shrink-0" />}
                   isActive={isNavActive("/karyawan/struktur")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
+              {showRecruitment && (
+                <NavItem
+                  href="/rekrutmen"
+                  label="Rekrutmen"
+                  icon={<Briefcase className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/rekrutmen")}
                   isCollapsed={isCollapsed}
                 />
               )}
