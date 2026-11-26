@@ -117,7 +117,7 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
 
     for (const doc of candidate.documents) {
       try {
-        const buffer = await storage.get(doc.fileKey);
+        const buffer = await storage.getBuffer(doc.fileKey);
         const ext = doc.fileName.split(".").pop()?.toLowerCase() || "pdf";
         const destKey = `documents/${targetEmployeeId}/${doc.category.toLowerCase()}-${Date.now()}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
         await storage.put(destKey, buffer, { contentType: doc.mimeType });

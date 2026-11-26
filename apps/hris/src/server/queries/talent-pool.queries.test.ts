@@ -22,6 +22,7 @@ vi.mock("@pspk/db", () => ({
 
 import { prisma } from "@pspk/db";
 import { getTalentDetail } from "./talent-pool.queries";
+import { talentPoolFilterSchema } from "../schemas/talent-pool.schema";
 
 const opsCtxWithoutRecruitment: AuthContext = {
   userId: "user-ops",
@@ -167,5 +168,19 @@ describe("talent-pool.queries.ts (Isolasi Data & Keamanan)", () => {
     expect(hrView?.applications[0]?.internalNotes).toBe("Catatan wawancara rahasia");
     expect(hrView?.applications[0]?.outcomeReason).toBe("Belum sesuai kualifikasi");
     expect(hrView?.notes).toBe("Catatan internal HR");
+  });
+
+  it("talentPoolFilterSchema mendukung filter hasil lamaran terakhir dan status pernah melamar", () => {
+    const parsed = talentPoolFilterSchema.parse({
+      lastApplicationResult: "REJECTED",
+      appliedEver: "YES",
+    });
+
+    expect(parsed.lastApplicationResult).toBe("REJECTED");
+    expect(parsed.appliedEver).toBe("YES");
+
+    const defaults = talentPoolFilterSchema.parse({});
+    expect(defaults.lastApplicationResult).toBe("ALL");
+    expect(defaults.appliedEver).toBe("ALL");
   });
 });

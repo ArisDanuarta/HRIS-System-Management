@@ -1731,6 +1731,7 @@ export function EmployeeFormProvider({
 
         isQuickCreateModalOpen,
         setIsQuickCreateModalOpen,
+        conversionCandidate,
       }}
     >
       {children}

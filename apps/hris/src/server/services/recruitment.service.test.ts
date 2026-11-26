@@ -2,10 +2,32 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AuthContext, ForbiddenError } from "@pspk/rbac";
 import { DEFAULT_JOB_FORM_SCHEMA } from "../../lib/recruitment-constants";
 
-const { mockJobFindFirst, mockJobFindUnique, mockJobUpdate } = vi.hoisted(() => ({
+const {
+  mockJobFindFirst,
+  mockJobFindUnique,
+  mockJobUpdate,
+  mockAppFindUnique,
+  mockAppFindMany,
+  mockAppUpdate,
+  mockAppUpdateMany,
+  mockCandidateUpdate,
+  mockCandidateContactLogCreate,
+  mockInterviewCreate,
+  mockTransaction,
+  mockSendEmail,
+} = vi.hoisted(() => ({
   mockJobFindFirst: vi.fn(),
   mockJobFindUnique: vi.fn(),
   mockJobUpdate: vi.fn(),
+  mockAppFindUnique: vi.fn(),
+  mockAppFindMany: vi.fn(),
+  mockAppUpdate: vi.fn(),
+  mockAppUpdateMany: vi.fn(),
+  mockCandidateUpdate: vi.fn(),
+  mockCandidateContactLogCreate: vi.fn(),
+  mockInterviewCreate: vi.fn(),
+  mockTransaction: vi.fn(),
+  mockSendEmail: vi.fn(async () => ({ success: true, simulated: true, message: "ok" })),
 }));
 
 vi.mock("@pspk/db", () => ({
@@ -15,14 +37,28 @@ vi.mock("@pspk/db", () => ({
       findUnique: mockJobFindUnique,
       update: mockJobUpdate,
     },
+    application: {
+      findUnique: mockAppFindUnique,
+      findMany: mockAppFindMany,
+      update: mockAppUpdate,
+    },
+    $transaction: mockTransaction,
   },
   writeAudit: vi.fn(async () => {}),
   Prisma: { DbNull: null, InputJsonValue: {} },
 }));
 
+vi.mock("./email.service", () => ({
+  sendTalentOutreachEmail: mockSendEmail,
+}));
+
 import {
   updateJobOpeningService,
   changeJobOpeningStatusService,
+  changeApplicationStageService,
+  bulkChangeApplicationStageService,
+  scheduleInterviewService,
+  sendApplicationTemplateEmailService,
 } from "./recruitment.service";
 
 const manageOnlyCtx: AuthContext = {
@@ -126,5 +162,142 @@ describe("recruitment.service (Tahap 3)", () => {
       status: "OPEN",
     });
     expect(published.status).toBe("OPEN");
+  });
+});
+
+const APP_UUID = "22222222-2222-4222-8222-222222222222";
+const INTERVIEWER_UUID = "33333333-3333-4333-8333-333333333333";
+
+describe("recruitment.service (Tahap 4 — Seleksi Pelamar)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        application: {
+          update: mockAppUpdate,
+          updateMany: mockAppUpdateMany,
+        },
+        candidate: {
+          update: mockCandidateUpdate,
+        },
+        candidateContactLog: {
+          create: mockCandidateContactLogCreate,
+        },
+        interview: {
+          create: mockInterviewCreate,
+        },
+      }),
+    );
+  });
+
+  it("mewajibkan outcomeReason saat memindahkan lamaran ke REJECTED dan menjaga pelamar tetap AVAILABLE", async () => {
+    await expect(
+      changeApplicationStageService(manageOnlyCtx, ACTOR, {
+        applicationId: APP_UUID,
+        stage: "REJECTED",
+        outcomeReason: "",
+      }),
+    ).rejects.toThrow("Pilih atau tuliskan alasan");
+
+    mockAppFindUnique.mockResolvedValue({
+      id: APP_UUID,
+      stage: "SCREENING",
+      readAt: null,
+      candidateId: "cand-1",
+      candidate: { availabilityStatus: "AVAILABLE", linkedEmployeeId: null },
+    });
+    mockAppUpdate.mockResolvedValue({ id: APP_UUID, stage: "REJECTED" });
+
+    const res = await changeApplicationStageService(manageOnlyCtx, ACTOR, {
+      applicationId: APP_UUID,
+      stage: "REJECTED",
+      outcomeReason: "Kualifikasi belum sesuai posisi saat ini",
+    });
+
+    expect(res.stage).toBe("REJECTED");
+    expect(mockCandidateUpdate).not.toHaveBeenCalled();
+  });
+
+  it("bulkChangeApplicationStageService memperbarui banyak lamaran dalam satu transaksi", async () => {
+    mockAppFindMany.mockResolvedValue([
+      { id: APP_UUID, stage: "APPLIED", readAt: null },
+    ]);
+
+    const res = await bulkChangeApplicationStageService(manageOnlyCtx, ACTOR, {
+      applicationIds: [APP_UUID],
+      stage: "SCREENING",
+    });
+
+    expect(res.updatedCount).toBe(1);
+    expect(mockAppUpdateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("scheduleInterviewService otomatis memindahkan APPLIED/SCREENING ke tahap INTERVIEW", async () => {
+    mockAppFindUnique.mockResolvedValue({
+      id: APP_UUID,
+      stage: "SCREENING",
+      readAt: null,
+    });
+    mockInterviewCreate.mockResolvedValue({ id: "iv-1" });
+
+    await scheduleInterviewService(manageOnlyCtx, ACTOR, {
+      applicationId: APP_UUID,
+      scheduledAt: "2026-12-10T10:00",
+      interviewerId: INTERVIEWER_UUID,
+      notes: "Wawancara panel riset",
+      moveToInterviewStage: true,
+    });
+
+    expect(mockInterviewCreate).toHaveBeenCalledTimes(1);
+    expect(mockAppUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: APP_UUID },
+        data: expect.objectContaining({ stage: "INTERVIEW" }),
+      }),
+    );
+  });
+
+  it("sendApplicationTemplateEmailService menolak kandidat doNotContact dan mencatat log email", async () => {
+    mockAppFindUnique.mockResolvedValueOnce({
+      id: APP_UUID,
+      jobOpening: { title: "Peneliti" },
+      candidate: {
+        id: "cand-1",
+        fullName: "Nadia",
+        email: "nadia@example.com",
+        doNotContact: true,
+      },
+    });
+
+    await expect(
+      sendApplicationTemplateEmailService(manageOnlyCtx, ACTOR, {
+        applicationId: APP_UUID,
+        templateKey: "interview",
+        subject: "Undangan",
+        body: "Halo Nadia, mohon konfirmasi jadwal wawancara.",
+      }),
+    ).rejects.toThrow("Do Not Contact");
+
+    mockAppFindUnique.mockResolvedValueOnce({
+      id: APP_UUID,
+      jobOpening: { title: "Peneliti" },
+      candidate: {
+        id: "cand-1",
+        fullName: "Nadia",
+        email: "nadia@example.com",
+        doNotContact: false,
+      },
+    });
+
+    const sent = await sendApplicationTemplateEmailService(manageOnlyCtx, ACTOR, {
+      applicationId: APP_UUID,
+      templateKey: "interview",
+      subject: "Undangan Wawancara",
+      body: "Halo Nadia, kami mengundang Anda wawancara pada hari Senin.",
+    });
+
+    expect(sent.success).toBe(true);
+    expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    expect(mockCandidateContactLogCreate).toHaveBeenCalledTimes(1);
   });
 });

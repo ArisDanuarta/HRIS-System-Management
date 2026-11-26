@@ -11,7 +11,9 @@ import {
   getActiveLegalEntities,
 } from "@/server/queries/employee.queries";
 import { getActiveEmploymentTypes } from "@/server/queries/employment-type.queries";
-import { WizardEmployeeForm } from "@/components/karyawan/wizard-employee-form";
+import { getCandidatePrefillForOnboarding } from "@/server/queries/recruitment.queries";
+import { WizardEmployeeForm, InitialEmployeeData } from "@/components/karyawan/wizard-employee-form";
+import type { CandidateConversionContext } from "@/components/karyawan/form/types";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +23,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function TambahKaryawanPage() {
+interface TambahKaryawanPageProps {
+  searchParams: Promise<{
+    fromCandidateId?: string;
+    fromApplicationId?: string;
+  }>;
+}
+
+export default async function TambahKaryawanPage({
+  searchParams,
+}: TambahKaryawanPageProps) {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
   if (!session?.user) {
@@ -37,16 +48,84 @@ export default async function TambahKaryawanPage() {
   }
 
   const isSuperAdmin = roleKeys.includes("super_admin");
+  const sp = await searchParams;
+  const fromCandidateId = sp.fromCandidateId?.trim() || "";
+  const fromApplicationId = sp.fromApplicationId?.trim() || "";
 
-  const [departments, managers, roles, employmentTypes, workLocations, legalEntities] =
-    await Promise.all([
-      getOrgStructureData(),
-      getManagersList(),
-      getAssignableRoles(),
-      getActiveEmploymentTypes(),
-      getActiveWorkLocations(),
-      getActiveLegalEntities(),
-    ]);
+  const [
+    departments,
+    managers,
+    roles,
+    employmentTypes,
+    workLocations,
+    legalEntities,
+    candidatePrefill,
+  ] = await Promise.all([
+    getOrgStructureData(),
+    getManagersList(),
+    getAssignableRoles(),
+    getActiveEmploymentTypes(),
+    getActiveWorkLocations(),
+    getActiveLegalEntities(),
+    fromCandidateId
+      ? getCandidatePrefillForOnboarding(fromCandidateId, fromApplicationId || null)
+      : Promise.resolve(null),
+  ]);
+
+  let initialData: InitialEmployeeData | null = null;
+  let conversionCandidate: CandidateConversionContext | null = null;
+
+  if (candidatePrefill) {
+    const isPersonalEmail = !candidatePrefill.email.toLowerCase().endsWith("@pspk.id");
+    initialData = {
+      id: "",
+      fullName: candidatePrefill.fullName,
+      workEmail: "",
+      personalEmail: isPersonalEmail ? candidatePrefill.email : "",
+      phone: candidatePrefill.phone || "",
+      address: candidatePrefill.domicileCity || "",
+      employeeNo: "",
+      status: "ACTIVE",
+      addresses: candidatePrefill.domicileCity
+        ? [
+            {
+              type: "DOMICILE",
+              street: "",
+              city: candidatePrefill.domicileCity,
+            },
+          ]
+        : [],
+      educations:
+        candidatePrefill.highestEducation && candidatePrefill.institution
+          ? [
+              {
+                level: candidatePrefill.highestEducation,
+                institution: candidatePrefill.institution,
+                major: candidatePrefill.major,
+                graduationYear: candidatePrefill.graduationYear,
+              },
+            ]
+          : [],
+      workExperiences: candidatePrefill.workExperiences.map((we) => ({
+        companyName: we.companyName,
+        jobTitle: we.jobTitle,
+        startDate: we.startDate,
+        endDate: we.endDate,
+        isCurrent: we.isCurrent,
+        description: we.description,
+      })),
+    };
+
+    conversionCandidate = {
+      candidateId: candidatePrefill.candidateId,
+      applicationId: candidatePrefill.applicationId,
+      applicationTitle: candidatePrefill.applicationTitle,
+      fullName: candidatePrefill.fullName,
+      email: candidatePrefill.email,
+      whitelistedDocsCount: candidatePrefill.whitelistedDocuments.length,
+      alreadyLinkedEmployeeId: candidatePrefill.linkedEmployeeId,
+    };
+  }
 
   return (
     <WizardEmployeeForm
@@ -55,9 +134,11 @@ export default async function TambahKaryawanPage() {
       managers={managers}
       roles={roles}
       isSuperAdmin={isSuperAdmin}
+      initialData={initialData}
       employmentTypes={employmentTypes}
       workLocations={workLocations}
       legalEntities={legalEntities}
+      conversionCandidate={conversionCandidate}
     />
   );
 }

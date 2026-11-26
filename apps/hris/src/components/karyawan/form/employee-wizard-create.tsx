@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, UserPlus } from "lucide-react";
+import { ArrowLeft, UserPlus, Sparkles, AlertTriangle } from "lucide-react";
 import { useEmployeeForm } from "./employee-form.context";
 import { WizardStepperBar } from "./navigation/wizard-stepper-bar";
 import { StickyActionBar } from "./navigation/sticky-action-bar";
@@ -16,7 +16,12 @@ import { QuickCreateEmploymentTypeModal } from "./quick-create-employment-type-m
 import { CredentialsModal } from "./credentials-modal";
 
 export function EmployeeWizardCreate() {
-  const { currentStep, createdCredentials, setCreatedCredentials } = useEmployeeForm();
+  const {
+    currentStep,
+    createdCredentials,
+    setCreatedCredentials,
+    conversionCandidate,
+  } = useEmployeeForm();
 
   return (
     <div className="w-full min-w-0 max-w-5xl mx-auto pb-16 flex flex-col gap-6">
@@ -46,6 +51,47 @@ export function EmployeeWizardCreate() {
           </div>
         </div>
       </div>
+
+      {/* Candidate Conversion Banner */}
+      {conversionCandidate && (
+        conversionCandidate.alreadyLinkedEmployeeId ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">
+                  Pelamar &ldquo;{conversionCandidate.fullName}&rdquo; sudah pernah dikonversi menjadi pegawai.
+                </p>
+                <p className="text-amber-900 mt-0.5">
+                  Profil pegawai tertaut sudah ada. Anda dapat membuka profil pegawai tersebut atau tetap membuat pegawai baru terpisah.
+                </p>
+              </div>
+            </div>
+            <Link
+              href={`/karyawan/${conversionCandidate.alreadyLinkedEmployeeId}`}
+              className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 font-bold text-[#102E50] shrink-0 text-center"
+            >
+              Lihat Profil Pegawai
+            </Link>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 flex items-start gap-3 text-xs text-slate-700">
+            <Sparkles className="w-4 h-4 text-[#102E50] shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-[#102E50]">
+                Mengkonversi pelamar: {conversionCandidate.fullName}
+                {conversionCandidate.applicationTitle ? ` (${conversionCandidate.applicationTitle})` : ""}
+              </p>
+              <p className="mt-0.5 leading-relaxed">
+                Biodata, pendidikan, dan pengalaman kerja sudah diisi otomatis dari CV Vault.{" "}
+                {conversionCandidate.whitelistedDocsCount > 0
+                  ? `${conversionCandidate.whitelistedDocsCount} berkas kualifikasi (CV/Ijazah/Paklaring/Sertifikat) akan otomatis disalin ke berkas pegawai saat data disimpan.`
+                  : "Lengkapi kontrak dan data pajak sebelum menyimpan."}
+              </p>
+            </div>
+          </div>
+        )
+      )}
 
       {/* 5-Step Stepper Header */}
       <WizardStepperBar />
