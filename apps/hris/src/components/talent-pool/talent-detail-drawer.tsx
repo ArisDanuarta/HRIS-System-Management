@@ -97,12 +97,13 @@ export function TalentDetailDrawer({
   const [unblockReason, setUnblockReason] = useState("");
   const [isPending, startTransition] = useTransition();
 
+  const [mountNowMs] = useState<number>(() => Date.now());
   const isCandidate = detail?.sourceType === "CANDIDATE";
 
   const retentionSoon = (() => {
     if (!detail?.retentionUntil) return false;
     const diffDays =
-      (new Date(detail.retentionUntil).getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+      (new Date(detail.retentionUntil).getTime() - mountNowMs) / (1000 * 60 * 60 * 24);
     return diffDays <= 30;
   })();
 
