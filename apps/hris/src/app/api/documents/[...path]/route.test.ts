@@ -412,4 +412,100 @@ describe("GET /api/documents/[...path]", () => {
       expect(res.status).toBe(200);
     });
   });
+
+  describe("Akses Berkas CV Vault & Pelamar (candidates/... dan whitelist pegawai)", () => {
+    it("mengizinkan Tim Ops (talent_pool.read:all) membuka berkas pelamar di candidates/ (200)", async () => {
+      vi.mocked(getSession).mockResolvedValue({
+        user: { id: "user-ops", email: "ops@pspk.id" },
+      } as unknown as MockSession);
+
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-ops",
+        employeeId: "emp-ops",
+        roles: ["staff"],
+        permissions: new Set(["hris.talent_pool.read:all"]),
+      });
+
+      const req = createRequest("candidates/cand-1/cv-123.pdf");
+      const res = await GET(req, {
+        params: Promise.resolve({ path: ["candidates", "cand-1", "cv-123.pdf"] }),
+      });
+
+      expect(res.status).toBe(200);
+    });
+
+    it("mengizinkan Tim Ops membuka berkas pegawai berkategori daftar putih CV/Paklaring/Ijazah (200)", async () => {
+      vi.mocked(getSession).mockResolvedValue({
+        user: { id: "user-ops", email: "ops@pspk.id" },
+      } as unknown as MockSession);
+
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-ops",
+        employeeId: "emp-ops",
+        roles: ["staff"],
+        permissions: new Set(["hris.talent_pool.read:all"]),
+      });
+
+      vi.mocked(prisma.employeeDocument.findFirst).mockResolvedValueOnce({
+        id: "doc-cv-1",
+      } as never);
+
+      const req = createRequest("documents/emp-other/cv-123.pdf");
+      const res = await GET(req, {
+        params: Promise.resolve({ path: ["documents", "emp-other", "cv-123.pdf"] }),
+      });
+
+      expect(res.status).toBe(200);
+    });
+
+    it("menolak Tim Ops mengakses KTP, kontrak kerja, atau berkas OTHER pegawai (403)", async () => {
+      vi.mocked(getSession).mockResolvedValue({
+        user: { id: "user-ops", email: "ops@pspk.id" },
+      } as unknown as MockSession);
+
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-ops",
+        employeeId: "emp-ops",
+        roles: ["staff"],
+        permissions: new Set(["hris.talent_pool.read:all"]),
+      });
+
+      // Tidak lolos filter daftar putih
+      vi.mocked(prisma.employeeDocument.findFirst).mockResolvedValue(null);
+
+      const reqKtp = createRequest("documents/emp-other/ktp-123.pdf");
+      const resKtp = await GET(reqKtp, {
+        params: Promise.resolve({ path: ["documents", "emp-other", "ktp-123.pdf"] }),
+      });
+      expect(resKtp.status).toBe(403);
+
+      const reqContract = createRequest("contracts/emp-other_1700000000_kontrak.pdf");
+      const resContract = await GET(reqContract, {
+        params: Promise.resolve({
+          path: ["contracts", "emp-other_1700000000_kontrak.pdf"],
+        }),
+      });
+      expect(resContract.status).toBe(403);
+    });
+
+    it("menolak staf biasa tanpa permission mengakses berkas pelamar di candidates/ (403)", async () => {
+      vi.mocked(getSession).mockResolvedValue({
+        user: { id: "user-staf", email: "staf@pspk.id" },
+      } as unknown as MockSession);
+
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-staf",
+        employeeId: "emp-staf",
+        roles: ["staff"],
+        permissions: new Set(["hris.employee.read:own"]),
+      });
+
+      const req = createRequest("candidates/cand-1/cv-123.pdf");
+      const res = await GET(req, {
+        params: Promise.resolve({ path: ["candidates", "cand-1", "cv-123.pdf"] }),
+      });
+
+      expect(res.status).toBe(403);
+    });
+  });
 });

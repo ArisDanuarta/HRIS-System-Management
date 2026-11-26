@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
 import { headers } from "next/headers";
 import { getSession, getAuthContext } from "@pspk/auth";
-import type { AuthContext } from "@pspk/rbac";
+import { can, type AuthContext } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
 import { getStorageProvider } from "@pspk/storage";
+import { TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES } from "@/lib/talent-pool-constants";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,20 @@ async function checkDocumentAccess(
       return true;
     }
 
+    // Pemegang akses CV Vault hanya boleh melihat berkas kualifikasi non-sensitif (daftar putih)
+    if (can(authCtx, "hris.talent_pool.read:all")) {
+      const safeDoc = await prisma.employeeDocument.findFirst({
+        where: {
+          fileKey: key,
+          category: { in: [...TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES] },
+        },
+        select: { id: true },
+      });
+      if (safeDoc) {
+        return true;
+      }
+    }
+
     // Cek record di tabel employee_documents
     const doc = await prisma.employeeDocument.findFirst({
       where: { fileKey: key },
@@ -55,6 +70,14 @@ async function checkDocumentAccess(
     }
 
     return false;
+  }
+
+  // 1b. Berkas Pelamar / Rekrutmen / CV Vault: candidates/{candidateId}/...
+  if (key.startsWith("candidates/")) {
+    return (
+      can(authCtx, "hris.talent_pool.read:all") ||
+      can(authCtx, "hris.recruitment.read:all")
+    );
   }
 
   // 2. Lampiran Cuti / Surat Dokter: cuti/lampiran/{employeeId}_{timestamp}_{safeFileName}
