@@ -34,7 +34,9 @@ export function TalentFilterToolbar({
     filters.docCategories.length > 0 ||
     filters.status !== "ALL" ||
     filters.contactStatus !== "ALL" ||
-    filters.retentionFilter !== "ALL";
+    filters.retentionFilter !== "ALL" ||
+    filters.lastApplicationResult !== "ALL" ||
+    filters.appliedEver !== "ALL";
 
   const sourceTabs: Array<{ key: TalentPoolFilterInput["source"]; label: string }> = [
     { key: "ALL", label: CV_VAULT_COPY.filters.sources.ALL },
@@ -191,6 +193,44 @@ export function TalentFilterToolbar({
           <option value="ALL">Masa simpan: Semua</option>
           <option value="EXPIRING_30D">Mendekati kedaluwarsa (30 hari)</option>
           <option value="EXPIRED">Sudah lewat masa simpan</option>
+        </select>
+
+        {/* Hasil Lamaran Terakhir */}
+        <select
+          aria-label="Hasil lamaran terakhir"
+          value={filters.lastApplicationResult}
+          onChange={(e) =>
+            onFilterChange({
+              lastApplicationResult: e.target.value as TalentPoolFilterInput["lastApplicationResult"],
+              page: 1,
+            })
+          }
+          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-700 focus:border-[#102E50] outline-none cursor-pointer"
+        >
+          <option value="ALL">Hasil lamaran: Semua</option>
+          <option value="APPLIED">Baru Masuk</option>
+          <option value="SCREENING">Diseleksi</option>
+          <option value="INTERVIEW">Wawancara</option>
+          <option value="OFFER">Penawaran</option>
+          <option value="HIRED">Diterima</option>
+          <option value="REJECTED">Tidak Lanjut</option>
+        </select>
+
+        {/* Pernah Melamar */}
+        <select
+          aria-label="Pernah melamar"
+          value={filters.appliedEver}
+          onChange={(e) =>
+            onFilterChange({
+              appliedEver: e.target.value as TalentPoolFilterInput["appliedEver"],
+              page: 1,
+            })
+          }
+          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-700 focus:border-[#102E50] outline-none cursor-pointer"
+        >
+          <option value="ALL">Riwayat lamar: Semua</option>
+          <option value="YES">Pernah melamar via form</option>
+          <option value="NO">Belum pernah melamar</option>
         </select>
 
         {/* Berkas Wajib Chips */}

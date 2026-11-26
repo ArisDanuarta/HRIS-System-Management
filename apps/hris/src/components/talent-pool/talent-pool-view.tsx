@@ -118,6 +118,8 @@ export function TalentPoolView({
       if (next.status !== "ALL") sp.set("status", next.status);
       if (next.contactStatus !== "ALL") sp.set("contact", next.contactStatus);
       if (next.retentionFilter !== "ALL") sp.set("retention", next.retentionFilter);
+      if (next.lastApplicationResult !== "ALL") sp.set("appResult", next.lastApplicationResult);
+      if (next.appliedEver !== "ALL") sp.set("applied", next.appliedEver);
       if (next.skills.length > 0) sp.set("skills", next.skills.join(","));
       if (next.docCategories.length > 0) sp.set("docs", next.docCategories.join(","));
       if (next.page > 1) sp.set("page", String(next.page));
@@ -171,6 +173,8 @@ export function TalentPoolView({
       status: "ALL",
       contactStatus: "ALL",
       retentionFilter: "ALL",
+      lastApplicationResult: "ALL",
+      appliedEver: "ALL",
       page: 1,
       pageSize: 20,
     };

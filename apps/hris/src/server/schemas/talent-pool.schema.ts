@@ -53,6 +53,11 @@ export const talentPoolFilterSchema = z.object({
     .enum(["ALL", "EXPIRING_30D", "EXPIRED"])
     .optional()
     .default("ALL"),
+  lastApplicationResult: z
+    .enum(["ALL", "APPLIED", "SCREENING", "INTERVIEW", "OFFER", "HIRED", "REJECTED"])
+    .optional()
+    .default("ALL"),
+  appliedEver: z.enum(["ALL", "YES", "NO"]).optional().default("ALL"),
   page: z.coerce.number().int().min(1).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(50).optional().default(20),
 });

@@ -848,7 +848,17 @@ export function TalentDetailDrawer({
                       className="p-3 rounded-xl border border-slate-200 bg-white text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#102E50]">{app.jobTitle}</span>
+                        {detail.canViewRecruitmentNotes ? (
+                          <Link
+                            href={`/rekrutmen?tab=pelamar&applicationId=${app.id}`}
+                            className="font-bold text-[#102E50] hover:underline inline-flex items-center gap-1"
+                          >
+                            <span>{app.jobTitle}</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        ) : (
+                          <span className="font-bold text-[#102E50]">{app.jobTitle}</span>
+                        )}
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">
                           {APPLICATION_STAGE_LABELS[app.stage] || app.stage}
                         </span>

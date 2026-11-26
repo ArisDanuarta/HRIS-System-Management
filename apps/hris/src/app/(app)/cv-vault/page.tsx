@@ -33,6 +33,8 @@ interface CvVaultPageProps {
     status?: string;
     contact?: string;
     retention?: string;
+    appResult?: string;
+    applied?: string;
     skills?: string;
     docs?: string;
     page?: string;
@@ -105,6 +107,8 @@ export default async function CvVaultPage({ searchParams }: CvVaultPageProps) {
     status: sp.status || "ALL",
     contactStatus: sp.contact || "ALL",
     retentionFilter: sp.retention || "ALL",
+    lastApplicationResult: sp.appResult || "ALL",
+    appliedEver: sp.applied || "ALL",
     skills: sp.skills ? sp.skills.split(",").filter(Boolean) : [],
     docCategories: sp.docs ? sp.docs.split(",").filter(Boolean) : [],
     page: sp.page || 1,

@@ -209,6 +209,8 @@ export async function getTalentPoolDirectory(
     status,
     contactStatus,
     retentionFilter,
+    lastApplicationResult,
+    appliedEver,
     page,
     pageSize,
   } = params;
@@ -291,6 +293,16 @@ export async function getTalentPoolDirectory(
     );
   } else if (retentionFilter === "EXPIRED") {
     conditions.push(Prisma.sql`retention_until IS NOT NULL AND retention_until < NOW()`);
+  }
+
+  // Filter hasil lamaran terakhir & status pernah melamar
+  if (lastApplicationResult !== "ALL") {
+    conditions.push(Prisma.sql`last_application_result = ${lastApplicationResult}`);
+  }
+  if (appliedEver === "YES") {
+    conditions.push(Prisma.sql`last_application_at IS NOT NULL`);
+  } else if (appliedEver === "NO") {
+    conditions.push(Prisma.sql`last_application_at IS NULL`);
   }
 
   // Pencarian teks (metadata + FTS/ILIKE di isi berkas PDF)

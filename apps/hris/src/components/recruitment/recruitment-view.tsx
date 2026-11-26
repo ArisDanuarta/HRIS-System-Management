@@ -59,18 +59,6 @@ interface RecruitmentViewProps {
   initialApplicationId?: string | null;
 }
 
-function formatDateId(dateInput: Date | string): string {
-  const d = new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return "-";
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(d);
-}
-
 export function RecruitmentView({
   initialSummary,
   initialJobs,
