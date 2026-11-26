@@ -12,6 +12,7 @@ interface BeforeInstallPromptEvent extends Event {
 export function PwaInstaller() {
   const pathname = usePathname();
   const isLoginPage = pathname === "/login";
+  const isPublicApplyPage = pathname.startsWith("/lamar");
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [showOnlineAlert, setShowOnlineAlert] = useState(false);
@@ -169,7 +170,7 @@ export function PwaInstaller() {
           - Posisi bawah disesuaikan agar tidak menimpa MobileBottomNav (~90px) + safe-area home bar
           - Tidak ditampilkan jika sudah dalam mode PWA standalone (sudah terpasang)
       */}
-      {showInstallBanner && deferredPrompt && !isStandalone && (
+      {showInstallBanner && deferredPrompt && !isStandalone && !isPublicApplyPage && (
         <aside
           aria-label="Pemberitahuan Pemasangan Aplikasi"
           className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-auto sm:max-w-md z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 animate-in fade-in slide-in-from-bottom-4 duration-300 ${
