@@ -283,6 +283,12 @@ export interface CandidateConversionContext {
   fullName: string;
   email: string;
   whitelistedDocsCount: number;
+  whitelistedDocuments: Array<{
+    id: string;
+    category: string;
+    title: string;
+    fileName: string;
+  }>;
   alreadyLinkedEmployeeId?: string | null;
 }
 

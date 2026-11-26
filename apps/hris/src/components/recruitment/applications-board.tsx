@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useState, useTransition, useEffect, useRef, useCallback } from "react";
 import {
   LayoutGrid,
   List,
@@ -34,6 +34,7 @@ interface ApplicationsBoardProps {
   initialBoard: ApplicationsBoardData;
   canManage: boolean;
   onSelectApplication: (applicationId: string) => void;
+  onBoardMutated?: () => void;
   onNotify: (type: "success" | "error", msg: string) => void;
 }
 
@@ -51,6 +52,7 @@ export function ApplicationsBoard({
   initialBoard,
   canManage,
   onSelectApplication,
+  onBoardMutated,
   onNotify,
 }: ApplicationsBoardProps) {
   const [board, setBoard] = useState<ApplicationsBoardData>(initialBoard);
@@ -66,7 +68,10 @@ export function ApplicationsBoard({
   const [listStageFilter, setListStageFilter] = useState("ALL");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const requestSeqRef = useRef(0);
 
   // Modal alasan "Tidak Lanjut" (satuan maupun massal)
   const [rejectPrompt, setRejectPrompt] = useState<{
@@ -79,28 +84,63 @@ export function ApplicationsBoard({
 
   const [isPending, startTransition] = useTransition();
 
-  const reloadBoard = (overrides?: {
-    jobOpeningId?: string;
-    stage?: string;
-    unreadOnly?: boolean;
-    q?: string;
-  }) => {
-    const nextFilter = {
-      jobOpeningId: overrides?.jobOpeningId ?? jobFilter,
-      stage: overrides?.stage ?? "ALL",
-      unreadOnly: overrides?.unreadOnly ?? unreadOnly,
-      q: overrides?.q ?? searchQuery,
-    };
+  const reloadBoard = useCallback(
+    (
+      overrides?: {
+        jobOpeningId?: string;
+        stage?: string;
+        unreadOnly?: boolean;
+        q?: string;
+        page?: number;
+        append?: boolean;
+      },
+    ) => {
+      const targetPage = overrides?.page ?? 1;
+      const shouldAppend = Boolean(overrides?.append && targetPage > 1);
+      const nextFilter = {
+        jobOpeningId: overrides?.jobOpeningId ?? jobFilter,
+        stage: overrides?.stage ?? "ALL",
+        unreadOnly: overrides?.unreadOnly ?? unreadOnly,
+        q: overrides?.q ?? debouncedQuery,
+        page: targetPage,
+        pageSize: 60,
+      };
+      const reqSeq = ++requestSeqRef.current;
 
-    startTransition(async () => {
-      const res = await fetchApplicationsBoardAction(nextFilter);
-      if (res.ok) {
-        setBoard(res.data);
-      } else {
-        onNotify("error", res.error);
-      }
-    });
-  };
+      startTransition(async () => {
+        const res = await fetchApplicationsBoardAction(nextFilter);
+        if (reqSeq !== requestSeqRef.current) return;
+        if (res.ok) {
+          setPage(targetPage);
+          if (shouldAppend) {
+            setBoard((prev) => {
+              const seen = new Set(prev.items.map((item) => item.id));
+              const merged = [...prev.items];
+              for (const item of res.data.items) {
+                if (!seen.has(item.id)) merged.push(item);
+              }
+              return { ...res.data, items: merged };
+            });
+          } else {
+            setBoard(res.data);
+          }
+        } else {
+          onNotify("error", res.error);
+        }
+      });
+    },
+    [jobFilter, unreadOnly, debouncedQuery, onNotify],
+  );
+
+  // Debounce pencarian teks 350ms agar tidak memicu race condition per ketukan
+  useEffect(() => {
+    if (searchQuery === debouncedQuery) return;
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+      reloadBoard({ q: searchQuery, page: 1 });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchQuery, debouncedQuery, reloadBoard]);
 
   const handleSingleStageMove = (app: ApplicationBoardItem, nextStage: string) => {
     if (nextStage === "REJECTED") {
@@ -126,7 +166,8 @@ export function ApplicationsBoard({
         "success",
         `${app.candidateName} dipindahkan ke tahap ${APPLICATION_STAGE_LABELS[nextStage] || nextStage}.`,
       );
-      reloadBoard();
+      reloadBoard({ page: 1 });
+      onBoardMutated?.();
     });
   };
 
@@ -156,7 +197,8 @@ export function ApplicationsBoard({
         "success",
         `${res.data.updatedCount} lamaran dipindahkan ke ${APPLICATION_STAGE_LABELS[bulkTargetStage] || bulkTargetStage}.`,
       );
-      reloadBoard();
+      reloadBoard({ page: 1 });
+      onBoardMutated?.();
     });
   };
 
@@ -191,7 +233,8 @@ export function ApplicationsBoard({
       setRejectPrompt(null);
       setSelectedIds([]);
       onNotify("success", "Status lamaran diperbarui ke Tidak Lanjut. Profil tetap ada di CV Vault.");
-      reloadBoard();
+      reloadBoard({ page: 1 });
+      onBoardMutated?.();
     });
   };
 
@@ -226,11 +269,7 @@ export function ApplicationsBoard({
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSearchQuery(val);
-                reloadBoard({ q: val });
-              }}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={RECRUITMENT_COPY.applicants.searchPlaceholder}
               className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2 text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20"
             />
@@ -724,6 +763,26 @@ export function ApplicationsBoard({
           </div>
         )}
       </div>
+
+      {/* Pagination Footer */}
+      {board.totalCount > 0 && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 pt-1">
+          <span>
+            Menampilkan <strong className="text-[#102E50]">{board.items.length}</strong> dari{" "}
+            <strong className="text-[#102E50]">{board.totalCount}</strong> lamaran
+          </span>
+          {board.items.length < board.totalCount && (
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => reloadBoard({ page: page + 1, append: true })}
+              className="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-[#102E50] hover:bg-slate-50 cursor-pointer"
+            >
+              {isPending ? "Memuat..." : "Muat Lebih Banyak"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

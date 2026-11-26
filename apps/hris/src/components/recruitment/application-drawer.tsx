@@ -14,6 +14,7 @@ import {
   Clock,
   CheckCircle2,
   Ban,
+  Eye,
 } from "lucide-react";
 import {
   APPLICATION_BOARD_STAGES,
@@ -51,6 +52,7 @@ interface ApplicationDrawerProps {
   interviewerOptions: InterviewerOption[];
   onClose: () => void;
   onUpdated: () => void;
+  onMarkedRead?: (applicationId: string) => void;
   onNotify: (type: "success" | "error", msg: string) => void;
 }
 
@@ -77,11 +79,19 @@ export function ApplicationDrawer({
   interviewerOptions,
   onClose,
   onUpdated,
+  onMarkedRead,
   onNotify,
 }: ApplicationDrawerProps) {
   const [detail, setDetail] = useState<ApplicationDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{
+    id: string;
+    title: string;
+    fileName: string;
+    fileKey: string;
+    mimeType: string;
+  } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   // Rejection inline box
@@ -129,13 +139,14 @@ export function ApplicationDrawer({
       } else {
         setDetail(res.data);
         setNotesDraft(res.data.internalNotes || "");
+        onMarkedRead?.(applicationId);
       }
       setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [applicationId]);
+  }, [applicationId, onMarkedRead]);
 
   const applyEmailTemplate = (
     key: "received" | "interview" | "rejected" | "outreach" | "custom",
@@ -519,14 +530,22 @@ export function ApplicationDrawer({
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <a
-                              href={docUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewDoc({
+                                  id: doc.id,
+                                  title: doc.title,
+                                  fileName: doc.fileName,
+                                  fileKey: doc.fileKey,
+                                  mimeType: doc.mimeType,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
                             >
-                              Buka
-                            </a>
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Pratinjau</span>
+                            </button>
                             <a
                               href={`${docUrl}?download=true&filename=${encodeURIComponent(doc.fileName)}`}
                               className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600"
@@ -816,6 +835,58 @@ export function ApplicationDrawer({
           )}
         </div>
       </div>
+
+      {/* Inline Document Preview Modal */}
+      {previewDoc && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 backdrop-blur-xs sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pratinjau ${previewDoc.title}`}
+        >
+          <div className="bg-white w-full h-full sm:h-[90vh] sm:max-w-4xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 shrink-0">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-[#102E50] truncate">{previewDoc.title}</h4>
+                <p className="text-[11px] text-slate-500 truncate">{previewDoc.fileName}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={`/api/documents/${previewDoc.fileKey}?download=true&filename=${encodeURIComponent(previewDoc.fileName)}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#102E50] text-white text-xs font-semibold"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Unduh</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDoc(null)}
+                  aria-label="Tutup pratinjau"
+                  className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-slate-100 overflow-auto flex items-center justify-center p-2 sm:p-4">
+              {previewDoc.mimeType.startsWith("image/") ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`/api/documents/${previewDoc.fileKey}`}
+                  alt={previewDoc.title}
+                  className="max-w-full max-h-full object-contain rounded-lg shadow-sm"
+                />
+              ) : (
+                <iframe
+                  src={`/api/documents/${previewDoc.fileKey}`}
+                  title={previewDoc.title}
+                  className="w-full h-full rounded-lg bg-white border border-slate-200"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -486,16 +486,16 @@ export async function getTalentPoolDirectory(
         COALESCE(sc.do_not_contact, FALSE) AS do_not_contact,
         sc.consent_basis::text AS consent_basis,
         (
-          (
-            SELECT COUNT(*)::int
+          SELECT COUNT(DISTINCT doc_uid)::int
+          FROM (
+            SELECT COALESCE(ed.sha256, ed.id::text) AS doc_uid
             FROM hris.employee_documents ed
             WHERE ed.employee_id = e.id AND ed.category IN (${SAFE_DOC_CATEGORIES_SQL})
-          ) + CASE
-            WHEN sc.id IS NOT NULL THEN (
-              SELECT COUNT(*)::int FROM hris.candidate_documents cd WHERE cd.candidate_id = sc.id
-            )
-            ELSE 0
-          END
+            UNION
+            SELECT COALESCE(cd.sha256, cd.id::text) AS doc_uid
+            FROM hris.candidate_documents cd
+            WHERE sc.id IS NOT NULL AND cd.candidate_id = sc.id
+          ) merged_docs
         ) AS document_count,
         (
           EXISTS(SELECT 1 FROM hris.employee_documents ed WHERE ed.employee_id = e.id AND ed.category = 'CV')
@@ -938,6 +938,7 @@ export async function getTalentDetail(
           fileKey: true,
           fileSize: true,
           mimeType: true,
+          sha256: true,
           extractedText: true,
           createdAt: true,
         },
@@ -965,6 +966,7 @@ export async function getTalentDetail(
               fileKey: true,
               fileSize: true,
               mimeType: true,
+              sha256: true,
               extractedText: true,
               application: {
                 select: { jobOpening: { select: { title: true } } },
@@ -1019,6 +1021,19 @@ export async function getTalentDetail(
   }
   const computedYears = Math.floor(totalDays / 365);
 
+  const seenDocHashes = new Set(
+    employee.documents
+      .map((d) => d.sha256)
+      .filter((h): h is string => Boolean(h)),
+  );
+
+  const uniqueCandidateDocs = (linkedCand?.documents ?? []).filter((d) => {
+    if (!d.sha256) return true;
+    if (seenDocHashes.has(d.sha256)) return false;
+    seenDocHashes.add(d.sha256);
+    return true;
+  });
+
   const combinedDocs: TalentDocumentDetail[] = [
     ...employee.documents.map((d) => ({
       id: d.id,
@@ -1032,7 +1047,7 @@ export async function getTalentDetail(
       sourceLabel: "Arsip Pegawai",
       createdAt: d.createdAt,
     })),
-    ...(linkedCand?.documents.map((d) => ({
+    ...uniqueCandidateDocs.map((d) => ({
       id: d.id,
       category: d.category,
       title: d.title,
@@ -1045,7 +1060,7 @@ export async function getTalentDetail(
         ? `Lamaran: ${d.application.jobOpening.title}`
         : "Arsip Pelamar",
       createdAt: d.createdAt,
-    })) ?? []),
+    })),
   ];
 
   const workExperiences: TalentWorkExperienceDetail[] = [

@@ -83,7 +83,7 @@ export default async function TambahKaryawanPage({
       workEmail: "",
       personalEmail: isPersonalEmail ? candidatePrefill.email : "",
       phone: candidatePrefill.phone || "",
-      address: candidatePrefill.domicileCity || "",
+      address: "",
       employeeNo: "",
       status: "ACTIVE",
       addresses: candidatePrefill.domicileCity
@@ -123,6 +123,12 @@ export default async function TambahKaryawanPage({
       fullName: candidatePrefill.fullName,
       email: candidatePrefill.email,
       whitelistedDocsCount: candidatePrefill.whitelistedDocuments.length,
+      whitelistedDocuments: candidatePrefill.whitelistedDocuments.map((d) => ({
+        id: d.id,
+        category: d.category,
+        title: d.title,
+        fileName: d.fileName,
+      })),
       alreadyLinkedEmployeeId: candidatePrefill.linkedEmployeeId,
     };
   }

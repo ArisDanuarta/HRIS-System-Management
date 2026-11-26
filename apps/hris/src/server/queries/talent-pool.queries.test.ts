@@ -84,11 +84,54 @@ describe("talent-pool.queries.ts (Isolasi Data & Keamanan)", () => {
           fileKey: "documents/emp-1/cv.pdf",
           fileSize: 1024,
           mimeType: "application/pdf",
+          sha256: "hash-cv-1",
           extractedText: "Teks rahasia CV yang tidak boleh dikirim ke client",
           createdAt: new Date(),
         },
       ],
-      sourceCandidate: null,
+      sourceCandidate: {
+        id: "cand-linked-1",
+        skills: [],
+        domains: [],
+        linkedinUrl: null,
+        portfolioUrl: null,
+        consentBasis: "FORM",
+        consentGivenAt: null,
+        doNotContact: false,
+        doNotContactAt: null,
+        lastContactedAt: null,
+        notes: null,
+        documents: [
+          {
+            id: "cd-dup",
+            category: "CV",
+            title: "CV Dewi Salinan",
+            fileName: "cv_dewi.pdf",
+            fileKey: "candidates/cand-linked-1/cv.pdf",
+            fileSize: 1024,
+            mimeType: "application/pdf",
+            sha256: "hash-cv-1",
+            extractedText: "teks",
+            application: null,
+            createdAt: new Date(),
+          },
+          {
+            id: "cd-unique",
+            category: "PORTFOLIO",
+            title: "Portofolio Riset",
+            fileName: "portofolio.pdf",
+            fileKey: "candidates/cand-linked-1/portofolio.pdf",
+            fileSize: 2048,
+            mimeType: "application/pdf",
+            sha256: "hash-portfolio-2",
+            extractedText: "teks",
+            application: null,
+            createdAt: new Date(),
+          },
+        ],
+        applications: [],
+        contactLogs: [],
+      },
     } as never);
 
     const detail = await getTalentDetail("EMPLOYEE", "emp-1", opsCtxWithoutRecruitment);
@@ -106,6 +149,8 @@ describe("talent-pool.queries.ts (Isolasi Data & Keamanan)", () => {
     );
 
     expect(detail).not.toBeNull();
+    expect(detail!.documents).toHaveLength(2);
+    expect(detail!.documents.map((d) => d.id)).toEqual(["doc-cv", "cd-unique"]);
     expect(detail!.documents[0]).not.toHaveProperty("extractedText");
     expect(detail!.documents[0]?.hasReadableText).toBe(true);
   });

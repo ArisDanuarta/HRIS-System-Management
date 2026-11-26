@@ -118,6 +118,7 @@ export async function POST(req: NextRequest) {
                   fileKey: true,
                   fileName: true,
                   fileSize: true,
+                  sha256: true,
                 },
               },
               sourceCandidate: {
@@ -129,6 +130,7 @@ export async function POST(req: NextRequest) {
                       fileKey: true,
                       fileName: true,
                       fileSize: true,
+                      sha256: true,
                     },
                   },
                 },
@@ -159,7 +161,15 @@ export async function POST(req: NextRequest) {
       const label =
         emp.status === "RESIGNED" || emp.status === "TERMINATED" ? "Alumni" : "Pegawai";
       const folder = `${sanitizeFolderName(emp.fullName)}_${label}`;
-      const allDocs = [...emp.documents, ...(emp.sourceCandidate?.documents ?? [])];
+      const seenHashes = new Set<string>();
+      const allDocs = [...emp.documents, ...(emp.sourceCandidate?.documents ?? [])].filter(
+        (doc) => {
+          if (!doc.sha256) return true;
+          if (seenHashes.has(doc.sha256)) return false;
+          seenHashes.add(doc.sha256);
+          return true;
+        },
+      );
       for (const doc of allDocs) {
         totalBytes += doc.fileSize;
         entries.push({

@@ -5,6 +5,7 @@ import { DEFAULT_JOB_FORM_SCHEMA } from "../../lib/recruitment-constants";
 const {
   mockJobFindFirst,
   mockJobFindUnique,
+  mockJobCreate,
   mockJobUpdate,
   mockAppFindUnique,
   mockAppFindMany,
@@ -18,6 +19,7 @@ const {
 } = vi.hoisted(() => ({
   mockJobFindFirst: vi.fn(),
   mockJobFindUnique: vi.fn(),
+  mockJobCreate: vi.fn(),
   mockJobUpdate: vi.fn(),
   mockAppFindUnique: vi.fn(),
   mockAppFindMany: vi.fn(),
@@ -35,6 +37,7 @@ vi.mock("@pspk/db", () => ({
     jobOpening: {
       findFirst: mockJobFindFirst,
       findUnique: mockJobFindUnique,
+      create: mockJobCreate,
       update: mockJobUpdate,
     },
     application: {
@@ -53,6 +56,7 @@ vi.mock("./email.service", () => ({
 }));
 
 import {
+  createJobOpeningService,
   updateJobOpeningService,
   changeJobOpeningStatusService,
   changeApplicationStageService,
@@ -162,6 +166,21 @@ describe("recruitment.service (Tahap 3)", () => {
       status: "OPEN",
     });
     expect(published.status).toBe("OPEN");
+  });
+
+  it("menormalkan closesAt format YYYY-MM-DD menjadi akhir hari WIB (23:59:59+07:00)", async () => {
+    mockJobCreate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: JOB_UUID,
+      ...data,
+    }));
+
+    const created = await createJobOpeningService(manageOnlyCtx, ACTOR, {
+      title: "Peneliti Senior",
+      closesAt: "2026-12-31",
+    });
+
+    expect(created.closesAt).toBeInstanceOf(Date);
+    expect((created.closesAt as Date).toISOString()).toBe("2026-12-31T16:59:59.000Z");
   });
 });
 

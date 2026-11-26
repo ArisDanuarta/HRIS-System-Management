@@ -4344,3 +4344,32 @@ pnpm build         # Next.js standalone build
 4. **Pengujian & Verifikasi Tahap 3:**
    - Menambahkan unit test `public-intake.service.test.ts`, `api/lamar/[slug]/submit/route.test.ts`, dan `recruitment.service.test.ts`.
    - Verifikasi menyeluruh sebelum pengiriman laporan: `pnpm typecheck` (9/9 lolos), `pnpm lint` (0 error, 0 warning), `pnpm test` (72 file uji, 537 tes lulus), dan `pnpm --filter @pspk/hris build` (sukses 100%).
+
+---
+
+## Implementasi Rekrutmen & CV Vault — Tahap 4: Seleksi Pelamar (Kanban/Daftar), Konversi Pegawai, & Finalisasi End-to-End (26 November 2026 — Selesai)
+
+1. **Tab Pelamar & Alur Seleksi (`/rekrutmen`):**
+   - Memperluas `apps/hris/src/lib/recruitment-constants.ts`, `recruitment.schema.ts`, `recruitment.queries.ts`, `recruitment.service.ts`, dan `recruitment.actions.ts` dengan dukungan kueri papan seleksi (`getApplicationsBoardData`, `getApplicationDetail`, `getActiveInterviewerOptions`), penandaan `readAt` otomatis, transisi tahap satuan & massal (`changeApplicationStageService`, `bulkChangeApplicationStageService`) dengan kewajiban `outcomeReason` saat pindah ke **Tidak Lanjut** (`REJECTED`), catatan HR (`updateApplicationNotesService`), penjadwalan wawancara (`scheduleInterviewService`), serta kirim email template langsung dari drawer (`sendApplicationTemplateEmailService`).
+   - Membangun `apps/hris/src/components/recruitment/applications-board.tsx` (toggle Kanban 6 tahap / Daftar multi-pilih di desktop, Segmented Stage + Kartu di mobile, modal alasan *Tidak Lanjut*) dan `application-drawer.tsx` (panel detail jawaban form, berkas, jadwal wawancara, kirim email template, catatan HR, riwayat tahapan, dan tombol *Jadikan Pegawai*).
+   - Memperbarui `recruitment-view.tsx` dan `apps/hris/src/app/(app)/rekrutmen/page.tsx` dengan dukungan parameter `?tab=pelamar&applicationId=...`.
+2. **Integrasi Lintas Modul (`/rekrutmen` ↔ `/cv-vault` ↔ `/karyawan/baru`):**
+   - Menambahkan filter `lastApplicationResult` (*Hasil lamaran terakhir*) dan `appliedEver` (*Pernah melamar*) di `talent-pool.schema.ts`, `talent-pool.queries.ts`, `talent-filter-toolbar.tsx`, `talent-pool-view.tsx`, dan `apps/hris/src/app/(app)/cv-vault/page.tsx`, serta tautan langsung dari riwayat lamaran di `talent-detail-drawer.tsx` ke `/rekrutmen?tab=pelamar&applicationId=...` khusus pemilik izin `hris.recruitment.read:all`.
+   - Memperbarui `apps/hris/src/app/(app)/karyawan/baru/page.tsx`, `types.ts`, `employee-form.context.tsx`, `employee-wizard-create.tsx`, `employee.schema.ts`, dan `employee.service.ts` agar menerima `?fromCandidateId=...&fromApplicationId=...`: melakukan *pre-fill* biodata, domisili, pendidikan, dan riwayat kerja ke wizard, menyalin berkas daftar putih dari `CandidateDocument` ke `EmployeeDocument` di storage dan database secara atomik, mengisi `Candidate.linkedEmployeeId`, mengubah status kandidat dan lamaran aktif menjadi `HIRED`, serta mencatat audit `CONVERT_CANDIDATE_TO_EMPLOYEE`.
+3. **Pengujian & Audit Akhir (DoD 4 Tahap):**
+   - Menambahkan pengujian Tahap 4 di `recruitment.service.test.ts`, `talent-pool.queries.test.ts`, `employee-conversion.service.test.ts`, dan `recruitment-rbac-matrix.test.ts` (9 skenario izin akses peran).
+   - Memperbarui `docs/DECISIONS.md` (#13) dan `docs/PROGRESS.md`.
+   - Full Gate Verification: `pnpm typecheck` (9/9 lolos), `pnpm lint` (0 error, 0 warning), `pnpm test` (74 file uji, 554 tes lulus 100%), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses 100%).
+
+---
+
+## Audit & Penyempurnaan Lintas Tahap Rekrutmen & CV Vault (26 November 2026 — Selesai)
+
+- **Perbaikan Bug & Konsistensi:**
+  1. Menyelaraskan format unggah form publik `/lamar/[slug]` (`file-dropzone.tsx` & `public-apply/copy.ts`) dengan validasi magic bytes `PDF, JPG, PNG, WebP` (`upload-validation.ts`).
+  2. Mengganti input opsi pilihan ganda/tunggal di `application-form-builder.tsx` dengan `<textarea>` berbaris-baris (`QuestionOptionsTextarea`) agar tidak menghapus tanda koma saat diketik dan mendukung koma di dalam label pilihan.
+  3. Menghilangkan duplikasi dokumen untuk pegawai hasil konversi melalui deduplikasi `sha256` pada `document_count` SQL dan `getTalentDetail()` di `talent-pool.queries.ts` serta pada `/api/talent-pool/export-zip/route.ts`.
+  4. Menormalkan tanggal `closesAt` format `YYYY-MM-DD` ke akhir hari WIB (`23:59:59+07:00`) di `recruitment.service.ts` dan memformat tanggal editor menggunakan zona `Asia/Jakarta` di `job-editor-modal.tsx`.
+  5. Memperbaiki *prefill* `address` vs `addressDomicile.city` pada `apps/hris/src/app/(app)/karyawan/baru/page.tsx` dan menambahkan daftar transparan berkas pelamar yang otomatis disalin di `step-2-history-docs.tsx`.
+  6. Menambahkan debounce 350ms + *sequence guard* + tombol *"Muat Lebih Banyak"* di `applications-board.tsx`, sinkronisasi `readAt` dan refresh KPI/lencana via `ApplicationDrawer`, modal pratinjau dokumen terpadu di `application-drawer.tsx`, serta pembersihan berkala `ipAttemptsMap` di `/api/lamar/[slug]/submit/route.ts`.
+- **Verifikasi Penuh:** `pnpm typecheck` (9/9 lolos), `pnpm lint` (0 error, 0 warning), `pnpm test` (74 file uji, 555 tes lulus 100%), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses 100%).

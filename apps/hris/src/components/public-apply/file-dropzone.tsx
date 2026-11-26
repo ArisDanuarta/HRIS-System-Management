@@ -21,7 +21,7 @@ interface FileDropzoneProps {
   onError: (msg: string | null) => void;
 }
 
-const ACCEPTED_EXT = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
+const ACCEPTED_EXT = ".pdf,.jpg,.jpeg,.png,.webp";
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -81,7 +81,7 @@ export function FileDropzone({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <span>Format: PDF, DOC, DOCX, JPG, PNG (maks {maxFileSizeMb} MB per berkas)</span>
+        <span>Format: PDF, JPG, PNG, atau WebP (maks {maxFileSizeMb} MB per berkas)</span>
         <span>
           Terlampir: <strong className="text-[#102E50]">{selectedFiles.length}</strong> /{" "}
           {maxFilesCount}

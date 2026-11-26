@@ -28,5 +28,5 @@ export const PUBLIC_APPLY_COPY = {
   successMessage:
     "Terima kasih sudah berminat bergabung dengan PSPK. Tim kami akan menghubungi Anda lewat email bila ada kelanjutan.",
   requiredLegend: "Kolom bertanda * wajib diisi.",
-  uploadHint: "Unggah berkas dalam format PDF, DOC, DOCX, JPG, atau PNG.",
+  uploadHint: "Unggah berkas dalam format PDF, JPG, PNG, atau WebP.",
 } as const;

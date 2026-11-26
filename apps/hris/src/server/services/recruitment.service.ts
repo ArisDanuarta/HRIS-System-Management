@@ -55,7 +55,13 @@ async function ensureUniqueJobSlug(preferredSlug: string, excludeJobId?: string)
 
 function parseDateOrNull(raw?: string | null): Date | null {
   if (!raw || raw.trim() === "") return null;
-  const d = new Date(raw);
+  const trimmed = raw.trim();
+  // Input tanggal YYYY-MM-DD dari UI dinormalkan ke akhir hari WIB (23:59:59+07:00)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const endOfDayWib = new Date(`${trimmed}T23:59:59+07:00`);
+    return Number.isNaN(endOfDayWib.getTime()) ? null : endOfDayWib;
+  }
+  const d = new Date(trimmed);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 

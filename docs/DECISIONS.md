@@ -102,3 +102,10 @@ Dokumen ini mencatat keputusan penting, arsitektur, dan versi dependensi proyek.
 
 
 
+## 13. Alur Seleksi Pelamar, Retensi CV Vault, & Konversi Pegawai Otomatis (November 2026)
+
+- **Keputusan:**
+  1. **Pelamar "Tidak Lanjut" tetap `AVAILABLE` di CV Vault:** Saat HR memindahkan lamaran ke tahap `REJECTED` (*Tidak Lanjut*), sistem mewajibkan `outcomeReason` (disimpan di `Application.outcomeReason`), namun tidak mengubah `Candidate.availabilityStatus` menjadi tidak tersedia atau mengarsipkannya—profil tetap `AVAILABLE` agar dapat dihubungi kembali untuk lowongan lain.
+  2. **Integrasi Lintas Modul & Isolasi Catatan Seleksi:** Tautan riwayat lamaran pada `/cv-vault` menampilkan `internalNotes` dan `outcomeReason` serta tautan ke `/rekrutmen?tab=pelamar&applicationId=...` **hanya** apabila pengguna memiliki izin `hris.recruitment.read:all`.
+  3. **Konversi ke Pegawai (`/karyawan/baru?fromCandidateId=...`):** Wizard pembuatan pegawai melakukan *pre-fill* biodata, domisili, pendidikan terakhir, dan riwayat kerja pelamar. Saat pegawai berhasil dibuat, `createEmployee()` menyalin berkas daftar putih (`TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES`) dari `CandidateDocument` ke `EmployeeDocument` di storage dan database secara atomik (dengan *rollback* berkas storage bila transaksi gagal), menautkan `Candidate.linkedEmployeeId`, mengubah `Candidate.availabilityStatus` dan `Application.stage` menjadi `HIRED`, serta mencatat audit `CONVERT_CANDIDATE_TO_EMPLOYEE`.
+- **Alasan:** Menjaga pengalaman operasional yang mulus dari publikasi lowongan hingga onboarding pegawai baru tanpa mengorbankan prinsip *least privilege* RBAC maupun keutuhan basis data bakat lembaga.

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -84,12 +84,16 @@ export function RecruitmentView({
   );
   const [toast, setToast] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
-  const notify = (type: "success" | "error", msg: string) => {
+  const notify = useCallback((type: "success" | "error", msg: string) => {
     setToast({ type, msg });
     setTimeout(() => {
       setToast((curr) => (curr?.msg === msg ? null : curr));
     }, 4500);
-  };
+  }, []);
+
+  const handleBoardRefresh = useCallback(() => {
+    router.refresh();
+  }, [router]);
 
   const renderedConsentPreview = initialSettings.consentText
     .replace(/\{masa simpan\}/gi, `${initialSettings.retentionYears} tahun`)
@@ -222,6 +226,7 @@ export function RecruitmentView({
           initialBoard={initialBoard}
           canManage={canManage}
           onSelectApplication={(appId) => setActiveApplicationId(appId)}
+          onBoardMutated={handleBoardRefresh}
           onNotify={notify}
         />
       )}
@@ -246,7 +251,8 @@ export function RecruitmentView({
           contactEmail={initialSettings.contactEmail}
           interviewerOptions={interviewerOptions}
           onClose={() => setActiveApplicationId(null)}
-          onUpdated={() => router.refresh()}
+          onUpdated={handleBoardRefresh}
+          onMarkedRead={handleBoardRefresh}
           onNotify={notify}
         />
       )}

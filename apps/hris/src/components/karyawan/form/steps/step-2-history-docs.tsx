@@ -38,6 +38,7 @@ export function Step2HistoryDocs() {
     setDocFamilyCard,
     docMarriageCert,
     setDocMarriageCert,
+    conversionCandidate,
   } = useEmployeeForm();
 
   // Family Members handlers
@@ -873,6 +874,32 @@ export function Step2HistoryDocs() {
           )}
         />
       </FormSection>
+
+      {conversionCandidate &&
+        !conversionCandidate.alreadyLinkedEmployeeId &&
+        conversionCandidate.whitelistedDocuments.length > 0 && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+              <FileCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>
+                Berkas dari Profil Pelamar (Disalin Otomatis Saat Menyimpan — Tidak Perlu Unggah Ulang)
+              </span>
+            </div>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {conversionCandidate.whitelistedDocuments.map((doc) => (
+                <li
+                  key={doc.id}
+                  className="rounded-xl border border-emerald-200/80 bg-white px-3 py-2 text-xs flex items-center justify-between gap-2"
+                >
+                  <span className="font-semibold text-slate-800 truncate">{doc.title}</span>
+                  <span className="text-[11px] text-emerald-700 font-medium shrink-0">
+                    {doc.category}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
     </div>
   );
 }

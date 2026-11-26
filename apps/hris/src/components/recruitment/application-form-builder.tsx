@@ -35,6 +35,36 @@ const SELECTABLE_DOC_CATEGORIES = [
   "OTHER",
 ] as const;
 
+function QuestionOptionsTextarea({
+  options,
+  onChange,
+}: {
+  options: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const [rawText, setRawText] = useState(() => options.join("\n"));
+
+  return (
+    <textarea
+      rows={3}
+      value={rawText}
+      onChange={(e) => {
+        const nextRaw = e.target.value;
+        setRawText(nextRaw);
+        onChange(
+          nextRaw
+            .replace(/\r/g, "")
+            .split("\n")
+            .map((item) => item.trim())
+            .filter(Boolean),
+        );
+      }}
+      placeholder={"Tulis satu pilihan per baris, contoh:\nKurang dari 1 tahun\n1 - 3 tahun\nLebih dari 3 tahun"}
+      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20"
+    />
+  );
+}
+
 export function ApplicationFormBuilder({
   value,
   onChange,
@@ -489,21 +519,11 @@ export function ApplicationFormBuilder({
                       {needsOptions && (
                         <div>
                           <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            Pilihan jawaban (pisahkan dengan koma)
+                            Pilihan jawaban (tulis satu pilihan per baris)
                           </label>
-                          <input
-                            type="text"
-                            value={(q.options || []).join(", ")}
-                            onChange={(e) =>
-                              updateQuestion(idx, {
-                                options: e.target.value
-                                  .split(",")
-                                  .map((item) => item.trim())
-                                  .filter(Boolean),
-                              })
-                            }
-                            placeholder="Contoh: Kurang dari 1 tahun, 1-3 tahun, Lebih dari 3 tahun"
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20"
+                          <QuestionOptionsTextarea
+                            options={q.options || []}
+                            onChange={(nextOpts) => updateQuestion(idx, { options: nextOpts })}
                           />
                         </div>
                       )}

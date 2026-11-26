@@ -16,6 +16,16 @@ const ipAttemptsMap = new Map<string, number[]>();
 
 export function checkPublicSubmitRateLimit(ip: string, nowMs = Date.now()): boolean {
   const windowStart = nowMs - RATE_LIMIT_WINDOW_MS;
+  if (ipAttemptsMap.size > 500) {
+    for (const [key, timestamps] of ipAttemptsMap.entries()) {
+      const fresh = timestamps.filter((ts) => ts > windowStart);
+      if (fresh.length === 0) {
+        ipAttemptsMap.delete(key);
+      } else {
+        ipAttemptsMap.set(key, fresh);
+      }
+    }
+  }
   const attempts = (ipAttemptsMap.get(ip) || []).filter((ts) => ts > windowStart);
   if (attempts.length >= RATE_LIMIT_MAX_ATTEMPTS) {
     ipAttemptsMap.set(ip, attempts);
