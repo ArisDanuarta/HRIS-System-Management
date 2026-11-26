@@ -111,6 +111,8 @@ export async function getPublicJobOpeningBySlug(
 
   if (!job) return null;
 
+  const isExpired = job.closesAt ? new Date(job.closesAt).getTime() < Date.now() : false;
+
   return {
     id: job.id,
     slug: job.slug,
@@ -122,6 +124,7 @@ export async function getPublicJobOpeningBySlug(
     requirements: job.requirements,
     status: job.status,
     closesAt: job.closesAt,
+    isExpired,
     formSchema: normalizeJobFormSchema(job.formSchema),
     formVersion: job.formVersion,
   };

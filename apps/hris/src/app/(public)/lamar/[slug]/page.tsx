@@ -76,8 +76,6 @@ export default async function PublicApplyPage({ params }: PublicApplyPageProps) 
     );
   }
 
-  const isExpired = job.closesAt ? new Date(job.closesAt).getTime() < Date.now() : false;
-
   if (job.status === "DRAFT") {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-xs space-y-3">
@@ -92,7 +90,7 @@ export default async function PublicApplyPage({ params }: PublicApplyPageProps) 
     );
   }
 
-  if (job.status !== "OPEN" || isExpired) {
+  if (job.status !== "OPEN" || job.isExpired) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-xs space-y-3">
         <div className="w-12 h-12 rounded-full bg-rose-50 text-[#A8281C] border border-rose-200 flex items-center justify-center mx-auto">
