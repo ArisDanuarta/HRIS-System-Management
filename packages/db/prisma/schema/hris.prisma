@@ -222,6 +222,15 @@ enum ReviewerStatus {
   @@schema("hris")
 }
 
+enum JobOpeningStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ARCHIVED
+
+  @@schema("hris")
+}
+
 enum ApplicationStage {
   APPLIED
   SCREENING
@@ -229,6 +238,43 @@ enum ApplicationStage {
   OFFER
   HIRED
   REJECTED
+  WITHDRAWN
+
+  @@schema("hris")
+}
+
+enum CandidateAvailability {
+  AVAILABLE
+  SHORTLISTED
+  HIRED
+  NOT_AVAILABLE
+  ARCHIVED
+
+  @@schema("hris")
+}
+
+enum ConsentBasis {
+  FORM
+  HR_ATTESTED
+  LEGACY
+
+  @@schema("hris")
+}
+
+enum ContactChannel {
+  EMAIL
+  WHATSAPP
+  PHONE
+  OTHER
+
+  @@schema("hris")
+}
+
+enum ContactOutcome {
+  INTERESTED
+  NOT_INTERESTED
+  NO_RESPONSE
+  FOLLOW_UP
 
   @@schema("hris")
 }
@@ -257,6 +303,7 @@ model Department {
   histories     EmploymentHistory[]
   workSchedules WorkScheduleSetting[]
   broadcasts    EmailBroadcast[]
+  jobOpenings   JobOpening[]
 
   @@map("departments")
   @@schema("hris")
@@ -356,6 +403,7 @@ model Employee {
   calendarEvents      CalendarEvent[]
   broadcastsSent      EmailBroadcast[]           @relation("SenderBroadcasts")
   broadcastRecipients EmailBroadcastRecipient[]
+  sourceCandidate     Candidate?                 @relation("CandidateToEmployee")
 
   @@index([status])
   @@index([managerId])
@@ -395,9 +443,11 @@ model EmployeeDocument {
   title        String
   fileName     String   @map("file_name")
   fileKey      String   @map("file_key")
-  fileSize     Int      @map("file_size")
-  mimeType     String   @map("mime_type")
-  uploadedById String   @map("uploaded_by_id")
+  fileSize         Int      @map("file_size")
+  mimeType         String   @map("mime_type")
+  sha256           String?
+  extractedText    String?  @db.Text @map("extracted_text")
+  uploadedById     String   @map("uploaded_by_id")
   educationId      String?  @map("education_id")
   trainingId       String?  @map("training_id")
   workExperienceId String?  @map("work_experience_id")
@@ -771,51 +821,171 @@ model PerformanceReview {
 }
 
 model JobOpening {
-  id           String    @id @default(uuid())
-  title        String
-  departmentId String?   @map("department_id")
-  description  String?
-  status       String    @default("OPEN")
-  openedAt     DateTime  @default(now()) @map("opened_at") @db.Timestamptz(6)
-  closedAt     DateTime? @map("closed_at") @db.Timestamptz(6)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String           @id @default(uuid())
+  slug           String           @unique
+  title          String
+  departmentId   String?          @map("department_id")
+  employmentType String?          @map("employment_type")
+  location       String?
+  description    String?          @db.Text
+  requirements   String?          @db.Text
+  status         JobOpeningStatus @default(DRAFT)
+  openedAt       DateTime         @default(now()) @map("opened_at") @db.Timestamptz(6)
+  closedAt       DateTime?        @map("closed_at") @db.Timestamptz(6)
+  closesAt       DateTime?        @map("closes_at") @db.Timestamptz(6)
+  publishedAt    DateTime?        @map("published_at") @db.Timestamptz(6)
+  formSchema     Json?            @map("form_schema")
+  formVersion    Int              @default(1) @map("form_version")
+  createdById    String?          @map("created_by_id")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  department   Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   applications Application[]
 
+  @@index([status, slug])
+  @@index([departmentId])
   @@map("job_openings")
   @@schema("hris")
 }
 
 model Candidate {
-  id        String   @id @default(uuid())
-  fullName  String   @map("full_name")
-  email     String
-  phone     String?
-  cvKey     String?  @map("cv_key")
-  source    String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                 String                @id @default(uuid())
+  fullName           String                @map("full_name")
+  email              String
+  phone              String?
+  headline           String?
+  currentTitle       String?               @map("current_title")
+  currentCompany     String?               @map("current_company")
+  domicileCity       String?               @map("domicile_city")
+  highestEducation   EducationLevel?       @map("highest_education")
+  institution        String?
+  major              String?
+  graduationYear     Int?                  @map("graduation_year")
+  yearsOfExperience  Int?                  @map("years_of_experience")
+  skills             String[]              @default([])
+  domains            String[]              @default([])
+  source             String?
+  linkedinUrl        String?               @map("linkedin_url")
+  portfolioUrl       String?               @map("portfolio_url")
+  availabilityStatus CandidateAvailability @default(AVAILABLE) @map("availability_status")
+  notes              String?               @db.Text
+  consentBasis       ConsentBasis          @default(LEGACY) @map("consent_basis")
+  consentGivenAt     DateTime?             @map("consent_given_at") @db.Timestamptz(6)
+  consentVersion     Int?                  @map("consent_version")
+  doNotContact       Boolean               @default(false) @map("do_not_contact")
+  doNotContactAt     DateTime?             @map("do_not_contact_at") @db.Timestamptz(6)
+  lastApplicationAt  DateTime?             @map("last_application_at") @db.Timestamptz(6)
+  lastContactedAt    DateTime?             @map("last_contacted_at") @db.Timestamptz(6)
+  retentionUntil     DateTime?             @map("retention_until") @db.Timestamptz(6)
+  linkedEmployeeId   String?               @unique @map("linked_employee_id")
+  createdById        String?               @map("created_by_id")
+  deletedAt          DateTime?             @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  applications Application[]
+  linkedEmployee  Employee?                 @relation("CandidateToEmployee", fields: [linkedEmployeeId], references: [id], onDelete: SetNull)
+  documents       CandidateDocument[]
+  workExperiences CandidateWorkExperience[]
+  contactLogs     CandidateContactLog[]
+  applications    Application[]
 
+  @@index([availabilityStatus, deletedAt, lastApplicationAt(sort: Desc)])
+  @@index([highestEducation])
+  @@index([fullName])
+  @@index([email])
+  @@index([retentionUntil])
   @@map("candidates")
   @@schema("hris")
 }
 
+model CandidateDocument {
+  id            String   @id @default(uuid())
+  candidateId   String   @map("candidate_id")
+  applicationId String?  @map("application_id")
+  category      String
+  title         String
+  fileName      String   @map("file_name")
+  fileKey       String   @map("file_key")
+  fileSize      Int      @map("file_size")
+  mimeType      String   @map("mime_type")
+  sha256        String?
+  extractedText String?  @db.Text @map("extracted_text")
+  uploadedById  String?  @map("uploaded_by_id")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  candidate   Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([candidateId])
+  @@index([applicationId])
+  @@index([category])
+  @@map("candidate_documents")
+  @@schema("hris")
+}
+
+model CandidateWorkExperience {
+  id          String    @id @default(uuid())
+  candidateId String    @map("candidate_id")
+  companyName String    @map("company_name")
+  jobTitle    String    @map("job_title")
+  startDate   DateTime? @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+  isCurrent   Boolean   @default(false) @map("is_current")
+  description String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId])
+  @@map("candidate_work_experiences")
+  @@schema("hris")
+}
+
+model CandidateContactLog {
+  id            String          @id @default(uuid())
+  candidateId   String          @map("candidate_id")
+  channel       ContactChannel
+  subject       String?
+  summary       String          @db.Text
+  outcome       ContactOutcome?
+  contactedById String          @map("contacted_by_id")
+  contactedAt   DateTime        @default(now()) @map("contacted_at") @db.Timestamptz(6)
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId, contactedAt])
+  @@map("candidate_contact_logs")
+  @@schema("hris")
+}
+
 model Application {
-  id           String           @id @default(uuid())
-  jobOpeningId String           @map("job_opening_id")
-  candidateId  String           @map("candidate_id")
-  stage        ApplicationStage @default(APPLIED)
-  notes        String?
-  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String           @id @default(uuid())
+  jobOpeningId   String           @map("job_opening_id")
+  candidateId    String           @map("candidate_id")
+  stage          ApplicationStage @default(APPLIED)
+  stageChangedAt DateTime?        @map("stage_changed_at") @db.Timestamptz(6)
+  answers        Json?
+  formVersion    Int              @default(1) @map("form_version")
+  submittedAt    DateTime         @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  readAt         DateTime?        @map("read_at") @db.Timestamptz(6)
+  notes          String?
+  internalNotes  String?          @db.Text @map("internal_notes")
+  outcomeReason  String?          @map("outcome_reason")
+  consentGivenAt DateTime?        @map("consent_given_at") @db.Timestamptz(6)
+  consentVersion Int?             @map("consent_version")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  jobOpening JobOpening  @relation(fields: [jobOpeningId], references: [id], onDelete: Cascade)
-  candidate  Candidate   @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobOpening JobOpening          @relation(fields: [jobOpeningId], references: [id], onDelete: Cascade)
+  candidate  Candidate           @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   interviews Interview[]
+  documents  CandidateDocument[]
 
+  @@unique([candidateId, jobOpeningId])
+  @@index([jobOpeningId, stage, submittedAt(sort: Desc)])
+  @@index([candidateId])
   @@map("applications")
   @@schema("hris")
 }
