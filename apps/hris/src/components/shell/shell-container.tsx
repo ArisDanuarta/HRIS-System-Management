@@ -22,6 +22,7 @@ export interface ShellContainerProps {
   isHourlyEmployee?: boolean;
   isSuperAdmin?: boolean;
   canAccessSysmgmt?: boolean;
+  canAccessTalentPool?: boolean;
   moduleFlags?: ModuleFlags;
   children: React.ReactNode;
 }
@@ -74,6 +75,7 @@ export function ShellContainer({
   isHourlyEmployee = false,
   isSuperAdmin = false,
   canAccessSysmgmt = false,
+  canAccessTalentPool = false,
   moduleFlags,
   children,
 }: ShellContainerProps) {
@@ -138,6 +140,7 @@ export function ShellContainer({
         pendingTimesheetsCount={pendingTimesheetsCount}
         isHourlyEmployee={isHourlyEmployee}
         moduleFlags={moduleFlags}
+        canAccessTalentPool={canAccessTalentPool}
         mobileOpen={mobileNavOpen}
         onCloseMobile={handleCloseMobile}
       />

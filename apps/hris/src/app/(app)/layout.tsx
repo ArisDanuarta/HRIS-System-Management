@@ -1,7 +1,8 @@
 import React from "react";
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { prisma, getModuleFlags } from "@pspk/db";
 import { ShellContainer } from "@/components/shell/shell-container";
 import { RoleViewType } from "@/components/shell/app-sidebar";
@@ -16,12 +17,14 @@ export default async function AppProtectedLayout({ children }: { children: React
     redirect("/login");
   }
 
-  const [userProfile, activeEmployeeCount, pendingLeavesCount, moduleFlags] = await Promise.all([
-    getUserProfile(session.user.id),
-    prisma.employee.count({ where: { status: "ACTIVE", deletedAt: null } }),
-    prisma.leaveRequest.count({ where: { status: "PENDING" } }),
-    getModuleFlags(prisma),
-  ]);
+  const [userProfile, authCtx, activeEmployeeCount, pendingLeavesCount, moduleFlags] =
+    await Promise.all([
+      getUserProfile(session.user.id),
+      getAuthContext(session.user.id),
+      prisma.employee.count({ where: { status: "ACTIVE", deletedAt: null } }),
+      prisma.leaveRequest.count({ where: { status: "PENDING" } }),
+      getModuleFlags(prisma),
+    ]);
 
   // Proteksi: Pengguna berstatus wajib ganti kata sandi dilarang mengakses layout dashboard
   if (userProfile?.mustChangePassword) {
@@ -32,6 +35,7 @@ export default async function AppProtectedLayout({ children }: { children: React
   const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
   const isSuperAdmin = roleKeys.includes("super_admin");
   const canAccessSysmgmt = isSuperAdmin || roleKeys.includes("admin_it");
+  const canAccessTalentPool = Boolean(authCtx && can(authCtx, "hris.talent_pool.read:all"));
 
   const cookieStore = await cookies();
   const previewCookie = cookieStore.get("pspk_role_view")?.value;
@@ -139,6 +143,7 @@ export default async function AppProtectedLayout({ children }: { children: React
       isHourlyEmployee={isHourlyEmployee}
       isSuperAdmin={isSuperAdmin}
       canAccessSysmgmt={canAccessSysmgmt}
+      canAccessTalentPool={canAccessTalentPool}
       moduleFlags={moduleFlags}
     >
       {children}

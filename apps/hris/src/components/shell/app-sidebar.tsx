@@ -24,6 +24,7 @@ import {
   Mail,
   SlidersHorizontal,
   X,
+  FolderSearch,
 } from "lucide-react";
 import { ModuleFlags, isModuleActive } from "@pspk/db";
 
