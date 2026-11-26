@@ -4302,3 +4302,23 @@ pnpm build         # Next.js standalone build
    - `apps/hris/src/app/api/documents/[...path]/route.ts`: pembaruan `checkDocumentAccess()` untuk prefix `candidates/` serta whitelist dokumen pegawai bagi pemegang `hris.talent_pool.read:all` (menolak KTP, NPWP, kontrak, penawaran, dan `OTHER` dengan `403`).
 5. **Dokumentasi:**
    - Memperbarui `docs/DECISIONS.md` (Keputusan #12) dan `docs/OPEN_QUESTIONS.md` (#13).
+
+---
+
+## Implementasi Rekrutmen & CV Vault — Tahap 2: Backend & Antarmuka CV Vault (`/cv-vault`) (26 November 2026 — Selesai)
+
+1. **Sinkronisasi Indeks PDF Dokumen Pegawai:**
+   - Memperbarui `apps/hris/src/server/actions/document.actions.ts` agar menghitung `sha256` serta mengekstrak teks PDF (`extractedText`) secara otomatis untuk kategori berkas daftar putih CV Vault.
+   - Menambahkan skrip idempoten `apps/hris/scripts/backfill-doc-text.ts` dan menjalankannya pada data lokal (1 berkas `EmployeeDocument` diperbarui).
+2. **Backend CV Vault (`apps/hris`):**
+   - `apps/hris/src/lib/talent-pool-constants.ts`: label resmi sesuai glosarium, daftar putih `TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES`, batas ekspor ZIP/email massal, serta normalisasi tautan `wa.me`.
+   - `apps/hris/src/server/services/email.service.ts`: menambahkan `sendTalentOutreachEmail()` untuk pengiriman email komunikasi ke pelamar (dengan simulasi dev bila SMTP belum diset).
+   - `apps/hris/src/server/schemas/talent-pool.schema.ts`: validasi Zod lengkap untuk filter, CRUD pelamar, riwayat kerja, log kontak, kirim email satuan/massal, doNotContact, dan ekspor ZIP.
+   - `apps/hris/src/server/queries/talent-pool.queries.ts`: `getTalentPoolDirectory` menggunakan `UNION ALL` berpaginasi di sisi server (dedupe `linkedEmployeeId` agar tampil satu baris di filter "Semua", pencarian `extractedText` via FTS `indonesian` + `ILIKE`, serta filter daftar putih dokumen pegawai), `getTalentPoolStats`, `getTalentFilterOptions`, dan `getTalentDetail`.
+   - `apps/hris/src/server/services/talent-pool.service.ts` & `apps/hris/src/server/actions/talent-pool.actions.ts`: operasi mutasi ber-audit lengkap (`CREATE`, `UPDATE`, `UPLOAD_DOCUMENT`, `DELETE_DOCUMENT`, `CONTACT_CANDIDATE`, `SEND_CANDIDATE_EMAIL`, `BULK_CONTACT_CANDIDATE`, `UPDATE_DO_NOT_CONTACT`, `EXTEND_RETENTION`, `ARCHIVE`, `PURGE_CANDIDATE`).
+   - `apps/hris/src/app/api/talent-pool/export-zip/route.ts`: streaming arsip `.zip` via `archiver` (maks. 50 profil / 150 MB) dengan filter daftar putih dan audit `EXPORT`.
+3. **Antarmuka `/cv-vault` & Navigasi Sidebar Berbasis Permission:**
+   - Membangun `apps/hris/src/app/(app)/cv-vault/page.tsx`, `loading.tsx`, dan seluruh komponen di `apps/hris/src/components/talent-pool/` (`copy.ts`, `talent-stats-cards.tsx`, `talent-filter-toolbar.tsx`, `talent-table.tsx` dual-view desktop/mobile, `talent-detail-drawer.tsx`, `candidate-form-modal.tsx`, `contact-dialog.tsx`, `bulk-email-dialog.tsx`, `talent-pool-view.tsx`).
+   - Memperbarui `apps/hris/src/app/(app)/layout.tsx`, `shell-container.tsx`, `app-sidebar.tsx`, dan `app-topbar.tsx` agar menu **CV Vault** tampil dinamis berdasarkan `can(authCtx, "hris.talent_pool.read:all")` dan module flag `talent_pool`.
+4. **Pengujian Unit Baru:**
+   - `talent-pool-constants.test.ts`, `talent-pool.service.test.ts`, dan `talent-pool.queries.test.ts`.

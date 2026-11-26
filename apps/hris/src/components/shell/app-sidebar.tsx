@@ -537,15 +537,6 @@ export function AppSidebar({
                 isActive={pathname.startsWith("/komunikasi")}
                 isCollapsed={isCollapsed}
               />
-              {showTalentPool && (
-                <NavItem
-                  href="/cv-vault"
-                  label="CV Vault"
-                  icon={<FolderSearch className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/cv-vault")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
             </nav>
 
             {renderPersonalSection(false)}
