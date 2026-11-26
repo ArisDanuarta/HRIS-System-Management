@@ -112,7 +112,7 @@ export async function updateJobOpeningService(
     : existing.slug;
 
   let nextFormVersion = existing.formVersion;
-  let nextFormSchema = existing.formSchema;
+  let nextFormSchema: Prisma.InputJsonValue | undefined;
 
   if (input.formSchema) {
     const oldJson = JSON.stringify(existing.formSchema ?? DEFAULT_JOB_FORM_SCHEMA);
@@ -134,7 +134,7 @@ export async function updateJobOpeningService(
       description: input.description || null,
       requirements: input.requirements || null,
       closesAt: parseDateOrNull(input.closesAt),
-      formSchema: nextFormSchema ?? Prisma.DbNull,
+      ...(nextFormSchema !== undefined ? { formSchema: nextFormSchema } : {}),
       formVersion: nextFormVersion,
     },
   });

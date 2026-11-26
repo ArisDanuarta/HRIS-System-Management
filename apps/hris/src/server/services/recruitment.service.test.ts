@@ -29,7 +29,7 @@ const manageOnlyCtx: AuthContext = {
   userId: "user-ops",
   employeeId: "emp-ops",
   roles: ["tim_ops"],
-  permissions: ["hris.recruitment.read:all", "hris.recruitment.manage:all"],
+  permissions: new Set(["hris.recruitment.read:all", "hris.recruitment.manage:all"]),
   scopes: { departmentIds: [], employeeIds: [] },
 };
 
@@ -37,11 +37,11 @@ const publishCtx: AuthContext = {
   userId: "user-hr",
   employeeId: "emp-hr",
   roles: ["admin_hr"],
-  permissions: [
+  permissions: new Set([
     "hris.recruitment.read:all",
     "hris.recruitment.manage:all",
     "hris.recruitment.publish:all",
-  ],
+  ]),
   scopes: { departmentIds: [], employeeIds: [] },
 };
 

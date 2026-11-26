@@ -65,7 +65,7 @@ export function FileDropzone({
       added.push({
         id: `${category}-${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         category,
-        title: CANDIDATE_DOC_CATEGORY_LABELS[category] || file.name,
+        title: (CANDIDATE_DOC_CATEGORY_LABELS as Record<string, string>)[category] || file.name,
         file,
       });
     }
@@ -92,7 +92,8 @@ export function FileDropzone({
         {enabledCategories.map((category) => {
           const isRequired = requiredCategories.includes(category);
           const categoryFiles = selectedFiles.filter((f) => f.category === category);
-          const label = CANDIDATE_DOC_CATEGORY_LABELS[category] || category;
+          const label =
+            (CANDIDATE_DOC_CATEGORY_LABELS as Record<string, string>)[category] || category;
 
           return (
             <div
