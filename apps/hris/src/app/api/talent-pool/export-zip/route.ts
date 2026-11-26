@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { headers } from "next/headers";
-import { PassThrough } from "node:stream";
-import archiver from "archiver";
+import { Readable } from "node:stream";
+import * as archiverModule from "archiver";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
@@ -15,6 +15,27 @@ import { sanitizeUploadFileName } from "../../../../lib/upload-validation";
 import { zipExportRequestSchema } from "../../../../server/schemas/talent-pool.schema";
 
 export const dynamic = "force-dynamic";
+
+interface ZipArchiveStream {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(event: string, listener: (...args: any[]) => void): this;
+  append(source: Buffer | Readable | string, data: { name: string }): this;
+  finalize(): Promise<void>;
+  abort?(): void;
+}
+
+function createZipStreamArchive(): ZipArchiveStream {
+  if ("ZipArchive" in archiverModule && typeof archiverModule.ZipArchive === "function") {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return new (archiverModule as any).ZipArchive({ zlib: { level: 6 } });
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fn = (archiverModule as any).default || archiverModule;
+  if (typeof fn === "function") {
+    return fn("zip", { zlib: { level: 6 } });
+  }
+  throw new Error("Gagal menginisialisasi pustaka archiver.");
+}
 
 function sanitizeFolderName(raw: string): string {
   return (
@@ -169,47 +190,39 @@ export async function POST(req: NextRequest) {
     }
 
     const storage = getStorageProvider();
-    const passThrough = new PassThrough();
-    const archive = archiver("zip", { zlib: { level: 6 } });
-
-    archive.on("error", (err) => {
-      passThrough.destroy(err);
-    });
-
-    archive.pipe(passThrough);
-
-    // Tambah berkas satu per satu secara stream agar penggunaan RAM tetap rendah
-    void (async () => {
-      const usedPaths = new Set<string>();
-      for (const item of entries) {
-        try {
-          const exists = await storage.exists(item.fileKey);
-          if (!exists) continue;
-          const fileStream = await storage.get(item.fileKey);
-          const cleanName = sanitizeUploadFileName(item.fileName);
-          let archivePath = `${item.folder}/${item.category}_${cleanName}`;
-          let seq = 1;
-          while (usedPaths.has(archivePath)) {
-            archivePath = `${item.folder}/${item.category}_${seq}_${cleanName}`;
-            seq++;
-          }
-          usedPaths.add(archivePath);
-          archive.append(fileStream.stream, { name: archivePath });
-        } catch (err) {
-          console.warn(`Lewati berkas ${item.fileKey} saat ekspor ZIP:`, err);
-        }
-      }
-      await archive.finalize();
-    })();
+    const archive = createZipStreamArchive();
 
     const webStream = new ReadableStream({
       start(controller) {
-        passThrough.on("data", (chunk) => controller.enqueue(chunk));
-        passThrough.on("end", () => controller.close());
-        passThrough.on("error", (err) => controller.error(err));
+        archive.on("data", (chunk: Buffer) => controller.enqueue(chunk));
+        archive.on("end", () => controller.close());
+        archive.on("error", (err: unknown) => controller.error(err));
+
+        void (async () => {
+          const usedPaths = new Set<string>();
+          for (const item of entries) {
+            try {
+              const exists = await storage.exists(item.fileKey);
+              if (!exists) continue;
+              const fileStream = await storage.get(item.fileKey);
+              const cleanName = sanitizeUploadFileName(item.fileName);
+              let archivePath = `${item.folder}/${item.category}_${cleanName}`;
+              let seq = 1;
+              while (usedPaths.has(archivePath)) {
+                archivePath = `${item.folder}/${item.category}_${seq}_${cleanName}`;
+                seq++;
+              }
+              usedPaths.add(archivePath);
+              archive.append(fileStream.stream, { name: archivePath });
+            } catch (err) {
+              console.warn(`Lewati berkas ${item.fileKey} saat ekspor ZIP:`, err);
+            }
+          }
+          await archive.finalize();
+        })();
       },
       cancel() {
-        archive.abort();
+        archive.abort?.();
       },
     });
 
