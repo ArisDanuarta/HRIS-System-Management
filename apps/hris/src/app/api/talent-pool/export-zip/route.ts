@@ -1,0 +1,249 @@
+import { NextRequest } from "next/server";
+import { headers } from "next/headers";
+import { PassThrough } from "node:stream";
+import archiver from "archiver";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
+import { prisma, writeAudit } from "@pspk/db";
+import { getStorageProvider } from "@pspk/storage";
+import { extractClientIp } from "@pspk/shared";
+import {
+  MAX_ZIP_EXPORT_BYTES,
+  TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES,
+} from "../../../../lib/talent-pool-constants";
+import { sanitizeUploadFileName } from "../../../../lib/upload-validation";
+import { zipExportRequestSchema } from "../../../../server/schemas/talent-pool.schema";
+
+export const dynamic = "force-dynamic";
+
+function sanitizeFolderName(raw: string): string {
+  return (
+    raw
+      .replace(/[^a-zA-Z0-9.\-_\s]/g, "")
+      .replace(/\s+/g, "_")
+      .trim()
+      .slice(0, 60) || "Profil"
+  );
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const reqHeaders = await headers();
+    const session = await getSession(reqHeaders);
+    if (!session?.user) {
+      return Response.json(
+        { error: "Sesi Anda berakhir. Silakan masuk lagi untuk melanjutkan." },
+        { status: 401 },
+      );
+    }
+
+    const authCtx = await getAuthContext(session.user.id);
+    if (!authCtx || !can(authCtx, "hris.talent_pool.export:all")) {
+      return Response.json(
+        { error: "Anda tidak memiliki izin untuk mengunduh paket CV." },
+        { status: 403 },
+      );
+    }
+
+    const rawBody = await req.json().catch(() => null);
+    const parsed = zipExportRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return Response.json(
+        { error: parsed.error.issues[0]?.message || "Permintaan ekspor tidak valid." },
+        { status: 400 },
+      );
+    }
+
+    const candidateIds = parsed.data.items
+      .filter((i) => i.sourceType === "CANDIDATE")
+      .map((i) => i.id);
+    const employeeIds = parsed.data.items
+      .filter((i) => i.sourceType === "EMPLOYEE")
+      .map((i) => i.id);
+
+    const [candidates, employees] = await Promise.all([
+      candidateIds.length > 0
+        ? prisma.candidate.findMany({
+            where: { id: { in: candidateIds }, deletedAt: null },
+            select: {
+              id: true,
+              fullName: true,
+              documents: {
+                select: {
+                  id: true,
+                  category: true,
+                  fileKey: true,
+                  fileName: true,
+                  fileSize: true,
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      employeeIds.length > 0
+        ? prisma.employee.findMany({
+            where: { id: { in: employeeIds }, deletedAt: null },
+            select: {
+              id: true,
+              fullName: true,
+              status: true,
+              documents: {
+                where: {
+                  category: { in: [...TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES] },
+                },
+                select: {
+                  id: true,
+                  category: true,
+                  fileKey: true,
+                  fileName: true,
+                  fileSize: true,
+                },
+              },
+              sourceCandidate: {
+                select: {
+                  documents: {
+                    select: {
+                      id: true,
+                      category: true,
+                      fileKey: true,
+                      fileName: true,
+                      fileSize: true,
+                    },
+                  },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const entries: Array<{ folder: string; category: string; fileKey: string; fileName: string; fileSize: number }> = [];
+    let totalBytes = 0;
+
+    for (const cand of candidates) {
+      const folder = `${sanitizeFolderName(cand.fullName)}_Pelamar`;
+      for (const doc of cand.documents) {
+        totalBytes += doc.fileSize;
+        entries.push({
+          folder,
+          category: doc.category,
+          fileKey: doc.fileKey,
+          fileName: doc.fileName,
+          fileSize: doc.fileSize,
+        });
+      }
+    }
+
+    for (const emp of employees) {
+      const label =
+        emp.status === "RESIGNED" || emp.status === "TERMINATED" ? "Alumni" : "Pegawai";
+      const folder = `${sanitizeFolderName(emp.fullName)}_${label}`;
+      const allDocs = [...emp.documents, ...(emp.sourceCandidate?.documents ?? [])];
+      for (const doc of allDocs) {
+        totalBytes += doc.fileSize;
+        entries.push({
+          folder,
+          category: doc.category,
+          fileKey: doc.fileKey,
+          fileName: doc.fileName,
+          fileSize: doc.fileSize,
+        });
+      }
+    }
+
+    if (totalBytes > MAX_ZIP_EXPORT_BYTES) {
+      return Response.json(
+        {
+          error:
+            "Total ukuran berkas melebihi batas 150 MB per paket. Kurangi pilihan atau bagi menjadi beberapa unduhan.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (entries.length === 0) {
+      return Response.json(
+        { error: "Profil yang dipilih belum memiliki berkas untuk diunduh." },
+        { status: 400 },
+      );
+    }
+
+    const storage = getStorageProvider();
+    const passThrough = new PassThrough();
+    const archive = archiver("zip", { zlib: { level: 6 } });
+
+    archive.on("error", (err) => {
+      passThrough.destroy(err);
+    });
+
+    archive.pipe(passThrough);
+
+    // Tambah berkas satu per satu secara stream agar penggunaan RAM tetap rendah
+    void (async () => {
+      const usedPaths = new Set<string>();
+      for (const item of entries) {
+        try {
+          const exists = await storage.exists(item.fileKey);
+          if (!exists) continue;
+          const fileStream = await storage.get(item.fileKey);
+          const cleanName = sanitizeUploadFileName(item.fileName);
+          let archivePath = `${item.folder}/${item.category}_${cleanName}`;
+          let seq = 1;
+          while (usedPaths.has(archivePath)) {
+            archivePath = `${item.folder}/${item.category}_${seq}_${cleanName}`;
+            seq++;
+          }
+          usedPaths.add(archivePath);
+          archive.append(fileStream.stream, { name: archivePath });
+        } catch (err) {
+          console.warn(`Lewati berkas ${item.fileKey} saat ekspor ZIP:`, err);
+        }
+      }
+      await archive.finalize();
+    })();
+
+    const webStream = new ReadableStream({
+      start(controller) {
+        passThrough.on("data", (chunk) => controller.enqueue(chunk));
+        passThrough.on("end", () => controller.close());
+        passThrough.on("error", (err) => controller.error(err));
+      },
+      cancel() {
+        archive.abort();
+      },
+    });
+
+    const ip = extractClientIp(reqHeaders);
+    const userAgent = reqHeaders.get("user-agent") || "unknown";
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email || "system@pspk.id",
+      app: "hris",
+      action: "EXPORT",
+      entityType: "TalentPoolZip",
+      after: {
+        candidateCount: candidates.length,
+        employeeCount: employees.length,
+        fileCount: entries.length,
+      },
+      ip,
+      userAgent,
+    });
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    return new Response(webStream, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="PSPK_CV_Vault_${stamp}.zip"`,
+        "Cache-Control": "private, no-cache, no-store, must-revalidate",
+      },
+    });
+  } catch (err: unknown) {
+    console.error("POST /api/talent-pool/export-zip error:", err);
+    return Response.json(
+      { error: "Paket CV belum bisa dibuat. Coba lagi sebentar lagi." },
+      { status: 500 },
+    );
+  }
+}
