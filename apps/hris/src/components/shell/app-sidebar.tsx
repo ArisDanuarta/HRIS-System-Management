@@ -25,6 +25,7 @@ import {
   SlidersHorizontal,
   X,
   FolderSearch,
+  Briefcase,
 } from "lucide-react";
 import { ModuleFlags, isModuleActive } from "@pspk/db";
 
@@ -41,6 +42,7 @@ export interface AppSidebarProps {
   isHourlyEmployee?: boolean;
   moduleFlags?: ModuleFlags;
   canAccessTalentPool?: boolean;
+  canAccessRecruitment?: boolean;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
   isMounted?: boolean;
