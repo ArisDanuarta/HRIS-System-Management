@@ -11,12 +11,28 @@ import {
   changeJobOpeningStatusService,
   duplicateJobOpeningService,
   updateRecruitmentSettingsService,
+  markApplicationReadService,
+  changeApplicationStageService,
+  bulkChangeApplicationStageService,
+  updateApplicationNotesService,
+  scheduleInterviewService,
+  sendApplicationTemplateEmailService,
   RecruitmentActorInfo,
 } from "../services/recruitment.service";
+import {
+  getApplicationsBoardData,
+  getApplicationDetail,
+} from "../queries/recruitment.queries";
 import {
   CreateJobOpeningInput,
   UpdateJobOpeningInput,
   UpdateRecruitmentSettingsInput,
+  ApplicationListFilterInput,
+  ChangeApplicationStageInput,
+  BulkChangeApplicationStageInput,
+  UpdateApplicationNotesInput,
+  ScheduleInterviewInput,
+  SendApplicationEmailInput,
 } from "../schemas/recruitment.schema";
 
 async function requireRecruitmentActor(): Promise<{
@@ -117,6 +133,109 @@ export async function updateRecruitmentSettingsAction(input: UpdateRecruitmentSe
     return {
       ok: false as const,
       error: err instanceof Error ? err.message : "Pengaturan belum bisa disimpan.",
+    };
+  }
+}
+
+export async function fetchApplicationsBoardAction(filter: Partial<ApplicationListFilterInput>) {
+  try {
+    const { authCtx } = await requireRecruitmentActor();
+    const data = await getApplicationsBoardData(authCtx, filter);
+    return { ok: true as const, data };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Daftar lamaran belum bisa dimuat.",
+    };
+  }
+}
+
+export async function fetchApplicationDetailAction(applicationId: string) {
+  try {
+    const { authCtx } = await requireRecruitmentActor();
+    await markApplicationReadService(authCtx, applicationId);
+    const detail = await getApplicationDetail(authCtx, applicationId);
+    if (!detail) {
+      return { ok: false as const, error: "Lamaran tidak ditemukan." };
+    }
+    return { ok: true as const, data: detail };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Detail lamaran belum bisa dimuat.",
+    };
+  }
+}
+
+export async function changeApplicationStageAction(input: ChangeApplicationStageInput) {
+  try {
+    const { authCtx, actor } = await requireRecruitmentActor();
+    const res = await changeApplicationStageService(authCtx, actor, input);
+    revalidatePath("/rekrutmen");
+    revalidatePath("/cv-vault");
+    return { ok: true as const, data: res };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Tahap seleksi belum bisa diubah.",
+    };
+  }
+}
+
+export async function bulkChangeApplicationStageAction(input: BulkChangeApplicationStageInput) {
+  try {
+    const { authCtx, actor } = await requireRecruitmentActor();
+    const res = await bulkChangeApplicationStageService(authCtx, actor, input);
+    revalidatePath("/rekrutmen");
+    revalidatePath("/cv-vault");
+    return { ok: true as const, data: res };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Perubahan tahap massal gagal.",
+    };
+  }
+}
+
+export async function updateApplicationNotesAction(input: UpdateApplicationNotesInput) {
+  try {
+    const { authCtx, actor } = await requireRecruitmentActor();
+    const res = await updateApplicationNotesService(authCtx, actor, input);
+    revalidatePath("/rekrutmen");
+    return { ok: true as const, data: res };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Catatan HR belum bisa disimpan.",
+    };
+  }
+}
+
+export async function scheduleInterviewAction(input: ScheduleInterviewInput) {
+  try {
+    const { authCtx, actor } = await requireRecruitmentActor();
+    const res = await scheduleInterviewService(authCtx, actor, input);
+    revalidatePath("/rekrutmen");
+    return { ok: true as const, data: res };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Jadwal wawancara belum bisa disimpan.",
+    };
+  }
+}
+
+export async function sendApplicationEmailAction(input: SendApplicationEmailInput) {
+  try {
+    const { authCtx, actor } = await requireRecruitmentActor();
+    const res = await sendApplicationTemplateEmailService(authCtx, actor, input);
+    revalidatePath("/rekrutmen");
+    revalidatePath("/cv-vault");
+    return { ok: true as const, data: res };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Email gagal diproses.",
     };
   }
 }

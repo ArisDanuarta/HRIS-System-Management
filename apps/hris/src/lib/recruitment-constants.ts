@@ -170,3 +170,57 @@ export const RECRUITMENT_SETTING_KEYS = {
   EMAIL_TEMPLATES: "recruitment.email_templates",
   DEFAULT_POSITIONS: "recruitment.default_positions",
 } as const;
+
+export const APPLICATION_BOARD_STAGES = [
+  "APPLIED",
+  "SCREENING",
+  "INTERVIEW",
+  "OFFER",
+  "HIRED",
+  "REJECTED",
+] as const;
+
+export const ALL_APPLICATION_STAGES = [
+  ...APPLICATION_BOARD_STAGES,
+  "WITHDRAWN",
+] as const;
+
+export type ApplicationStageKey = (typeof ALL_APPLICATION_STAGES)[number];
+
+export const DEFAULT_REJECTION_REASONS = [
+  "Kualifikasi belum sesuai kebutuhan posisi",
+  "Pengalaman kerja belum memenuhi kriteria",
+  "Ekspektasi kompensasi melebihi anggaran",
+  "Posisi sudah terisi oleh kandidat lain",
+  "Tidak menghadiri atau membatalkan jadwal wawancara",
+] as const;
+
+export const APPLICATION_STAGE_BADGE_MAP: Record<string, string> = {
+  APPLIED: "bg-blue-50 text-[#102E50] border-blue-200",
+  SCREENING: "bg-amber-50 text-amber-800 border-amber-200",
+  INTERVIEW: "bg-purple-50 text-purple-800 border-purple-200",
+  OFFER: "bg-indigo-50 text-indigo-800 border-indigo-200",
+  HIRED: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  REJECTED: "bg-rose-50 text-[#A8281C] border-rose-200",
+  WITHDRAWN: "bg-slate-100 text-slate-600 border-slate-200",
+};
+
+export function interpolateRecruitmentTemplate(
+  template: string,
+  vars: {
+    nama: string;
+    posisi: string;
+    tanggal?: string;
+    lokasi?: string;
+    kontak?: string;
+    namaPengirim?: string;
+  },
+): string {
+  return template
+    .replace(/\{nama\}/gi, vars.nama)
+    .replace(/\{posisi\}/gi, vars.posisi)
+    .replace(/\{tanggal dan jam\}|\{tanggal\}/gi, vars.tanggal || "(jadwal akan dikonfirmasi)")
+    .replace(/\{lokasi atau link\}|\{lokasi\}/gi, vars.lokasi || "(lokasi/tautan akan dikonfirmasi)")
+    .replace(/\{kontak\}/gi, vars.kontak || "hr@pspk.id")
+    .replace(/\{nama pengirim\}/gi, vars.namaPengirim || "Tim HR");
+}

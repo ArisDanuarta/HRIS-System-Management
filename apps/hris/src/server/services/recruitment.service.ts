@@ -10,11 +10,22 @@ import {
   CreateJobOpeningInput,
   UpdateJobOpeningInput,
   UpdateRecruitmentSettingsInput,
+  ChangeApplicationStageInput,
+  BulkChangeApplicationStageInput,
+  UpdateApplicationNotesInput,
+  ScheduleInterviewInput,
+  SendApplicationEmailInput,
   createJobOpeningSchema,
   updateJobOpeningSchema,
   changeJobStatusSchema,
   updateRecruitmentSettingsSchema,
+  changeApplicationStageSchema,
+  bulkChangeApplicationStageSchema,
+  updateApplicationNotesSchema,
+  scheduleInterviewSchema,
+  sendApplicationEmailSchema,
 } from "../schemas/recruitment.schema";
+import { sendTalentOutreachEmail } from "./email.service";
 
 export interface RecruitmentActorInfo {
   userId: string;
@@ -331,4 +342,347 @@ export async function updateRecruitmentSettingsService(
   });
 
   return { consentVersion: nextVersion };
+}
+
+export async function markApplicationReadService(
+  authCtx: AuthContext,
+  applicationId: string,
+) {
+  assertCan(authCtx, "hris.recruitment.read:all");
+
+  const existing = await prisma.application.findUnique({
+    where: { id: applicationId },
+    select: { id: true, readAt: true },
+  });
+  if (!existing || existing.readAt) return existing;
+
+  return prisma.application.update({
+    where: { id: existing.id },
+    data: { readAt: new Date() },
+    select: { id: true, readAt: true },
+  });
+}
+
+export async function changeApplicationStageService(
+  authCtx: AuthContext,
+  actor: RecruitmentActorInfo,
+  rawInput: ChangeApplicationStageInput,
+) {
+  assertCan(authCtx, "hris.recruitment.manage:all");
+  const input = changeApplicationStageSchema.parse(rawInput);
+
+  const existing = await prisma.application.findUnique({
+    where: { id: input.applicationId },
+    select: {
+      id: true,
+      stage: true,
+      readAt: true,
+      candidateId: true,
+      candidate: { select: { availabilityStatus: true, linkedEmployeeId: true } },
+    },
+  });
+  if (!existing) {
+    throw new Error("Lamaran tidak ditemukan.");
+  }
+
+  const now = new Date();
+  const nextOutcomeReason =
+    input.stage === "REJECTED"
+      ? input.outcomeReason?.trim() || null
+      : input.stage === "HIRED"
+        ? null
+        : input.outcomeReason?.trim() || null;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.application.update({
+      where: { id: existing.id },
+      data: {
+        stage: input.stage,
+        stageChangedAt: now,
+        readAt: existing.readAt ?? now,
+        outcomeReason: nextOutcomeReason,
+      },
+    });
+
+    // Aturan bisnis: pelamar "Tidak Lanjut" (REJECTED) tetap berstatus AVAILABLE di CV Vault.
+    if (
+      input.stage === "HIRED" &&
+      !existing.candidate.linkedEmployeeId &&
+      existing.candidate.availabilityStatus === "AVAILABLE"
+    ) {
+      await tx.candidate.update({
+        where: { id: existing.candidateId },
+        data: { availabilityStatus: "SHORTLISTED" },
+      });
+    }
+
+    await writeAudit(
+      {
+        actorUserId: actor.userId,
+        actorEmail: actor.userEmail,
+        app: "hris",
+        action: "CHANGE_APPLICATION_STAGE",
+        entityType: "Application",
+        entityId: existing.id,
+        before: { stage: existing.stage },
+        after: {
+          stage: input.stage,
+          ...(nextOutcomeReason ? { outcomeReason: nextOutcomeReason } : {}),
+        },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+
+    return row;
+  });
+
+  return updated;
+}
+
+export async function bulkChangeApplicationStageService(
+  authCtx: AuthContext,
+  actor: RecruitmentActorInfo,
+  rawInput: BulkChangeApplicationStageInput,
+) {
+  assertCan(authCtx, "hris.recruitment.manage:all");
+  const input = bulkChangeApplicationStageSchema.parse(rawInput);
+
+  const existingRows = await prisma.application.findMany({
+    where: { id: { in: input.applicationIds } },
+    select: { id: true, stage: true, readAt: true },
+  });
+
+  if (existingRows.length === 0) {
+    throw new Error("Tidak ada lamaran yang dipilih.");
+  }
+
+  const now = new Date();
+  const nextReason = input.stage === "REJECTED" ? input.outcomeReason?.trim() || null : null;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.application.updateMany({
+      where: { id: { in: existingRows.map((r) => r.id) } },
+      data: {
+        stage: input.stage,
+        stageChangedAt: now,
+        ...(nextReason !== null ? { outcomeReason: nextReason } : {}),
+      },
+    });
+
+    for (const row of existingRows) {
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.userEmail,
+          app: "hris",
+          action: "BULK_CHANGE_APPLICATION_STAGE",
+          entityType: "Application",
+          entityId: row.id,
+          before: { stage: row.stage },
+          after: {
+            stage: input.stage,
+            ...(nextReason ? { outcomeReason: nextReason } : {}),
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    }
+  });
+
+  return { updatedCount: existingRows.length };
+}
+
+export async function updateApplicationNotesService(
+  authCtx: AuthContext,
+  actor: RecruitmentActorInfo,
+  rawInput: UpdateApplicationNotesInput,
+) {
+  assertCan(authCtx, "hris.recruitment.manage:all");
+  const input = updateApplicationNotesSchema.parse(rawInput);
+
+  const existing = await prisma.application.findUnique({
+    where: { id: input.applicationId },
+    select: { id: true, internalNotes: true },
+  });
+  if (!existing) {
+    throw new Error("Lamaran tidak ditemukan.");
+  }
+
+  const updated = await prisma.application.update({
+    where: { id: existing.id },
+    data: { internalNotes: input.internalNotes || null },
+  });
+
+  await writeAudit({
+    actorUserId: actor.userId,
+    actorEmail: actor.userEmail,
+    app: "hris",
+    action: "UPDATE_APPLICATION_NOTES",
+    entityType: "Application",
+    entityId: existing.id,
+    ip: actor.ip,
+    userAgent: actor.userAgent,
+  });
+
+  return updated;
+}
+
+export async function scheduleInterviewService(
+  authCtx: AuthContext,
+  actor: RecruitmentActorInfo,
+  rawInput: ScheduleInterviewInput,
+) {
+  assertCan(authCtx, "hris.recruitment.manage:all");
+  const input = scheduleInterviewSchema.parse(rawInput);
+
+  const scheduledDate = new Date(input.scheduledAt);
+  if (Number.isNaN(scheduledDate.getTime())) {
+    throw new Error("Tanggal dan jam wawancara tidak valid.");
+  }
+
+  const existing = await prisma.application.findUnique({
+    where: { id: input.applicationId },
+    select: { id: true, stage: true, readAt: true },
+  });
+  if (!existing) {
+    throw new Error("Lamaran tidak ditemukan.");
+  }
+
+  const now = new Date();
+  const created = await prisma.$transaction(async (tx) => {
+    const interview = await tx.interview.create({
+      data: {
+        applicationId: existing.id,
+        scheduledAt: scheduledDate,
+        interviewerId: input.interviewerId,
+        notes: input.notes || null,
+        score: input.score ?? null,
+      },
+    });
+
+    if (
+      input.moveToInterviewStage &&
+      (existing.stage === "APPLIED" || existing.stage === "SCREENING")
+    ) {
+      await tx.application.update({
+        where: { id: existing.id },
+        data: {
+          stage: "INTERVIEW",
+          stageChangedAt: now,
+          readAt: existing.readAt ?? now,
+        },
+      });
+    }
+
+    await writeAudit(
+      {
+        actorUserId: actor.userId,
+        actorEmail: actor.userEmail,
+        app: "hris",
+        action: "SCHEDULE_INTERVIEW",
+        entityType: "Application",
+        entityId: existing.id,
+        after: {
+          interviewId: interview.id,
+          scheduledAt: scheduledDate.toISOString(),
+          interviewerId: input.interviewerId,
+        },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+
+    return interview;
+  });
+
+  return created;
+}
+
+export async function sendApplicationTemplateEmailService(
+  authCtx: AuthContext,
+  actor: RecruitmentActorInfo,
+  rawInput: SendApplicationEmailInput,
+) {
+  assertCan(authCtx, "hris.recruitment.manage:all");
+  const input = sendApplicationEmailSchema.parse(rawInput);
+
+  const app = await prisma.application.findUnique({
+    where: { id: input.applicationId },
+    include: {
+      jobOpening: { select: { title: true } },
+      candidate: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          doNotContact: true,
+        },
+      },
+    },
+  });
+
+  if (!app) {
+    throw new Error("Lamaran tidak ditemukan.");
+  }
+
+  if (app.candidate.doNotContact) {
+    throw new Error(
+      "Pelamar meminta untuk tidak dihubungi lagi (Do Not Contact). Email dibatalkan.",
+    );
+  }
+
+  const emailRes = await sendTalentOutreachEmail({
+    to: app.candidate.email,
+    candidateName: app.candidate.fullName,
+    subject: input.subject,
+    bodyText: input.body,
+    replyTo: actor.userEmail,
+    senderName: actor.userEmail.split("@")[0] || "Tim HR PSPK",
+  });
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.candidateContactLog.create({
+      data: {
+        candidateId: app.candidate.id,
+        channel: "EMAIL",
+        subject: input.subject,
+        summary: `Email seleksi (${app.jobOpening.title} — template: ${input.templateKey})`,
+        outcome: "FOLLOW_UP",
+        contactedById: actor.userId,
+        contactedAt: now,
+      },
+    });
+
+    await tx.candidate.update({
+      where: { id: app.candidate.id },
+      data: { lastContactedAt: now },
+    });
+
+    await writeAudit(
+      {
+        actorUserId: actor.userId,
+        actorEmail: actor.userEmail,
+        app: "hris",
+        action: "SEND_APPLICATION_EMAIL",
+        entityType: "Application",
+        entityId: app.id,
+        after: {
+          candidateId: app.candidate.id,
+          templateKey: input.templateKey,
+          simulated: emailRes.simulated,
+        },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+  });
+
+  return emailRes;
 }

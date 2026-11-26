@@ -4322,3 +4322,25 @@ pnpm build         # Next.js standalone build
    - Memperbarui `apps/hris/src/app/(app)/layout.tsx`, `shell-container.tsx`, `app-sidebar.tsx`, dan `app-topbar.tsx` agar menu **CV Vault** tampil dinamis berdasarkan `can(authCtx, "hris.talent_pool.read:all")` dan module flag `talent_pool`.
 4. **Pengujian Unit Baru:**
    - `talent-pool-constants.test.ts`, `talent-pool.service.test.ts`, dan `talent-pool.queries.test.ts`.
+
+
+---
+
+## Implementasi Rekrutmen & CV Vault — Tahap 3: Modul Rekrutmen (Lowongan, Pembuat Form & Halaman Publik `/lamar/[slug]`) (26 November 2026 — Selesai)
+
+1. **Backend Lowongan, Pembuat Form & Pengaturan (`apps/hris`):**
+   - `apps/hris/src/lib/recruitment-constants.ts`: label status resmi (`Draf`, `Dibuka`, `Ditutup`, `Diarsipkan`), tipe pertanyaan tambahan (`short_text`, `paragraph`, `single_choice`, `multiple_choice`, `yes_no`), default `JobFormSchema`, kunci `SystemSetting` rekrutmen, serta template email dan teks persetujuan UU PDP bawaan.
+   - `apps/hris/src/server/schemas/recruitment.schema.ts` & `public-apply.schema.ts`: validasi Zod untuk form lowongan/pengaturan serta `buildPublicApplyValidator()` dinamis sesuai `JobOpening.formSchema`.
+   - `apps/hris/src/server/queries/recruitment.queries.ts` & `public-job.queries.ts`: kueri ringkasan rekrutmen, daftar lowongan, pengaturan UU PDP/email, serta kueri publik khusus `getPublicJobOpeningBySlug()` dan `getPublicConsentConfig()` (hanya memilih kolom publik lowongan, nol akses data pelamar/lamaran).
+   - `apps/hris/src/server/services/recruitment.service.ts` & `recruitment.actions.ts`: pembuatan/perubahan lowongan dengan *auto-bump* `formVersion` bila sudah ada pelamar masuk, publikasi/penutupan berizin `hris.recruitment.publish:all`, duplikasi sebagai draf, dan pembaruan `SystemSetting` ber-audit lengkap.
+2. **Intake Lamaran Publik & Keamanan `/api/lamar/[slug]/submit`:**
+   - `apps/hris/src/server/services/public-intake.service.ts`: layanan *write-only* untuk lamaran publik — memvalidasi status `OPEN` & `closesAt`, magic bytes berkas via `validateUploadedFileBuffer()`, ekstraksi teks PDF ke `CandidateDocument.extractedText`, transaksi atomik dengan *storage rollback* bila DB gagal, proteksi *anti-overwrite* profil `Candidate` yang sudah ada, dedupe `Application` `(candidateId, jobOpeningId)`, dedupe `sha256` dokumen, notifikasi non-blokir ke `admin_hr`, serta respons sukses identik guna mencegah enumerasi email.
+   - `apps/hris/src/app/api/lamar/[slug]/submit/route.ts`: endpoint multipart `POST` tanpa login dengan pembatasan payload 30 MB, honeypot `company_fax`, dan *rate limiter* per IP.
+3. **Antarmuka `/rekrutmen`, Pembuat Form, QR Code & `/lamar/[slug]`:**
+   - Membangun `apps/hris/src/app/(app)/rekrutmen/page.tsx`, `loading.tsx`, dan komponen di `apps/hris/src/components/recruitment/` (`copy.ts`, `recruitment-summary.tsx`, `job-list.tsx` dual-view desktop/mobile, `job-editor-modal.tsx`, `application-form-builder.tsx` dengan mode **Pratinjau Pelamar**, `job-qr-modal.tsx` memakai `qrcode`, `recruitment-settings.tsx`, `recruitment-view.tsx`).
+   - Membangun portal publik `apps/hris/src/app/(public)/layout.tsx`, `apps/hris/src/app/(public)/lamar/[slug]/page.tsx`, serta komponen `apps/hris/src/components/public-apply/` (`copy.ts`, `file-dropzone.tsx`, `apply-form.tsx`).
+   - Memperbarui shell (`layout.tsx`, `shell-container.tsx`, `app-sidebar.tsx`, `app-topbar.tsx`) untuk tautan `/rekrutmen` berbasis `hris.recruitment.read:all` & flag `recruitment`, serta menonaktifkan banner instalasi PWA di `/lamar/*` pada `pwa-installer.tsx`.
+   - Seluruh link publik & QR Code dibentuk dinamis lewat `getPublicApplyUrl(slug, reqHeaders)` / `window.location.origin` sehingga langsung berjalan di lokal maupun domain VPS/Caddy.
+4. **Pengujian & Verifikasi Tahap 3:**
+   - Menambahkan unit test `public-intake.service.test.ts`, `api/lamar/[slug]/submit/route.test.ts`, dan `recruitment.service.test.ts`.
+   - Verifikasi menyeluruh sebelum pengiriman laporan: `pnpm typecheck` (9/9 lolos), `pnpm lint` (0 error, 0 warning), `pnpm test` (72 file uji, 537 tes lulus), dan `pnpm --filter @pspk/hris build` (sukses 100%).
