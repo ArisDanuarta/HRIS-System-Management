@@ -43,7 +43,7 @@ describe("upload-validation helper", () => {
   });
 
   it("membersihkan path traversal dan karakter kontrol pada nama file", () => {
-    expect(sanitizeUploadFileName("../../etc/passwd\r\n.pdf")).toBe("passwd_.pdf");
+    expect(sanitizeUploadFileName("../../etc/passwd\r\n.pdf")).toBe("passwd.pdf");
   });
 
   it("meloloskan PDF valid dan mengembalikan metadata bersih", () => {

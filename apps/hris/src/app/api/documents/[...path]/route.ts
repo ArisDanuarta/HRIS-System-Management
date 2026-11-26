@@ -4,7 +4,7 @@ import { getSession, getAuthContext } from "@pspk/auth";
 import { can, type AuthContext } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
 import { getStorageProvider } from "@pspk/storage";
-import { TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES } from "@/lib/talent-pool-constants";
+import { TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES } from "../../../../lib/talent-pool-constants";
 
 export const dynamic = "force-dynamic";
 

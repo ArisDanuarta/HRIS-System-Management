@@ -13,7 +13,7 @@ const config: NextConfig = {
     "@pspk/rbac",
     "@pspk/storage",
   ],
-  serverExternalPackages: ["@prisma/client"],
+  serverExternalPackages: ["@prisma/client", "unpdf"],
   experimental: {
     serverActions: {
       bodySizeLimit: "2mb",
