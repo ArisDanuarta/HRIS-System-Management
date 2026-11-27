@@ -126,6 +126,7 @@ export const applicationListFilterSchema = z.object({
   jobOpeningId: z.string().trim().optional().default("ALL"),
   stage: z.string().trim().optional().default("ALL"),
   unreadOnly: z.boolean().optional().default(false),
+  includeArchived: z.boolean().optional().default(false),
   q: z.string().trim().max(150).optional().default(""),
   page: z.coerce.number().int().min(1).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(200).optional().default(120),

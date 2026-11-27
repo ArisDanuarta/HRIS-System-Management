@@ -65,6 +65,7 @@ export const RECRUITMENT_COPY = {
     viewKanban: "Kanban",
     viewList: "Daftar",
     unreadOnly: "Belum dibaca",
+    includeArchived: "Tampilkan arsip",
     allJobs: "Semua Lowongan",
     emptyTitle: "Belum ada lamaran yang cocok",
     emptyBody: "Coba ubah filter lowongan, tahap seleksi, atau kata kunci pencarian.",

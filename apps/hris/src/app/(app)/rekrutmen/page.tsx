@@ -107,7 +107,7 @@ export default async function RekrutmenPage({ searchParams }: RekrutmenPageProps
     orgDepartments,
   ] = await Promise.all([
     getRecruitmentSummary(authCtx),
-    getJobOpenings(authCtx, "ALL"),
+    getJobOpenings(authCtx, "WITH_ARCHIVED"),
     getRecruitmentSettings(authCtx),
     getApplicationsBoardData(authCtx, {}),
     getActiveInterviewerOptions(authCtx),
