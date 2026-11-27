@@ -2,7 +2,8 @@
 
 import React, { useState, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
 import {
   Briefcase,
   LayoutDashboard,
@@ -12,6 +13,7 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  FolderSearch,
 } from "lucide-react";
 import type {
   ApplicationsBoardData,
@@ -42,6 +44,13 @@ const ApplicationDrawer = dynamic(
 );
 
 type TabKey = "summary" | "jobs" | "applicants" | "settings";
+
+const TAB_TO_QUERY: Record<TabKey, string | null> = {
+  summary: null,
+  jobs: "lowongan",
+  applicants: "pelamar",
+  settings: "pengaturan",
+};
 
 interface RecruitmentViewProps {
   initialSummary: RecruitmentSummaryData;
@@ -79,6 +88,7 @@ export function RecruitmentView({
   initialApplicationId = null,
 }: RecruitmentViewProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const [editingJob, setEditingJob] = useState<JobOpeningSummaryItem | null>(null);
   const [isCreatingJob, setIsCreatingJob] = useState(false);
@@ -87,6 +97,39 @@ export function RecruitmentView({
     initialApplicationId,
   );
   const [toast, setToast] = useState<{ type: "success" | "error"; msg: string } | null>(null);
+
+  const syncUrl = useCallback(
+    (nextTab: TabKey, nextAppId: string | null) => {
+      const sp = new URLSearchParams();
+      const tabParam = TAB_TO_QUERY[nextTab];
+      if (tabParam) sp.set("tab", tabParam);
+      if (nextAppId) sp.set("applicationId", nextAppId);
+      const qs = sp.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [pathname, router],
+  );
+
+  const selectTab = useCallback(
+    (nextTab: TabKey) => {
+      setActiveTab(nextTab);
+      syncUrl(nextTab, activeApplicationId);
+    },
+    [activeApplicationId, syncUrl],
+  );
+
+  const openApplication = useCallback(
+    (appId: string) => {
+      setActiveApplicationId(appId);
+      syncUrl(activeTab, appId);
+    },
+    [activeTab, syncUrl],
+  );
+
+  const closeApplication = useCallback(() => {
+    setActiveApplicationId(null);
+    syncUrl(activeTab, null);
+  }, [activeTab, syncUrl]);
 
   const notify = useCallback((type: "success" | "error", msg: string) => {
     setToast({ type, msg });
@@ -111,31 +154,47 @@ export function RecruitmentView({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5 w-full min-w-0 max-w-[1400px] mx-auto pb-10">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#102E50] font-heading">
-            {RECRUITMENT_COPY.pageTitle}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#102E50] text-[#F2AF3E] flex items-center justify-center shrink-0">
+              <Briefcase className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#102E50] font-heading tracking-tight">
+              {RECRUITMENT_COPY.pageTitle}
+            </h1>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {RECRUITMENT_COPY.pageSubtitle}
           </p>
         </div>
 
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingJob(null);
-              setIsCreatingJob(true);
-            }}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#102E50] text-white text-xs font-semibold hover:bg-[#0c233d] shadow-xs cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{RECRUITMENT_COPY.jobs.createButton}</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {canAccessTalentPool && (
+            <Link
+              href="/cv-vault"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#102E50] transition-colors"
+            >
+              <FolderSearch className="w-4 h-4" aria-hidden="true" />
+              <span>Buka CV Vault</span>
+            </Link>
+          )}
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingJob(null);
+                setIsCreatingJob(true);
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#102E50] text-white text-xs font-semibold hover:bg-[#0c233d] shadow-xs cursor-pointer transition-colors"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>{RECRUITMENT_COPY.jobs.createButton}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Toast Feedback */}
@@ -176,7 +235,7 @@ export function RecruitmentView({
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => selectTab(tab.key)}
               className={`min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
                 active
                   ? "border-[#102E50] text-[#102E50] bg-white"
@@ -200,8 +259,9 @@ export function RecruitmentView({
         <RecruitmentSummary
           summary={initialSummary}
           baseOrigin={baseOrigin}
-          onSelectJobsTab={() => setActiveTab("jobs")}
-          onSelectApplicantsTab={() => setActiveTab("applicants")}
+          onSelectJobsTab={() => selectTab("jobs")}
+          onSelectApplicantsTab={() => selectTab("applicants")}
+          onSelectApplication={openApplication}
         />
       )}
 
@@ -229,7 +289,7 @@ export function RecruitmentView({
         <ApplicationsBoard
           initialBoard={initialBoard}
           canManage={canManage}
-          onSelectApplication={(appId) => setActiveApplicationId(appId)}
+          onSelectApplication={openApplication}
           onBoardMutated={handleBoardRefresh}
           onNotify={notify}
         />
@@ -256,7 +316,7 @@ export function RecruitmentView({
           currentUserEmail={currentUserEmail}
           currentUserName={currentUserName}
           interviewerOptions={interviewerOptions}
-          onClose={() => setActiveApplicationId(null)}
+          onClose={closeApplication}
           onUpdated={handleBoardRefresh}
           onMarkedRead={handleBoardRefresh}
           onNotify={notify}

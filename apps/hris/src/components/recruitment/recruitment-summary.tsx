@@ -1,7 +1,16 @@
 "use client";
 
 import React from "react";
-import { Briefcase, Inbox, Clock, UserCheck, CalendarClock, Copy, Check } from "lucide-react";
+import {
+  Briefcase,
+  Inbox,
+  Clock,
+  UserCheck,
+  CalendarClock,
+  Copy,
+  Check,
+  ChevronRight,
+} from "lucide-react";
 import type { RecruitmentSummaryData } from "@/server/queries/recruitment.queries";
 import { RECRUITMENT_COPY } from "./copy";
 
@@ -10,6 +19,7 @@ interface RecruitmentSummaryProps {
   baseOrigin: string;
   onSelectJobsTab: () => void;
   onSelectApplicantsTab: () => void;
+  onSelectApplication?: (applicationId: string) => void;
 }
 
 function formatDateId(dateInput: Date | string): string {
@@ -27,6 +37,7 @@ export function RecruitmentSummary({
   baseOrigin,
   onSelectJobsTab,
   onSelectApplicantsTab,
+  onSelectApplication,
 }: RecruitmentSummaryProps) {
   const [copiedSlug, setCopiedSlug] = React.useState<string | null>(null);
 
@@ -185,19 +196,30 @@ export function RecruitmentSummary({
           ) : (
             <ul className="divide-y divide-slate-100">
               {summary.unreadApplications.map((app) => (
-                <li
-                  key={app.id}
-                  className="py-3 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 truncate">
-                      {app.candidateName}
-                    </p>
-                    <p className="text-xs text-slate-500 truncate mt-0.5">{app.jobTitle}</p>
-                  </div>
-                  <span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full shrink-0">
-                    {formatDateId(app.submittedAt)}
-                  </span>
+                <li key={app.id}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectApplication ? onSelectApplication(app.id) : onSelectApplicantsTab()
+                    }
+                    className="w-full py-3 px-2 -mx-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors group"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 group-hover:text-[#102E50] group-hover:underline truncate">
+                        {app.candidateName}
+                      </p>
+                      <p className="text-xs text-slate-500 truncate mt-0.5">{app.jobTitle}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
+                        {formatDateId(app.submittedAt)}
+                      </span>
+                      <ChevronRight
+                        className="w-4 h-4 text-slate-400 group-hover:text-[#102E50]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>
