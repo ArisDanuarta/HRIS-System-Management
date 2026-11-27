@@ -1,5 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { getPublicApplyUrl, resolveHrisBaseUrl, slugifyJobTitle } from "./public-url";
+import {
+  getPublicApplyUrl,
+  resolveClientPublicApplyUrl,
+  resolveHrisBaseUrl,
+  slugifyJobTitle,
+} from "./public-url";
 
 describe("public-url helper (Dynamic URL /lamar/[slug])", () => {
   const originalHrisUrl = process.env.HRIS_URL;
@@ -47,5 +52,11 @@ describe("public-url helper (Dynamic URL /lamar/[slug])", () => {
     expect(slugifyJobTitle("Peneliti Kebijakan Kurikulum (PKWT 2026)!")).toBe(
       "peneliti-kebijakan-kurikulum-pkwt-2026",
     );
+  });
+
+  it("resolveClientPublicApplyUrl memakai fallbackBaseOrigin dan men-encode slug", () => {
+    expect(
+      resolveClientPublicApplyUrl("/analis kebijakan/", "https://hris.pspk.id/"),
+    ).toBe("https://hris.pspk.id/lamar/analis%20kebijakan%2F");
   });
 });

@@ -1,4 +1,4 @@
-export { PspkLogo } from "./pspk-logo";
+export { PspkLogo, PSPK_LOGO_SHAPES } from "./pspk-logo";
 export type { PspkLogoProps, PspkLogoVariant } from "./pspk-logo";
 export { PspkLoader } from "./pspk-loader";
 export type { PspkLoaderProps } from "./pspk-loader";
@@ -10,7 +10,7 @@ export type {
   PspkLockupVariant,
   PspkLockupTone,
 } from "./pspk-lockup";
-export { PspkWordmark, PSPK_NAVY } from "./pspk-wordmark";
+export { PspkWordmark, PSPK_NAVY, PSPK_WORDMARK_PATHS } from "./pspk-wordmark";
 export type {
   PspkWordmarkProps,
   PspkWordmarkVariant,

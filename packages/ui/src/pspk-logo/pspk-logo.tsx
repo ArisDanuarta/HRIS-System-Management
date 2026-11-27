@@ -25,12 +25,14 @@ export interface PspkLogoProps {
  * berasal dari logo resmi. Urutan array = urutan lapis (paint order)
  * seperti pada SVG asli. `order` hanya mengatur urutan animasi.
  */
-const SHAPES = [
+export const PSPK_LOGO_SHAPES = [
   { id: "biru", stroke: "#133357", order: 0, d: "M 142 125 H 400 V 385 H 205 L 142 442 Z", from: { x: -320, y: -320 } },
   { id: "merah", stroke: "#B52B17", order: 2, d: "M 402 385 H 660 V 645 H 465 L 402 705 Z", from: { x: -320, y: 320 } },
   { id: "kuning", stroke: "#F5A623", order: 1, d: "M 282 265 H 605 L 542 328 V 525 H 215 L 282 458 Z", from: { x: 320, y: -320 } },
   { id: "abu", stroke: "#959595", order: 3, d: "M 538 518 H 850 L 725 646 L 850 775 H 538 Z", from: { x: 320, y: 320 } },
 ] as const;
+
+const SHAPES = PSPK_LOGO_SHAPES;
 
 const LAST_ORDER = SHAPES.length - 1;
 const STAGGER = 0.22;

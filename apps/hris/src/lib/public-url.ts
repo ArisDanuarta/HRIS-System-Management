@@ -50,6 +50,23 @@ export function getPublicApplyUrl(slug: string, reqHeaders?: HeaderLike | null):
 }
 
 /**
+ * Menghasilkan URL form lamaran publik di sisi client agar otomatis menyesuaikan
+ * domain, protokol (http/https), dan port tempat aplikasi di-hosting saat ini.
+ */
+export function resolveClientPublicApplyUrl(slug: string, fallbackBaseOrigin?: string): string {
+  const cleanSlug = encodeURIComponent(slug.trim().replace(/^\/+/, ""));
+  const browserOrigin =
+    typeof window !== "undefined" &&
+    window.location?.origin &&
+    window.location.origin !== "null"
+      ? window.location.origin
+      : undefined;
+
+  const base = (browserOrigin || fallbackBaseOrigin || resolveAppUrl("hris")).replace(/\/+$/, "");
+  return `${base}/lamar/${cleanSlug}`;
+}
+
+/**
  * Mengubah judul lowongan menjadi slug URL yang rapi dan aman.
  */
 export function slugifyJobTitle(title: string): string {
