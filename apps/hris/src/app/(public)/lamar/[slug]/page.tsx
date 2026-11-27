@@ -1,7 +1,8 @@
 import React from "react";
 import type { Metadata } from "next";
-import { FileQuestion, Lock } from "lucide-react";
+import { ArrowUpRight, FileQuestion, Lock } from "lucide-react";
 import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
+import { PspkLogo } from "@pspk/ui";
 import {
   getPublicConsentConfig,
   getPublicJobOpeningBySlug,
@@ -35,6 +36,53 @@ export async function generateMetadata({
   };
 }
 
+interface StatusCardProps {
+  icon: React.ReactNode;
+  iconBgClass: string;
+  badgeText: string;
+  title: string;
+  body: string;
+}
+
+function PublicStatusCard({ icon, iconBgClass, badgeText, title, body }: StatusCardProps) {
+  return (
+    <div className="max-w-xl mx-auto my-6 sm:my-12 bg-white rounded-2xl border border-[#e1e6ed] shadow-xs overflow-hidden">
+      <div className="relative bg-[#102E50] px-6 py-5 text-white overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -bottom-10 opacity-10"
+          style={{ filter: "brightness(0) invert(1)" }}
+        >
+          <PspkLogo variant="static" size={160} title={null} />
+        </div>
+        <span className="relative z-10 inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F2AF3E]/20 text-[#FCD34D] text-[11px] font-semibold">
+          {badgeText}
+        </span>
+      </div>
+      <div className="p-7 sm:p-9 text-center space-y-4">
+        <div
+          className={`w-13 h-13 rounded-2xl border flex items-center justify-center mx-auto ${iconBgClass}`}
+        >
+          {icon}
+        </div>
+        <h1 className="text-xl sm:text-2xl font-bold text-[#102E50] font-heading">{title}</h1>
+        <p className="text-sm text-[#5b6675] leading-relaxed max-w-md mx-auto">{body}</p>
+        <div className="pt-2">
+          <a
+            href="https://pspk.id"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#f0f4f8] hover:bg-[#d9e2ec] text-[#102E50] text-xs font-semibold transition-colors"
+          >
+            <span>Kunjungi Situs Resmi PSPK</span>
+            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default async function PublicApplyPage({ params }: PublicApplyPageProps) {
   const { slug } = await params;
 
@@ -46,61 +94,49 @@ export default async function PublicApplyPage({ params }: PublicApplyPageProps) 
 
   if (!isModuleActive(moduleFlags, "recruitment")) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-xs space-y-3">
-        <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center mx-auto">
-          <Lock className="w-6 h-6" />
-        </div>
-        <h1 className="text-xl font-bold text-[#102E50] font-heading">
-          {PUBLIC_APPLY_COPY.moduleClosedTitle}
-        </h1>
-        <p className="text-sm text-slate-600 max-w-md mx-auto">
-          {PUBLIC_APPLY_COPY.moduleClosedBody}
-        </p>
-      </div>
+      <PublicStatusCard
+        icon={<Lock className="w-6 h-6" aria-hidden="true" />}
+        iconBgClass="bg-amber-50 text-amber-700 border-amber-200"
+        badgeText="Status Portal"
+        title={PUBLIC_APPLY_COPY.moduleClosedTitle}
+        body={PUBLIC_APPLY_COPY.moduleClosedBody}
+      />
     );
   }
 
   if (!job) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-xs space-y-3">
-        <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-500 border border-slate-200 flex items-center justify-center mx-auto">
-          <FileQuestion className="w-6 h-6" />
-        </div>
-        <h1 className="text-xl font-bold text-[#102E50] font-heading">
-          {PUBLIC_APPLY_COPY.notFoundTitle}
-        </h1>
-        <p className="text-sm text-slate-600 max-w-md mx-auto">
-          {PUBLIC_APPLY_COPY.notFoundBody}
-        </p>
-      </div>
+      <PublicStatusCard
+        icon={<FileQuestion className="w-6 h-6" aria-hidden="true" />}
+        iconBgClass="bg-slate-100 text-slate-600 border-slate-200"
+        badgeText="Tautan Tidak Tersedia"
+        title={PUBLIC_APPLY_COPY.notFoundTitle}
+        body={PUBLIC_APPLY_COPY.notFoundBody}
+      />
     );
   }
 
   if (job.status === "DRAFT") {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-xs space-y-3">
-        <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center mx-auto">
-          <Lock className="w-6 h-6" />
-        </div>
-        <h1 className="text-xl font-bold text-[#102E50] font-heading">{job.title}</h1>
-        <p className="text-sm text-slate-600 max-w-md mx-auto">
-          {PUBLIC_APPLY_COPY.draftBody}
-        </p>
-      </div>
+      <PublicStatusCard
+        icon={<Lock className="w-6 h-6" aria-hidden="true" />}
+        iconBgClass="bg-amber-50 text-amber-700 border-amber-200"
+        badgeText="Segera Dibuka"
+        title={job.title}
+        body={PUBLIC_APPLY_COPY.draftBody}
+      />
     );
   }
 
   if (job.status !== "OPEN" || job.isExpired) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-xs space-y-3">
-        <div className="w-12 h-12 rounded-full bg-rose-50 text-[#A8281C] border border-rose-200 flex items-center justify-center mx-auto">
-          <Lock className="w-6 h-6" />
-        </div>
-        <h1 className="text-xl font-bold text-[#102E50] font-heading">{job.title}</h1>
-        <p className="text-sm text-slate-600 max-w-md mx-auto">
-          {PUBLIC_APPLY_COPY.closedBody}
-        </p>
-      </div>
+      <PublicStatusCard
+        icon={<Lock className="w-6 h-6" aria-hidden="true" />}
+        iconBgClass="bg-rose-50 text-[#A8281C] border-rose-200"
+        badgeText="Penerimaan Ditutup"
+        title={job.title}
+        body={PUBLIC_APPLY_COPY.closedBody}
+      />
     );
   }
 

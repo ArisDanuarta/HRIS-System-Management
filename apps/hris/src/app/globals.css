@@ -57,6 +57,38 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ==========================================================================
+   Public Recruitment Form (/lamar/[slug]) — Accessibility & Post-Interaction Validation
+   ========================================================================== */
+.public-apply-form {
+  accent-color: #102e50;
+}
+
+.public-apply-form [data-section-anchor] {
+  scroll-margin-top: 6rem;
+}
+
+.public-apply-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus-visible,
+.public-apply-form select:focus-visible,
+.public-apply-form textarea:focus-visible {
+  outline: 2px solid #102e50;
+  outline-offset: 1px;
+  border-color: #102e50;
+}
+
+.public-apply-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):user-invalid,
+.public-apply-form select:user-invalid,
+.public-apply-form textarea:user-invalid {
+  border-color: #a8281c;
+  background-color: #fef8f8;
+}
+
+.public-apply-form input[type="checkbox"]:focus-visible,
+.public-apply-form input[type="radio"]:focus-visible {
+  outline: 2px solid #102e50;
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
    Print Stylesheet for Electronic Payslip & Documents
    ========================================================================== */
 @media print {

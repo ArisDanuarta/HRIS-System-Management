@@ -3,7 +3,8 @@
  */
 export const PUBLIC_APPLY_COPY = {
   brandTitle: "Pusat Studi Pendidikan dan Kebijakan (PSPK)",
-  brandTagline: "Portal Rekrutmen Resmi PSPK",
+  brandTagline: "Portal Karier & Rekrutmen Resmi",
+  mobilePortalBadge: "Rekrutmen",
   moduleClosedTitle: "Form lamaran sedang tidak aktif",
   moduleClosedBody: "Portal lamaran publik PSPK sedang dinonaktifkan sementara waktu.",
   notFoundTitle: "Halaman ini tidak ditemukan",
@@ -21,6 +22,14 @@ export const PUBLIC_APPLY_COPY = {
     questions: "Pertanyaan Khusus Posisi",
     documents: "Unggah Berkas",
     consent: "Persetujuan Pengelolaan Data Pribadi (UU PDP)",
+  },
+  sectionDescriptions: {
+    personal: "Pastikan email dan nomor WhatsApp aktif untuk komunikasi proses seleksi.",
+    education: "Ringkasan latar belakang pendidikan dan pengalaman kerja terakhir Anda.",
+    additionalInfo: "Tautan profil profesional dan informasi ketersediaan bergabung.",
+    questions: "Jawab pertanyaan berikut sesuai pengalaman dan kesiapan Anda.",
+    documents: "Unggah dokumen pendukung sesuai kategori yang diminta.",
+    consent: "Konfirmasi persetujuan pemrosesan data sesuai regulasi privasi yang berlaku.",
   },
   submitButton: "Kirim Lamaran",
   submittingButton: "Mengirim Lamaran...",

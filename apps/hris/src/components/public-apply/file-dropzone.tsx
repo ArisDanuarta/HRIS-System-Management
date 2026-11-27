@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Upload, FileText, Trash2 } from "lucide-react";
+import React, { useState } from "react";
+import { Upload, FileText, Trash2, CheckCircle2, CloudUpload } from "lucide-react";
 import { CANDIDATE_DOC_CATEGORY_LABELS } from "@/lib/talent-pool-constants";
 
 export interface SelectedPublicFile {
@@ -22,11 +22,24 @@ interface FileDropzoneProps {
 }
 
 const ACCEPTED_EXT = ".pdf,.jpg,.jpeg,.png,.webp";
+const ACCEPTED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+const ACCEPTED_EXT_REGEX = /\.(pdf|jpe?g|png|webp)$/i;
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getFileBadge(fileName: string): string {
+  const ext = fileName.split(".").pop()?.toUpperCase();
+  if (!ext || ext.length > 4) return "FILE";
+  return ext === "JPEG" ? "JPG" : ext;
 }
 
 export function FileDropzone({
@@ -38,6 +51,7 @@ export function FileDropzone({
   onChange,
   onError,
 }: FileDropzoneProps) {
+  const [draggingCategory, setDraggingCategory] = useState<string | null>(null);
   const maxBytes = maxFileSizeMb * 1024 * 1024;
 
   const handleSelectForCategory = (category: string, fileList: FileList | null) => {
@@ -45,6 +59,11 @@ export function FileDropzone({
     onError(null);
 
     const incoming = Array.from(fileList);
+    if (category === "CV" && incoming.length > 1) {
+      onError("Unggah 1 berkas utama untuk kategori CV / Resume.");
+      return;
+    }
+
     if (selectedFiles.length + incoming.length > maxFilesCount) {
       onError(`Maksimal ${maxFilesCount} berkas dalam satu lamaran.`);
       return;
@@ -52,6 +71,15 @@ export function FileDropzone({
 
     const added: SelectedPublicFile[] = [];
     for (const file of incoming) {
+      const validType =
+        (file.type && ACCEPTED_MIME_TYPES.has(file.type)) ||
+        ACCEPTED_EXT_REGEX.test(file.name);
+      if (!validType) {
+        onError(
+          `Format berkas "${file.name}" belum didukung. Gunakan PDF, JPG, PNG, atau WebP.`,
+        );
+        return;
+      }
       if (file.size <= 0) {
         onError(`Berkas "${file.name}" kosong.`);
         return;
@@ -79,38 +107,111 @@ export function FileDropzone({
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <span>Format: PDF, JPG, PNG, atau WebP (maks {maxFileSizeMb} MB per berkas)</span>
-        <span>
+    <div className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5b6675] bg-[#f5f7fa] border border-[#e1e6ed] rounded-xl px-3.5 py-2.5">
+        <span>Format: PDF, JPG, PNG, atau WebP (maks. {maxFileSizeMb} MB per berkas)</span>
+        <span className="tabular-nums shrink-0 font-medium">
           Terlampir: <strong className="text-[#102E50]">{selectedFiles.length}</strong> /{" "}
           {maxFilesCount}
         </span>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         {enabledCategories.map((category) => {
           const isRequired = requiredCategories.includes(category);
           const categoryFiles = selectedFiles.filter((f) => f.category === category);
+          const isDragging = draggingCategory === category;
+          const isFulfilled = categoryFiles.length > 0;
           const label =
             (CANDIDATE_DOC_CATEGORY_LABELS as Record<string, string>)[category] || category;
+          const inputId = `upload-${category.toLowerCase()}`;
 
           return (
             <div
               key={category}
-              className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2"
+              onDragEnter={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraggingCategory(category);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (draggingCategory !== category) setDraggingCategory(category);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setDraggingCategory(null);
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraggingCategory(null);
+                handleSelectForCategory(category, e.dataTransfer.files);
+              }}
+              className={`rounded-xl border-2 border-dashed p-4 transition-all duration-150 space-y-3 ${
+                isDragging
+                  ? "border-[#102E50] bg-[#f0f4f8] shadow-xs"
+                  : isFulfilled
+                    ? "border-emerald-300 bg-emerald-50/35"
+                    : "border-[#cbd5e1] bg-[#fafbfd] hover:border-[#9fb3c8]"
+              }`}
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-[#102E50]">
-                    {label} {isRequired ? <span className="text-[#A8281C]">*</span> : "(Opsional)"}
-                  </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                      isFulfilled
+                        ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                        : isDragging
+                          ? "bg-[#102E50] text-white border-[#102E50]"
+                          : "bg-white text-[#102E50] border-[#e1e6ed]"
+                    }`}
+                  >
+                    {isFulfilled ? (
+                      <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <CloudUpload className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs sm:text-sm font-bold text-[#102E50]">
+                        {label}
+                      </p>
+                      {isFulfilled ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800">
+                          Terlampir ({categoryFiles.length})
+                        </span>
+                      ) : isRequired ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#A8281C]/10 text-[#A8281C]">
+                          Wajib
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-200/70 text-[#5b6675]">
+                          Opsional
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#5b6675] mt-0.5">
+                      {isDragging
+                        ? `Lepaskan berkas di sini untuk mengunggah ${label}`
+                        : "Seret berkas ke area ini atau klik tombol pilih berkas"}
+                    </p>
+                  </div>
                 </div>
 
-                <label className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-[#102E50] hover:bg-slate-100 cursor-pointer shrink-0">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{categoryFiles.length > 0 ? "Tambah Berkas" : `Pilih ${label}`}</span>
+                <label
+                  htmlFor={inputId}
+                  className="min-h-[40px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-[#cbd5e1] bg-white text-xs font-semibold text-[#102E50] hover:bg-[#f0f4f8] hover:border-[#102E50]/40 focus-within:ring-2 focus-within:ring-[#102E50] cursor-pointer shrink-0 transition-colors shadow-2xs"
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{categoryFiles.length > 0 ? "Tambah Berkas" : "Pilih Berkas"}</span>
                   <input
+                    id={inputId}
                     type="file"
                     accept={ACCEPTED_EXT}
                     multiple={category !== "CV"}
@@ -124,18 +225,21 @@ export function FileDropzone({
               </div>
 
               {categoryFiles.length > 0 && (
-                <ul className="space-y-1.5 pt-1">
+                <ul className="space-y-2 pt-1">
                   {categoryFiles.map((item) => (
                     <li
                       key={item.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-2.5 rounded-xl border border-[#e1e6ed] bg-white px-3 py-2 text-xs shadow-2xs"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="w-4 h-4 text-[#102E50] shrink-0" />
-                        <span className="font-medium text-slate-800 truncate">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md bg-[#f0f4f8] text-[#102E50] text-[10px] font-bold shrink-0">
+                          {getFileBadge(item.file.name)}
+                        </span>
+                        <FileText className="w-3.5 h-3.5 text-[#486581] shrink-0" aria-hidden="true" />
+                        <span className="font-medium text-[#1b2430] truncate">
                           {item.file.name}
                         </span>
-                        <span className="text-[11px] text-slate-400 shrink-0">
+                        <span className="text-[11px] text-[#5b6675] shrink-0 tabular-nums">
                           ({formatFileSize(item.file.size)})
                         </span>
                       </div>
@@ -143,9 +247,9 @@ export function FileDropzone({
                         type="button"
                         onClick={() => handleRemove(item.id)}
                         aria-label={`Hapus ${item.file.name}`}
-                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer shrink-0"
+                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-[#A8281C] hover:bg-rose-50 rounded-lg cursor-pointer shrink-0 transition-colors"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </li>
                   ))}
