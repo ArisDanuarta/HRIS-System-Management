@@ -226,7 +226,7 @@ export function BroadcastEmailPreview({
               </div>
             ) : (
               <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 leading-relaxed">
-                <strong>Diskusi &amp; Pertanyaan:</strong> Anda dapat langsung membalas (*Reply*) email ini dari aplikasi email Anda untuk terhubung langsung dengan{" "}
+                <strong>Diskusi &amp; Pertanyaan:</strong> Anda dapat langsung membalas (<em>Reply</em>) email ini dari aplikasi email Anda untuk terhubung langsung dengan{" "}
                 <strong>
                   {previewSender.replyToMode === "ORGANIZATION_HR"
                     ? "Tim People & Culture (HR) PSPK"

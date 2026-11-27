@@ -187,6 +187,10 @@ export const sendApplicationEmailSchema = z.object({
   templateKey: z.enum(["received", "interview", "rejected", "outreach", "custom"]),
   subject: z.string().trim().min(3, "Subjek email minimal 3 karakter.").max(200),
   body: z.string().trim().min(10, "Isi email minimal 10 karakter.").max(10000),
+  replyToMode: z
+    .enum(["ORGANIZATION_HR", "SENDER_PERSONAL", "NO_REPLY"])
+    .optional()
+    .default("ORGANIZATION_HR"),
 });
 
 export type ChangeApplicationStageInput = z.infer<typeof changeApplicationStageSchema>;

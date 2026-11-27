@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { formatDateTime } from "@pspk/shared";
+import type { TalentEmailReplyMode } from "../../lib/recruitment-constants";
 
 export interface SendCredentialsEmailParams {
   to: string;
@@ -393,6 +394,7 @@ export interface SendTalentOutreachEmailParams {
   candidateName: string;
   subject: string;
   bodyText: string;
+  replyToMode?: TalentEmailReplyMode;
   replyTo?: string;
   senderName?: string;
 }
@@ -406,29 +408,102 @@ function escapeHtmlBasic(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function extractEmailAddress(headerOrEmail: string): string {
+  const match = headerOrEmail.match(/<([^>]+)>/);
+  return (match?.[1] || headerOrEmail).trim();
+}
+
 /**
  * Mengirimkan email komunikasi rekrutmen / CV Vault ke pelamar.
- * Jika SMTP belum dikonfigurasi di env lokal, email disimulasikan ke log server tanpa gagal.
+ * Menggunakan akun SMTP standar (no-reply@pspk.id) atau SMTP HR khusus bila dikonfigurasi,
+ * serta mengatur header Reply-To dan kotak informasi balasan sesuai mode pilihan HR.
  */
 export async function sendTalentOutreachEmail(
   params: SendTalentOutreachEmailParams,
 ): Promise<EmailSendResult> {
-  const { to, candidateName, subject, bodyText, replyTo, senderName } = params;
+  const {
+    to,
+    candidateName,
+    subject,
+    bodyText,
+    replyToMode = "SENDER_PERSONAL",
+    replyTo,
+    senderName,
+  } = params;
 
-  const smtpHost = process.env.SMTP_HOST?.trim();
-  const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587;
-  const smtpUser = process.env.SMTP_USER?.trim();
-  const rawSmtpPass = process.env.SMTP_PASS?.trim();
+  const useDedicatedHrSmtp =
+    replyToMode === "ORGANIZATION_HR" &&
+    Boolean(process.env.SMTP_HR_HOST?.trim() || process.env.SMTP_HOST?.trim()) &&
+    Boolean(process.env.SMTP_HR_USER?.trim()) &&
+    Boolean(process.env.SMTP_HR_PASS?.trim());
+
+  const smtpHost = useDedicatedHrSmtp
+    ? (process.env.SMTP_HR_HOST?.trim() || process.env.SMTP_HOST?.trim())
+    : process.env.SMTP_HOST?.trim();
+  const smtpPort = useDedicatedHrSmtp && process.env.SMTP_HR_PORT
+    ? parseInt(process.env.SMTP_HR_PORT, 10)
+    : process.env.SMTP_PORT
+      ? parseInt(process.env.SMTP_PORT, 10)
+      : 587;
+  const smtpUser = useDedicatedHrSmtp
+    ? process.env.SMTP_HR_USER?.trim()
+    : process.env.SMTP_USER?.trim();
+  const rawSmtpPass = useDedicatedHrSmtp
+    ? process.env.SMTP_HR_PASS?.trim()
+    : process.env.SMTP_PASS?.trim();
   const smtpPass =
     smtpHost && smtpHost.includes("gmail") && rawSmtpPass
       ? rawSmtpPass.replace(/\s+/g, "")
       : rawSmtpPass;
-  const defaultFrom = process.env.SMTP_FROM?.trim() || "PSPK Rekrutmen <rekrutmen@pspk.id>";
-  const fromHeader = senderName
-    ? `"${senderName.replace(/[\r\n"]/g, "")} - PSPK" <${
-        defaultFrom.match(/<([^>]+)>/)?.[1] || "no-reply@pspk.id"
-      }>`
-    : defaultFrom;
+
+  const baseFrom = useDedicatedHrSmtp
+    ? process.env.SMTP_HR_FROM?.trim() ||
+      `Tim HR PSPK <${smtpUser || "hr@pspk.id"}>`
+    : process.env.SMTP_FROM?.trim() || "PSPK HRIS Notification <no-reply@pspk.id>";
+
+  const fromEmailAddr = extractEmailAddress(baseFrom) || "no-reply@pspk.id";
+  const cleanDisplayName = (
+    replyToMode === "ORGANIZATION_HR"
+      ? "Tim Rekrutmen & HR PSPK"
+      : replyToMode === "NO_REPLY"
+        ? "PSPK Rekrutmen"
+        : senderName
+          ? `${senderName.replace(/[\r\n"\\<>]/g, "").trim()} - PSPK`
+          : "Tim HR PSPK"
+  ).trim();
+  const fromHeader = `"${cleanDisplayName}" <${fromEmailAddr}>`;
+
+  const cleanReplyEmail = replyTo?.trim();
+  let effectiveReplyToHeader: string | undefined;
+  let replyNoticeHtml = "";
+  let replyNoticeText = "";
+
+  if (replyToMode === "NO_REPLY") {
+    effectiveReplyToHeader = `"PSPK Rekrutmen (No Reply)" <${fromEmailAddr}>`;
+    replyNoticeHtml = `
+      <div style="margin-top:22px;padding:12px 14px;border-radius:8px;background-color:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;color:#475569;line-height:1.5;">
+        <strong>Pemberitahuan:</strong> Email ini dikirimkan satu arah oleh sistem resmi PSPK (${escapeHtmlBasic(fromEmailAddr)}). Mohon tidak membalas langsung ke alamat email ini.
+      </div>
+    `;
+    replyNoticeText = `\n\nPemberitahuan: Email ini bersifat satu arah (${fromEmailAddr}). Mohon tidak membalas langsung ke alamat ini.`;
+  } else if (replyToMode === "ORGANIZATION_HR") {
+    const hrEmail = cleanReplyEmail || "hr@pspk.id";
+    effectiveReplyToHeader = `"Tim People & Culture (HR) PSPK" <${hrEmail}>`;
+    replyNoticeHtml = `
+      <div style="margin-top:22px;padding:12px 14px;border-radius:8px;background-color:#f0fdf4;border:1px solid #bbf7d0;font-size:12.5px;color:#166534;line-height:1.5;">
+        <strong>Balasan &amp; Pertanyaan:</strong> Silakan balas langsung (<em>Reply</em>) email ini untuk terhubung dengan <strong>Tim HR PSPK</strong> (${escapeHtmlBasic(hrEmail)}).
+      </div>
+    `;
+    replyNoticeText = `\n\nBalasan & Pertanyaan: Silakan balas langsung email ini untuk terhubung dengan Tim HR PSPK (${hrEmail}).`;
+  } else if (cleanReplyEmail) {
+    effectiveReplyToHeader = `"${cleanDisplayName}" <${cleanReplyEmail}>`;
+    replyNoticeHtml = `
+      <div style="margin-top:22px;padding:12px 14px;border-radius:8px;background-color:#f0fdf4;border:1px solid #bbf7d0;font-size:12.5px;color:#166534;line-height:1.5;">
+        <strong>Balasan &amp; Pertanyaan:</strong> Silakan balas langsung (<em>Reply</em>) email ini untuk terhubung dengan <strong>${escapeHtmlBasic(senderName || "Tim PSPK")}</strong> (${escapeHtmlBasic(cleanReplyEmail)}).
+      </div>
+    `;
+    replyNoticeText = `\n\nBalasan & Pertanyaan: Silakan balas langsung email ini untuk terhubung dengan ${senderName || "Tim PSPK"} (${cleanReplyEmail}).`;
+  }
 
   const paragraphsHtml = bodyText
     .split(/\n{2,}/)
@@ -454,14 +529,17 @@ export async function sendTalentOutreachEmail(
         </div>
         <div style="padding:28px 24px;">
           ${paragraphsHtml}
+          ${replyNoticeHtml}
         </div>
         <div style="background-color:#f1f5f9;padding:16px 24px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;">
-          Email ini dikirim kepada ${escapeHtmlBasic(candidateName)} oleh Tim PSPK.
+          Email ini dikirim kepada ${escapeHtmlBasic(candidateName)} oleh Sistem Rekrutmen PSPK (${escapeHtmlBasic(fromEmailAddr)}).
         </div>
       </div>
     </body>
     </html>
   `;
+
+  const finalPlainText = `${bodyText}${replyNoticeText}`;
 
   if (smtpHost && smtpUser && smtpPass) {
     try {
@@ -478,12 +556,18 @@ export async function sendTalentOutreachEmail(
       await transporter.sendMail({
         from: fromHeader,
         to,
-        ...(replyTo ? { replyTo } : {}),
+        ...(effectiveReplyToHeader ? { replyTo: effectiveReplyToHeader } : {}),
         subject,
-        text: bodyText,
+        text: finalPlainText,
         html: htmlContent,
         headers: {
           "X-Mailer": "PSPK-HRIS-TalentMailer",
+          ...(replyToMode === "NO_REPLY"
+            ? {
+                "Auto-Submitted": "auto-generated",
+                "X-Auto-Response-Suppress": "OOF, AutoReply",
+              }
+            : {}),
         },
       });
 
@@ -508,10 +592,12 @@ export async function sendTalentOutreachEmail(
 ================================================================================
 📧 [SIMULASI EMAIL CV VAULT / REKRUTMEN PSPK]
 --------------------------------------------------------------------------------
-Kepada  : ${candidateName} <${to}>
-Subjek  : ${subject}
-Isi     :
-${bodyText}
+Dari     : ${fromHeader}
+Balas Ke : ${effectiveReplyToHeader || "-"} (Mode: ${replyToMode})
+Kepada   : ${candidateName} <${to}>
+Subjek   : ${subject}
+Isi      :
+${finalPlainText}
 ================================================================================
   `);
 

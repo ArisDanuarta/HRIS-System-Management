@@ -179,6 +179,10 @@ export const sendCandidateEmailSchema = z.object({
   subject: z.string().trim().min(3, "Subjek email minimal 3 karakter.").max(200),
   body: z.string().trim().min(5, "Isi email minimal 5 karakter.").max(10000),
   outcome: z.enum(CONTACT_OUTCOME_VALUES).optional().nullable(),
+  replyToMode: z
+    .enum(["ORGANIZATION_HR", "SENDER_PERSONAL", "NO_REPLY"])
+    .optional()
+    .default("ORGANIZATION_HR"),
 });
 
 export const bulkEmailCandidatesSchema = z.object({
@@ -192,6 +196,10 @@ export const bulkEmailCandidatesSchema = z.object({
   subject: z.string().trim().min(3, "Subjek email minimal 3 karakter.").max(200),
   body: z.string().trim().min(5, "Isi email minimal 5 karakter.").max(10000),
   positionLabel: z.string().trim().max(150).optional().nullable(),
+  replyToMode: z
+    .enum(["ORGANIZATION_HR", "SENDER_PERSONAL", "NO_REPLY"])
+    .optional()
+    .default("ORGANIZATION_HR"),
 });
 
 export const toggleDoNotContactSchema = z.object({

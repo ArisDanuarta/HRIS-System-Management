@@ -154,6 +154,14 @@ export const DEFAULT_CONSENT_TEXT =
 
 export const DEFAULT_RECRUITMENT_CONTACT_EMAIL = "hr@pspk.id";
 
+export const TALENT_EMAIL_REPLY_MODES = [
+  "ORGANIZATION_HR",
+  "SENDER_PERSONAL",
+  "NO_REPLY",
+] as const;
+
+export type TalentEmailReplyMode = (typeof TALENT_EMAIL_REPLY_MODES)[number];
+
 export const DEFAULT_RECRUITMENT_POSITIONS = [
   "Peneliti Kebijakan Pendidikan",
   "Analis Data & Riset Kuantitatif",
