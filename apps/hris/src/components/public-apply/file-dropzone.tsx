@@ -30,6 +30,13 @@ const ACCEPTED_MIME_TYPES = new Set([
 ]);
 const ACCEPTED_EXT_REGEX = /\.(pdf|jpe?g|png|webp)$/i;
 
+let fileSequence = 0;
+
+function createSelectedFileId(category: string, fileName: string): string {
+  fileSequence += 1;
+  return `${category}-${fileName}-${fileSequence}`;
+}
+
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -91,7 +98,7 @@ export function FileDropzone({
         return;
       }
       added.push({
-        id: `${category}-${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: createSelectedFileId(category, file.name),
         category,
         title: (CANDIDATE_DOC_CATEGORY_LABELS as Record<string, string>)[category] || file.name,
         file,
