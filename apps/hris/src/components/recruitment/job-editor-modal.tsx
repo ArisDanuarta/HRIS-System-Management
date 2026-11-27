@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import { X, AlertTriangle, Save } from "lucide-react";
 import {
   DEFAULT_JOB_FORM_SCHEMA,
@@ -53,6 +53,14 @@ export function JobEditorModal({
   const isEditing = Boolean(job);
   const [isPending, startTransition] = useTransition();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const [title, setTitle] = useState(job?.title || "");
   const [slug, setSlug] = useState(job?.slug || "");
@@ -133,6 +141,9 @@ export function JobEditorModal({
 
   return (
     <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs sm:p-4"
       role="dialog"
       aria-modal="true"

@@ -142,6 +142,15 @@ export function ApplicationsBoard({
     return () => clearTimeout(timer);
   }, [searchQuery, debouncedQuery, reloadBoard]);
 
+  useEffect(() => {
+    if (!rejectPrompt) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRejectPrompt(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [rejectPrompt]);
+
   const handleSingleStageMove = (app: ApplicationBoardItem, nextStage: string) => {
     if (nextStage === "REJECTED") {
       setRejectReason(DEFAULT_REJECTION_REASONS[0]);
@@ -373,6 +382,9 @@ export function ApplicationsBoard({
       {/* Modal Alasan Tidak Lanjut */}
       {rejectPrompt && (
         <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRejectPrompt(null);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
@@ -458,14 +470,14 @@ export function ApplicationsBoard({
 
       {/* DESKTOP KANBAN VIEW */}
       {viewMode === "kanban" && (
-        <div className="hidden md:grid md:grid-cols-3 xl:grid-cols-6 gap-3 items-start">
+        <div className="hidden md:flex md:gap-3 md:overflow-x-auto md:pb-2 xl:grid xl:grid-cols-6 xl:overflow-visible items-start">
           {APPLICATION_BOARD_STAGES.map((stage) => {
             const stageApps = board.items.filter((i) => i.stage === stage);
             const count = board.countsByStage[stage] ?? stageApps.length;
             return (
               <div
                 key={stage}
-                className="bg-slate-100/70 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-2.5 min-h-[320px]"
+                className="bg-slate-100/70 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-2.5 min-h-[340px] md:w-[270px] md:shrink-0 xl:w-auto xl:shrink"
               >
                 <div className="flex items-center justify-between gap-1 px-1">
                   <span
@@ -608,6 +620,7 @@ export function ApplicationsBoard({
                           }
                           onChange={toggleSelectAllVisible}
                           aria-label="Pilih semua baris"
+                          className="w-4 h-4 rounded border-slate-300 text-[#102E50] accent-[#102E50] cursor-pointer"
                         />
                       </th>
                     )}
@@ -629,6 +642,7 @@ export function ApplicationsBoard({
                             checked={selectedIds.includes(app.id)}
                             onChange={() => toggleSelect(app.id)}
                             aria-label={`Pilih ${app.candidateName}`}
+                            className="w-4 h-4 rounded border-slate-300 text-[#102E50] accent-[#102E50] cursor-pointer"
                           />
                         </td>
                       )}
@@ -671,7 +685,7 @@ export function ApplicationsBoard({
                         <button
                           type="button"
                           onClick={() => onSelectApplication(app.id)}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#102E50] hover:bg-slate-100 cursor-pointer"
+                          className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#102E50] hover:bg-slate-100 cursor-pointer transition-colors"
                         >
                           Tinjau
                         </button>

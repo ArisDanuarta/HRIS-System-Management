@@ -22,6 +22,14 @@ export function JobQrModal({ title, slug, baseOrigin, onClose }: JobQrModalProps
   const applyUrl = `${origin.replace(/\/+$/, "")}/lamar/${slug}`;
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
     let active = true;
     QRCode.toDataURL(applyUrl, {
       width: 320,
@@ -54,6 +62,9 @@ export function JobQrModal({ title, slug, baseOrigin, onClose }: JobQrModalProps
 
   return (
     <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"

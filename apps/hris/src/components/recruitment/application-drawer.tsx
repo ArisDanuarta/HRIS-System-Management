@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useTransition } from "react";
+import React, { useEffect, useId, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   X,
@@ -88,6 +88,7 @@ export function ApplicationDrawer({
   onMarkedRead,
   onNotify,
 }: ApplicationDrawerProps) {
+  const uid = useId();
   const [detail, setDetail] = useState<ApplicationDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -155,6 +156,19 @@ export function ApplicationDrawer({
       active = false;
     };
   }, [applicationId, onMarkedRead]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (previewDoc) {
+        setPreviewDoc(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewDoc, onClose]);
 
   const applyEmailTemplate = (
     key: "received" | "interview" | "rejected" | "outreach" | "custom",
@@ -300,6 +314,9 @@ export function ApplicationDrawer({
 
   return (
     <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
@@ -649,21 +666,39 @@ export function ApplicationDrawer({
                         hrEmail={contactEmail}
                         personalEmail={currentUserEmail}
                       />
-                      <input
-                        type="text"
-                        required
-                        value={emailSubject}
-                        onChange={(e) => setEmailSubject(e.target.value)}
-                        placeholder="Subjek email..."
-                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-                      />
-                      <textarea
-                        rows={5}
-                        required
-                        value={emailBody}
-                        onChange={(e) => setEmailBody(e.target.value)}
-                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-                      />
+                      <div className="space-y-1">
+                        <label
+                          htmlFor={`${uid}-email-subject`}
+                          className="block text-[11px] font-semibold text-slate-700"
+                        >
+                          Subjek Email
+                        </label>
+                        <input
+                          id={`${uid}-email-subject`}
+                          type="text"
+                          required
+                          value={emailSubject}
+                          onChange={(e) => setEmailSubject(e.target.value)}
+                          placeholder="Subjek email..."
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label
+                          htmlFor={`${uid}-email-body`}
+                          className="block text-[11px] font-semibold text-slate-700"
+                        >
+                          Isi Pesan
+                        </label>
+                        <textarea
+                          id={`${uid}-email-body`}
+                          rows={5}
+                          required
+                          value={emailBody}
+                          onChange={(e) => setEmailBody(e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
                       <div className="flex justify-end">
                         <button
                           type="submit"
@@ -703,10 +738,14 @@ export function ApplicationDrawer({
                   >
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <label className="block font-semibold text-slate-700 mb-1">
-                          Tanggal & Jam *
+                        <label
+                          htmlFor={`${uid}-interview-at`}
+                          className="block font-semibold text-slate-700 mb-1"
+                        >
+                          Tanggal &amp; Jam *
                         </label>
                         <input
+                          id={`${uid}-interview-at`}
                           type="datetime-local"
                           required
                           value={interviewAt}
@@ -715,10 +754,14 @@ export function ApplicationDrawer({
                         />
                       </div>
                       <div>
-                        <label className="block font-semibold text-slate-700 mb-1">
+                        <label
+                          htmlFor={`${uid}-interviewer`}
+                          className="block font-semibold text-slate-700 mb-1"
+                        >
                           Pewawancara *
                         </label>
                         <select
+                          id={`${uid}-interviewer`}
                           required
                           value={interviewerId}
                           onChange={(e) => setInterviewerId(e.target.value)}
@@ -735,10 +778,14 @@ export function ApplicationDrawer({
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                       <div className="sm:col-span-2">
-                        <label className="block font-semibold text-slate-700 mb-1">
+                        <label
+                          htmlFor={`${uid}-interview-notes`}
+                          className="block font-semibold text-slate-700 mb-1"
+                        >
                           Catatan / Tautan Rapat
                         </label>
                         <input
+                          id={`${uid}-interview-notes`}
                           type="text"
                           value={interviewNotes}
                           onChange={(e) => setInterviewNotes(e.target.value)}
@@ -747,10 +794,14 @@ export function ApplicationDrawer({
                         />
                       </div>
                       <div>
-                        <label className="block font-semibold text-slate-700 mb-1">
+                        <label
+                          htmlFor={`${uid}-interview-score`}
+                          className="block font-semibold text-slate-700 mb-1"
+                        >
                           Skor (0-100)
                         </label>
                         <input
+                          id={`${uid}-interview-score`}
                           type="number"
                           min={0}
                           max={100}
@@ -868,9 +919,12 @@ export function ApplicationDrawer({
         </div>
       </div>
 
-      {/* Inline Document Preview Modal */}
+              {/* Inline Document Preview Modal */}
       {previewDoc && (
         <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewDoc(null);
+          }}
           className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 backdrop-blur-xs sm:p-6"
           role="dialog"
           aria-modal="true"
