@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useId, useState, useTransition } from "react";
 import { X, Mail, AlertTriangle, AlertCircle } from "lucide-react";
 import { UnifiedTalentItem } from "@/server/queries/talent-pool.queries";
 import { bulkEmailCandidatesAction } from "@/server/actions/talent-pool.actions";
@@ -26,12 +26,21 @@ export function BulkEmailDialog({
   const excludedCount = selectedCandidates.filter((c) => c.doNotContact).length;
   const eligibleCount = selectedCandidates.length - excludedCount;
 
+  const formId = useId();
   const [replyToMode, setReplyToMode] = useState<TalentEmailReplyMode>("ORGANIZATION_HR");
   const [positionLabel, setPositionLabel] = useState("");
   const [subject, setSubject] = useState<string>(CV_VAULT_COPY.bulkEmail.defaultSubject);
   const [body, setBody] = useState<string>(CV_VAULT_COPY.bulkEmail.defaultBody);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +67,14 @@ export function BulkEmailDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+    >
       <div className="bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 max-h-[92dvh] flex flex-col overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
           <div className="flex items-center gap-2">
@@ -80,7 +96,7 @@ export function BulkEmailDialog({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+        <form id={formId} onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {excludedCount > 0 && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
@@ -157,13 +173,9 @@ export function BulkEmailDialog({
             {CV_VAULT_COPY.actions.cancel}
           </button>
           <button
-            type="button"
+            type="submit"
+            form={formId}
             disabled={isPending || eligibleCount === 0}
-            onClick={(e) => {
-              const form = (e.currentTarget.closest(".fixed")?.querySelector("form") ??
-                null) as HTMLFormElement | null;
-              form?.requestSubmit();
-            }}
             className="px-5 py-2 rounded-xl bg-[#102E50] hover:bg-[#0c233d] disabled:opacity-50 text-xs font-semibold text-white cursor-pointer min-h-[42px]"
           >
             {isPending ? "Mengirim..." : `Kirim ke ${eligibleCount} Orang`}

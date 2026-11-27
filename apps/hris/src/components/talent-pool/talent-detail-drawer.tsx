@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   X,
@@ -100,6 +100,23 @@ export function TalentDetailDrawer({
   );
   const [unblockReason, setUnblockReason] = useState("");
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (confirmAction) {
+        setConfirmAction(null);
+      } else if (contactModalMode) {
+        setContactModalMode(null);
+      } else if (previewDoc) {
+        setPreviewDoc(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmAction, contactModalMode, previewDoc, onClose]);
 
   const [mountNowMs] = useState<number>(() => Date.now());
   const isCandidate = detail?.sourceType === "CANDIDATE";
@@ -1001,7 +1018,14 @@ export function TalentDetailDrawer({
 
       {/* Dialog Konfirmasi Arsip / Purge / Cabut DoNotContact */}
       {detail && isCandidate && confirmAction && (
-        <div className="fixed inset-0 z-[70] bg-slate-950/60 flex items-center justify-center p-4">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmAction(null);
+          }}
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
             <h3 className="text-base font-bold text-[#102E50] font-heading">
               {confirmAction === "archive"

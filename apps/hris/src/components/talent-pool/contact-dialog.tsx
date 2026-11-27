@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import { X, Send, MessageSquarePlus, AlertCircle } from "lucide-react";
 import {
   CONTACT_CHANNEL_LABELS,
@@ -56,6 +56,14 @@ export function ContactDialog({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -92,11 +100,24 @@ export function ContactDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+    >
       <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
           <div className="flex items-center gap-2">
-            {mode === "email" ? (
+            {mode === "log" && defaultChannel === "WHATSAPP" && (
+            <p className="text-[11px] text-[#334e68] bg-[#f0f4f8] border border-[#d9e2ec] rounded-xl px-3 py-2">
+              Tab WhatsApp dibuka terpisah. Catat ringkasan hasil komunikasi Anda di sini setelah menghubungi kandidat.
+            </p>
+          )}
+
+          {mode === "email" ? (
               <Send className="w-4 h-4 text-[#102E50]" />
             ) : (
               <MessageSquarePlus className="w-4 h-4 text-[#102E50]" />
@@ -123,6 +144,12 @@ export function ContactDialog({
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
+          )}
+
+          {mode === "log" && defaultChannel === "WHATSAPP" && (
+            <p className="text-[11px] text-[#334e68] bg-[#f0f4f8] border border-[#d9e2ec] rounded-xl px-3 py-2">
+              Tab WhatsApp dibuka terpisah. Catat ringkasan hasil komunikasi Anda di sini setelah menghubungi kandidat.
+            </p>
           )}
 
           {mode === "email" ? (

@@ -176,7 +176,7 @@ export function TalentTable({
                   checked={allOnPageSelected}
                   onChange={onToggleSelectAll}
                   aria-label="Pilih semua pada halaman ini"
-                  className="w-4 h-4 rounded border-slate-300 text-[#102E50] cursor-pointer"
+                  className="w-4 h-4 rounded border-slate-300 text-[#102E50] accent-[#102E50] cursor-pointer"
                 />
               </th>
               <th className="py-3 px-3">Nama &amp; Sumber</th>
@@ -185,7 +185,8 @@ export function TalentTable({
               <th className="py-3 px-3">Pengalaman</th>
               <th className="py-3 px-3">Berkas</th>
               <th className="py-3 px-3">Hasil / Status</th>
-              <th className="py-3 pl-3 pr-4">Dihubungi</th>
+              <th className="py-3 px-3">Dihubungi</th>
+              <th className="py-3 pl-2 pr-4 text-right">Aksi</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
@@ -202,18 +203,20 @@ export function TalentTable({
                   }`}
                 >
                   <td
-                    className="py-3.5 pl-4 pr-2 align-top"
+                    className="p-0 align-top"
                     onClick={(e) => {
                       e.stopPropagation();
                     }}
                   >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => onToggleSelect(item)}
-                      aria-label={`Pilih ${item.fullName}`}
-                      className="w-4 h-4 rounded border-slate-300 text-[#102E50] cursor-pointer mt-0.5"
-                    />
+                    <label className="flex items-start justify-center py-4 pl-4 pr-2.5 cursor-pointer h-full">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => onToggleSelect(item)}
+                        aria-label={`Pilih ${item.fullName}`}
+                        className="w-4 h-4 rounded border-slate-300 text-[#102E50] accent-[#102E50] cursor-pointer mt-0.5"
+                      />
+                    </label>
                   </td>
 
                   <td className="py-3.5 px-3 align-top">
@@ -326,7 +329,7 @@ export function TalentTable({
                     </div>
                   </td>
 
-                  <td className="py-3.5 pl-3 pr-4 align-top whitespace-nowrap">
+                  <td className="py-3.5 px-3 align-top whitespace-nowrap">
                     {item.contactStatus === "DO_NOT_CONTACT" ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#A8281C]">
                         <Ban className="w-3.5 h-3.5" />
@@ -340,6 +343,19 @@ export function TalentTable({
                     ) : (
                       <span className="text-[11px] text-slate-400">Belum pernah</span>
                     )}
+                  </td>
+
+                  <td
+                    className="py-3.5 pl-2 pr-4 align-top text-right whitespace-nowrap"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenDetail(item.sourceType, item.id)}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-[#102E50] cursor-pointer transition-colors"
+                    >
+                      Lihat
+                    </button>
                   </td>
                 </tr>
               );
@@ -370,7 +386,7 @@ export function TalentTable({
                     onClick={(e) => e.stopPropagation()}
                     onChange={() => onToggleSelect(item)}
                     aria-label={`Pilih ${item.fullName}`}
-                    className="w-5 h-5 rounded border-slate-300 text-[#102E50] mt-0.5 shrink-0"
+                    className="w-5 h-5 rounded border-slate-300 text-[#102E50] accent-[#102E50] mt-0.5 shrink-0"
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
