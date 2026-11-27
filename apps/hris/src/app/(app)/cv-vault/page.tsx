@@ -37,7 +37,9 @@ interface CvVaultPageProps {
     appResult?: string;
     applied?: string;
     skills?: string;
+    domains?: string;
     docs?: string;
+    sort?: string;
     page?: string;
   }>;
 }
@@ -111,7 +113,9 @@ export default async function CvVaultPage({ searchParams }: CvVaultPageProps) {
     lastApplicationResult: sp.appResult || "ALL",
     appliedEver: sp.applied || "ALL",
     skills: sp.skills ? sp.skills.split(",").filter(Boolean) : [],
+    domains: sp.domains ? sp.domains.split(",").filter(Boolean) : [],
     docCategories: sp.docs ? sp.docs.split(",").filter(Boolean) : [],
+    sortBy: sp.sort || "RECENT",
     page: sp.page || 1,
     pageSize: 20,
   });

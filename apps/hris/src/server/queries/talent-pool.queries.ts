@@ -5,6 +5,20 @@ import { TalentPoolFilterInput, talentPoolFilterSchema } from "../schemas/talent
 
 export type TalentSourceType = "CANDIDATE" | "EMPLOYEE";
 
+export interface UnifiedTalentExperiencePreview {
+  companyName: string;
+  jobTitle: string;
+  startDate: string | null;
+  endDate: string | null;
+  isCurrent: boolean;
+}
+
+export type TalentSearchMatchSource =
+  | "PROFILE"
+  | "WORK_EXPERIENCE"
+  | "SKILLS_DOMAINS"
+  | "CV_DOCUMENT";
+
 export interface UnifiedTalentItem {
   id: string;
   sourceType: TalentSourceType;
@@ -13,6 +27,11 @@ export interface UnifiedTalentItem {
   email: string;
   phone: string | null;
   headline: string | null;
+  currentRole: string | null;
+  currentCompany: string | null;
+  recentExperiences: UnifiedTalentExperiencePreview[];
+  matchedIn: TalentSearchMatchSource[];
+  matchSnippet: string | null;
   statusBadge: string;
   highestEducation: string | null;
   institution: string | null;
@@ -159,6 +178,14 @@ type RawDirectoryRow = {
   email: string;
   phone: string | null;
   headline: string | null;
+  current_role: string | null;
+  current_company: string | null;
+  recent_experiences: unknown;
+  matched_profile: boolean;
+  matched_experience: boolean;
+  matched_skills: boolean;
+  matched_cv: boolean;
+  match_snippet: string | null;
   status_badge: string;
   highest_education: string | null;
   institution: string | null;
@@ -188,6 +215,60 @@ const SAFE_DOC_CATEGORIES_SQL = Prisma.join(
   TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES.map((c) => Prisma.sql`${c}`),
 );
 
+function parseRecentExperiences(raw: unknown): UnifiedTalentExperiencePreview[] {
+  if (!Array.isArray(raw)) return [];
+  const parsed: UnifiedTalentExperiencePreview[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const obj = entry as Record<string, unknown>;
+    const companyName = typeof obj.companyName === "string" ? obj.companyName.trim() : "";
+    const jobTitle = typeof obj.jobTitle === "string" ? obj.jobTitle.trim() : "";
+    if (!companyName && !jobTitle) continue;
+    parsed.push({
+      companyName: companyName || "-",
+      jobTitle: jobTitle || "-",
+      startDate: typeof obj.startDate === "string" ? obj.startDate : null,
+      endDate: typeof obj.endDate === "string" ? obj.endDate : null,
+      isCurrent: Boolean(obj.isCurrent),
+    });
+  }
+  return parsed;
+}
+
+function buildMatchSources(
+  row: Pick<
+    RawDirectoryRow,
+    "matched_profile" | "matched_experience" | "matched_skills" | "matched_cv"
+  >,
+): TalentSearchMatchSource[] {
+  const sources: TalentSearchMatchSource[] = [];
+  if (row.matched_experience) sources.push("WORK_EXPERIENCE");
+  if (row.matched_cv) sources.push("CV_DOCUMENT");
+  if (row.matched_skills) sources.push("SKILLS_DOMAINS");
+  if (row.matched_profile) sources.push("PROFILE");
+  return sources;
+}
+
+function formatMatchSnippet(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  return cleaned.length >= 135 ? `...${cleaned}...` : cleaned;
+}
+
+function resolveOrderBySql(
+  sortBy: TalentPoolFilterInput["sortBy"],
+  hasSearch: boolean,
+): Prisma.Sql {
+  if (sortBy === "EXPERIENCE_DESC") {
+    return Prisma.sql`ORDER BY COALESCE(years_of_experience, -1) DESC, updated_at DESC, full_name ASC`;
+  }
+  if (sortBy === "RELEVANCE" && hasSearch) {
+    return Prisma.sql`ORDER BY relevance_score DESC, COALESCE(years_of_experience, -1) DESC, updated_at DESC, full_name ASC`;
+  }
+  return Prisma.sql`ORDER BY updated_at DESC, full_name ASC`;
+}
+
 /**
  * Mengambil direktori terpadu CV Vault (Pelamar + Pegawai Aktif + Alumni PSPK)
  * dengan paginasi sisi server menggunakan UNION ALL dan filter kualifikasi.
@@ -205,12 +286,14 @@ export async function getTalentPoolDirectory(
     education,
     experienceBucket,
     skills,
+    domains,
     docCategories,
     status,
     contactStatus,
     retentionFilter,
     lastApplicationResult,
     appliedEver,
+    sortBy,
     page,
     pageSize,
   } = params;
@@ -264,9 +347,12 @@ export async function getTalentPoolDirectory(
     conditions.push(Prisma.sql`years_of_experience > 5`);
   }
 
-  // Filter tag keahlian (semua tag yang dipilih harus ada)
+  // Filter tag keahlian & bidang (semua tag yang dipilih harus ada)
   if (skills.length > 0) {
     conditions.push(Prisma.sql`skills @> ${skills}::text[]`);
+  }
+  if (domains.length > 0) {
+    conditions.push(Prisma.sql`domains @> ${domains}::text[]`);
   }
 
   // Filter ketersediaan berkas
@@ -305,12 +391,14 @@ export async function getTalentPoolDirectory(
     conditions.push(Prisma.sql`last_application_at IS NULL`);
   }
 
-  // Pencarian teks (metadata + FTS/ILIKE di isi berkas PDF)
+  // Pencarian teks (metadata + karir/pengalaman + FTS/ILIKE di isi berkas PDF)
   if (hasSearch) {
     conditions.push(Prisma.sql`(
       full_name ILIKE ${likePattern}
       OR email ILIKE ${likePattern}
       OR COALESCE(headline, '') ILIKE ${likePattern}
+      OR COALESCE(current_role, '') ILIKE ${likePattern}
+      OR COALESCE(current_company, '') ILIKE ${likePattern}
       OR COALESCE(institution, '') ILIKE ${likePattern}
       OR COALESCE(major, '') ILIKE ${likePattern}
       OR COALESCE(applied_or_last_position, '') ILIKE ${likePattern}
@@ -323,6 +411,7 @@ export async function getTalentPoolDirectory(
   }
 
   const whereSql = Prisma.join(conditions, " AND ");
+  const orderBySql = resolveOrderBySql(sortBy, hasSearch);
   const excludeLinkedInCandidateBranch = source === "ALL";
 
   const rows = await prisma.$queryRaw<RawDirectoryRow[]>(Prisma.sql`
@@ -338,6 +427,8 @@ export async function getTalentPoolDirectory(
           NULLIF(c.headline, ''),
           NULLIF(concat_ws(' • ', NULLIF(c.current_title, ''), NULLIF(c.current_company, '')), '')
         ) AS headline,
+        c.current_title AS current_role,
+        c.current_company AS current_company,
         c.availability_status::text AS status_badge,
         c.highest_education::text AS highest_education,
         c.institution,
@@ -402,9 +493,21 @@ export async function getTalentPoolDirectory(
         c.retention_until,
         c.linked_employee_id,
         c.updated_at,
-        COALESCE(
-          (SELECT string_agg(we.company_name || ' ' || we.job_title, ' ') FROM hris.candidate_work_experiences we WHERE we.candidate_id = c.id),
-          ''
+        concat_ws(
+          ' ',
+          COALESCE(c.current_company, ''),
+          COALESCE(c.current_title, ''),
+          COALESCE(
+            (
+              SELECT string_agg(
+                we.company_name || ' ' || we.job_title || ' ' || COALESCE(we.description, ''),
+                ' '
+              )
+              FROM hris.candidate_work_experiences we
+              WHERE we.candidate_id = c.id
+            ),
+            ''
+          )
         ) AS searchable_companies,
         COALESCE(
           (SELECT string_agg(COALESCE(cd.extracted_text, ''), ' ') FROM hris.candidate_documents cd WHERE cd.candidate_id = c.id),
@@ -426,6 +529,8 @@ export async function getTalentPoolDirectory(
         e.work_email AS email,
         e.phone,
         NULLIF(concat_ws(' • ', p.title, d.name), '') AS headline,
+        p.title AS current_role,
+        COALESCE(NULLIF(concat_ws(' • ', 'PSPK', d.name), ''), 'PSPK') AS current_company,
         e.status::text AS status_badge,
         (
           SELECT edu.level::text
@@ -526,9 +631,22 @@ export async function getTalentPoolDirectory(
         NULL::timestamptz AS retention_until,
         e.id AS linked_employee_id,
         e.updated_at,
-        COALESCE(
-          (SELECT string_agg(we.company_name || ' ' || we.job_title, ' ') FROM hris.employee_work_experiences we WHERE we.employee_id = e.id),
-          ''
+        concat_ws(
+          ' ',
+          'PSPK',
+          COALESCE(p.title, ''),
+          COALESCE(d.name, ''),
+          COALESCE(
+            (
+              SELECT string_agg(
+                we.company_name || ' ' || we.job_title || ' ' || COALESCE(we.description, ''),
+                ' '
+              )
+              FROM hris.employee_work_experiences we
+              WHERE we.employee_id = e.id
+            ),
+            ''
+          )
         ) AS searchable_companies,
         COALESCE(
           (
@@ -550,42 +668,197 @@ export async function getTalentPoolDirectory(
       SELECT * FROM employee_rows
     ),
     filtered AS (
-      SELECT * FROM combined WHERE ${whereSql}
+      SELECT
+        *,
+        (${hasSearch} AND (
+          full_name ILIKE ${likePattern}
+          OR email ILIKE ${likePattern}
+          OR COALESCE(headline, '') ILIKE ${likePattern}
+          OR COALESCE(institution, '') ILIKE ${likePattern}
+          OR COALESCE(major, '') ILIKE ${likePattern}
+          OR COALESCE(applied_or_last_position, '') ILIKE ${likePattern}
+        )) AS matched_profile,
+        (${hasSearch} AND searchable_companies ILIKE ${likePattern}) AS matched_experience,
+        (${hasSearch} AND (
+          array_to_string(skills, ' ') ILIKE ${likePattern}
+          OR array_to_string(domains, ' ') ILIKE ${likePattern}
+        )) AS matched_skills,
+        (${hasSearch} AND (
+          searchable_doc_text @@ plainto_tsquery('indonesian', ${searchKeyword})
+          OR searchable_doc_text ILIKE ${likePattern}
+        )) AS matched_cv,
+        (
+          CASE WHEN ${hasSearch} THEN (
+            (CASE WHEN searchable_companies ILIKE ${likePattern} THEN 4 ELSE 0 END)
+            + (CASE WHEN (
+                full_name ILIKE ${likePattern}
+                OR COALESCE(current_role, '') ILIKE ${likePattern}
+                OR COALESCE(current_company, '') ILIKE ${likePattern}
+              ) THEN 3 ELSE 0 END)
+            + (CASE WHEN (
+                array_to_string(skills, ' ') ILIKE ${likePattern}
+                OR array_to_string(domains, ' ') ILIKE ${likePattern}
+              ) THEN 2 ELSE 0 END)
+            + (CASE WHEN (
+                searchable_doc_text @@ plainto_tsquery('indonesian', ${searchKeyword})
+                OR searchable_doc_text ILIKE ${likePattern}
+              ) THEN 2 ELSE 0 END)
+          ) ELSE 0 END
+        )::int AS relevance_score
+      FROM combined
+      WHERE ${whereSql}
+    ),
+    paged AS (
+      SELECT
+        id,
+        source_type,
+        sub_source,
+        full_name,
+        email,
+        phone,
+        headline,
+        current_role,
+        current_company,
+        matched_profile,
+        matched_experience,
+        matched_skills,
+        matched_cv,
+        relevance_score,
+        status_badge,
+        highest_education,
+        institution,
+        major,
+        years_of_experience::int,
+        skills,
+        domains,
+        applied_or_last_position,
+        last_application_result,
+        last_application_at,
+        contact_status,
+        do_not_contact,
+        consent_basis,
+        document_count::int,
+        has_cv,
+        has_experience_letter,
+        has_diploma,
+        has_certificate,
+        text_unreadable_count::int,
+        retention_until,
+        linked_employee_id,
+        updated_at,
+        searchable_companies,
+        searchable_doc_text,
+        COUNT(*) OVER()::int AS total_count
+      FROM filtered
+      ${orderBySql}
+      LIMIT ${pageSize} OFFSET ${offset}
     )
     SELECT
-      id,
-      source_type,
-      sub_source,
-      full_name,
-      email,
-      phone,
-      headline,
-      status_badge,
-      highest_education,
-      institution,
-      major,
-      years_of_experience::int,
-      skills,
-      domains,
-      applied_or_last_position,
-      last_application_result,
-      last_application_at,
-      contact_status,
-      do_not_contact,
-      consent_basis,
-      document_count::int,
-      has_cv,
-      has_experience_letter,
-      has_diploma,
-      has_certificate,
-      text_unreadable_count::int,
-      retention_until,
-      linked_employee_id,
-      updated_at,
-      COUNT(*) OVER()::int AS total_count
-    FROM filtered
-    ORDER BY updated_at DESC, full_name ASC
-    LIMIT ${pageSize} OFFSET ${offset}
+      p.id,
+      p.source_type,
+      p.sub_source,
+      p.full_name,
+      p.email,
+      p.phone,
+      p.headline,
+      p.current_role,
+      p.current_company,
+      CASE
+        WHEN p.source_type = 'CANDIDATE' THEN COALESCE(
+          (
+            SELECT json_agg(row_to_json(exp_row))
+            FROM (
+              SELECT
+                we.company_name AS "companyName",
+                we.job_title AS "jobTitle",
+                to_char(we.start_date, 'YYYY-MM-DD') AS "startDate",
+                to_char(we.end_date, 'YYYY-MM-DD') AS "endDate",
+                we.is_current AS "isCurrent"
+              FROM hris.candidate_work_experiences we
+              WHERE we.candidate_id = p.id
+              ORDER BY we.is_current DESC, we.start_date DESC NULLS LAST
+              LIMIT 3
+            ) exp_row
+          ),
+          '[]'::json
+        )
+        ELSE COALESCE(
+          (
+            SELECT json_agg(row_to_json(exp_row))
+            FROM (
+              SELECT
+                we.company_name AS "companyName",
+                we.job_title AS "jobTitle",
+                to_char(we.start_date, 'YYYY-MM-DD') AS "startDate",
+                to_char(we.end_date, 'YYYY-MM-DD') AS "endDate",
+                (we.end_date IS NULL) AS "isCurrent"
+              FROM hris.employee_work_experiences we
+              WHERE we.employee_id = p.id
+              ORDER BY we.start_date DESC NULLS LAST
+              LIMIT 3
+            ) exp_row
+          ),
+          '[]'::json
+        )
+      END AS recent_experiences,
+      p.matched_profile,
+      p.matched_experience,
+      p.matched_skills,
+      p.matched_cv,
+      CASE
+        WHEN ${hasSearch} AND p.matched_cv AND p.searchable_doc_text <> '' THEN
+          CASE
+            WHEN STRPOS(LOWER(regexp_replace(p.searchable_doc_text, '\s+', ' ', 'g')), LOWER(${searchKeyword})) > 0 THEN
+              SUBSTRING(
+                regexp_replace(p.searchable_doc_text, '\s+', ' ', 'g')
+                FROM GREATEST(
+                  1,
+                  STRPOS(LOWER(regexp_replace(p.searchable_doc_text, '\s+', ' ', 'g')), LOWER(${searchKeyword})) - 40
+                )
+                FOR 140
+              )
+            ELSE LEFT(regexp_replace(p.searchable_doc_text, '\s+', ' ', 'g'), 140)
+          END
+        WHEN ${hasSearch} AND p.matched_experience AND p.searchable_companies <> '' THEN
+          CASE
+            WHEN STRPOS(LOWER(regexp_replace(p.searchable_companies, '\s+', ' ', 'g')), LOWER(${searchKeyword})) > 0 THEN
+              SUBSTRING(
+                regexp_replace(p.searchable_companies, '\s+', ' ', 'g')
+                FROM GREATEST(
+                  1,
+                  STRPOS(LOWER(regexp_replace(p.searchable_companies, '\s+', ' ', 'g')), LOWER(${searchKeyword})) - 40
+                )
+                FOR 140
+              )
+            ELSE NULL
+          END
+        ELSE NULL
+      END AS match_snippet,
+      p.status_badge,
+      p.highest_education,
+      p.institution,
+      p.major,
+      p.years_of_experience,
+      p.skills,
+      p.domains,
+      p.applied_or_last_position,
+      p.last_application_result,
+      p.last_application_at,
+      p.contact_status,
+      p.do_not_contact,
+      p.consent_basis,
+      p.document_count,
+      p.has_cv,
+      p.has_experience_letter,
+      p.has_diploma,
+      p.has_certificate,
+      p.text_unreadable_count,
+      p.retention_until,
+      p.linked_employee_id,
+      p.updated_at,
+      p.total_count
+    FROM paged p
+    ${orderBySql}
   `);
 
   const totalCount = rows[0]?.total_count ?? 0;
@@ -598,6 +871,11 @@ export async function getTalentPoolDirectory(
     email: row.email,
     phone: row.phone,
     headline: row.headline,
+    currentRole: row.current_role,
+    currentCompany: row.current_company,
+    recentExperiences: parseRecentExperiences(row.recent_experiences),
+    matchedIn: hasSearch ? buildMatchSources(row) : [],
+    matchSnippet: hasSearch ? formatMatchSnippet(row.match_snippet) : null,
     statusBadge: row.status_badge,
     highestEducation: row.highest_education,
     institution: row.institution,

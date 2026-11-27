@@ -2,8 +2,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AuthContext, ForbiddenError } from "@pspk/rbac";
 import { TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES } from "../../lib/talent-pool-constants";
 
+const { mockQueryRaw } = vi.hoisted(() => ({
+  mockQueryRaw: vi.fn(),
+}));
+
+function flattenSqlNode(node: unknown): { text: string; values: unknown[] } {
+  if (node && typeof node === "object" && "text" in node && "values" in node) {
+    return node as { text: string; values: unknown[] };
+  }
+  return { text: "?", values: [node] };
+}
+
 vi.mock("@pspk/db", () => ({
   prisma: {
+    $queryRaw: mockQueryRaw,
     candidate: {
       findFirst: vi.fn(),
     },
@@ -15,13 +27,37 @@ vi.mock("@pspk/db", () => ({
     },
   },
   Prisma: {
-    sql: vi.fn(),
-    join: vi.fn(),
+    sql: vi.fn((strings: TemplateStringsArray, ...args: unknown[]) => {
+      let text = "";
+      const values: unknown[] = [];
+      for (let i = 0; i < strings.length; i++) {
+        text += strings[i] ?? "";
+        if (i < args.length) {
+          const arg = args[i];
+          if (arg && typeof arg === "object" && "text" in arg && "values" in arg) {
+            const nested = flattenSqlNode(arg);
+            text += nested.text;
+            values.push(...nested.values);
+          } else {
+            text += "?";
+            values.push(arg);
+          }
+        }
+      }
+      return { text, values };
+    }),
+    join: vi.fn((items: unknown[], separator = ",") => {
+      const parts = items.map(flattenSqlNode);
+      return {
+        text: parts.map((p) => p.text).join(separator),
+        values: parts.flatMap((p) => p.values),
+      };
+    }),
   },
 }));
 
 import { prisma } from "@pspk/db";
-import { getTalentDetail } from "./talent-pool.queries";
+import { getTalentDetail, getTalentPoolDirectory } from "./talent-pool.queries";
 import { talentPoolFilterSchema } from "../schemas/talent-pool.schema";
 
 const opsCtxWithoutRecruitment: AuthContext = {
@@ -227,5 +263,103 @@ describe("talent-pool.queries.ts (Isolasi Data & Keamanan)", () => {
     const defaults = talentPoolFilterSchema.parse({});
     expect(defaults.lastApplicationResult).toBe("ALL");
     expect(defaults.appliedEver).toBe("ALL");
+    expect(defaults.domains).toEqual([]);
+    expect(defaults.sortBy).toBe("RECENT");
+  });
+
+  it("talentPoolFilterSchema mendukung filter domains dan sortBy pengalaman/relevansi", () => {
+    const parsed = talentPoolFilterSchema.parse({
+      domains: ["Pendidikan Dasar", "Riset Kuantitatif"],
+      sortBy: "EXPERIENCE_DESC",
+    });
+
+    expect(parsed.domains).toEqual(["Pendidikan Dasar", "Riset Kuantitatif"]);
+    expect(parsed.sortBy).toBe("EXPERIENCE_DESC");
+  });
+
+  it("getTalentPoolDirectory menyertakan jejak karir, sumber kecocokan pencarian, dan mendukung filter domains & sortBy", async () => {
+    mockQueryRaw.mockResolvedValueOnce([
+      {
+        id: "cand-karir-1",
+        source_type: "CANDIDATE",
+        sub_source: "CANDIDATE",
+        full_name: "Nadia Putri",
+        email: "nadia@example.com",
+        phone: "08123",
+        headline: "Peneliti Kebijakan • SMERU",
+        current_role: "Peneliti Kebijakan",
+        current_company: "SMERU Research Institute",
+        recent_experiences: [
+          {
+            companyName: "SMERU Research Institute",
+            jobTitle: "Peneliti Kebijakan",
+            startDate: "2022-03-01",
+            endDate: null,
+            isCurrent: true,
+          },
+          {
+            companyName: "Pusat Studi Pendidikan",
+            jobTitle: "Asisten Peneliti",
+            startDate: "2019-06-01",
+            endDate: "2022-02-01",
+            isCurrent: false,
+          },
+        ],
+        matched_profile: false,
+        matched_experience: true,
+        matched_skills: false,
+        matched_cv: true,
+        match_snippet: "Berpengalaman meneliti evaluasi kebijakan PAUD di Kemendikbudristek selama 3 tahun",
+        status_badge: "AVAILABLE",
+        highest_education: "S2",
+        institution: "Universitas Indonesia",
+        major: "Ekonomi",
+        years_of_experience: 5,
+        skills: ["Stata", "Riset Kebijakan"],
+        domains: ["Pendidikan Dasar"],
+        applied_or_last_position: "Analis Kebijakan",
+        last_application_result: "INTERVIEW",
+        last_application_at: new Date("2026-09-01"),
+        contact_status: "NEVER",
+        do_not_contact: false,
+        consent_basis: "FORM",
+        document_count: 2,
+        has_cv: true,
+        has_experience_letter: true,
+        has_diploma: false,
+        has_certificate: false,
+        text_unreadable_count: 0,
+        retention_until: null,
+        linked_employee_id: null,
+        updated_at: new Date("2026-10-01"),
+        total_count: 1,
+      },
+    ]);
+
+    const res = await getTalentPoolDirectory(
+      {
+        q: "Kemendikbudristek",
+        domains: ["Pendidikan Dasar"],
+        sortBy: "RELEVANCE",
+      },
+      opsCtxWithoutRecruitment,
+    );
+
+    expect(mockQueryRaw).toHaveBeenCalledTimes(1);
+    const sqlArg = mockQueryRaw.mock.calls[0]?.[0] as { text: string; values: unknown[] };
+    expect(sqlArg.text).toContain("domains @>");
+    expect(sqlArg.text).toContain("ORDER BY relevance_score DESC");
+    expect(sqlArg.values).toContain("%Kemendikbudristek%");
+
+    expect(res.totalCount).toBe(1);
+    expect(res.items[0]).toMatchObject({
+      fullName: "Nadia Putri",
+      currentRole: "Peneliti Kebijakan",
+      currentCompany: "SMERU Research Institute",
+      matchedIn: ["WORK_EXPERIENCE", "CV_DOCUMENT"],
+      matchSnippet:
+        "Berpengalaman meneliti evaluasi kebijakan PAUD di Kemendikbudristek selama 3 tahun",
+    });
+    expect(res.items[0]?.recentExperiences).toHaveLength(2);
   });
 });

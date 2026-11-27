@@ -146,7 +146,9 @@ export function TalentPoolView({
       if (next.lastApplicationResult !== "ALL") sp.set("appResult", next.lastApplicationResult);
       if (next.appliedEver !== "ALL") sp.set("applied", next.appliedEver);
       if (next.skills.length > 0) sp.set("skills", next.skills.join(","));
+      if (next.domains.length > 0) sp.set("domains", next.domains.join(","));
       if (next.docCategories.length > 0) sp.set("docs", next.docCategories.join(","));
+      if (next.sortBy !== "RECENT") sp.set("sort", next.sortBy);
       if (next.page > 1) sp.set("page", String(next.page));
 
       const qs = sp.toString();
@@ -194,12 +196,14 @@ export function TalentPoolView({
       education: "ALL",
       experienceBucket: "ALL",
       skills: [],
+      domains: [],
       docCategories: [],
       status: "ALL",
       contactStatus: "ALL",
       retentionFilter: "ALL",
       lastApplicationResult: "ALL",
       appliedEver: "ALL",
+      sortBy: "RECENT",
       page: 1,
       pageSize: 20,
     };
@@ -343,10 +347,13 @@ export function TalentPoolView({
     filters.education !== "ALL" ||
     filters.experienceBucket !== "ALL" ||
     filters.skills.length > 0 ||
+    filters.domains.length > 0 ||
     filters.docCategories.length > 0 ||
     filters.status !== "ALL" ||
     filters.contactStatus !== "ALL" ||
-    filters.retentionFilter !== "ALL";
+    filters.retentionFilter !== "ALL" ||
+    filters.lastApplicationResult !== "ALL" ||
+    filters.appliedEver !== "ALL";
 
   return (
     <div className="flex flex-col gap-5 w-full min-w-0 max-w-[1400px] mx-auto pb-10">

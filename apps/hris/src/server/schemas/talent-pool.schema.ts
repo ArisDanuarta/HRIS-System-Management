@@ -43,6 +43,7 @@ export const talentPoolFilterSchema = z.object({
     .optional()
     .default("ALL"),
   skills: z.array(z.string().trim().min(1)).max(20).optional().default([]),
+  domains: z.array(z.string().trim().min(1)).max(20).optional().default([]),
   docCategories: z.array(z.string().trim().min(1)).max(10).optional().default([]),
   status: z.string().trim().optional().default("ALL"),
   contactStatus: z
@@ -58,6 +59,7 @@ export const talentPoolFilterSchema = z.object({
     .optional()
     .default("ALL"),
   appliedEver: z.enum(["ALL", "YES", "NO"]).optional().default("ALL"),
+  sortBy: z.enum(["RECENT", "EXPERIENCE_DESC", "RELEVANCE"]).optional().default("RECENT"),
   page: z.coerce.number().int().min(1).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(50).optional().default(20),
 });
