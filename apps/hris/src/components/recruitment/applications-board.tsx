@@ -57,10 +57,6 @@ export function ApplicationsBoard({
 }: ApplicationsBoardProps) {
   const [board, setBoard] = useState<ApplicationsBoardData>(initialBoard);
   const [prevInitialBoard, setPrevInitialBoard] = useState(initialBoard);
-  if (initialBoard !== prevInitialBoard) {
-    setPrevInitialBoard(initialBoard);
-    setBoard(initialBoard);
-  }
 
   const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
   const [jobFilter, setJobFilter] = useState("ALL");
@@ -73,6 +69,17 @@ export function ApplicationsBoard({
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const requestSeqRef = useRef(0);
+  const hasMountedRef = useRef(false);
+
+  const hasActiveBoardFilter =
+    jobFilter !== "ALL" || unreadOnly || includeArchived || debouncedQuery.trim() !== "";
+
+  if (initialBoard !== prevInitialBoard) {
+    setPrevInitialBoard(initialBoard);
+    if (!hasActiveBoardFilter) {
+      setBoard(initialBoard);
+    }
+  }
 
   // Modal alasan "Tidak Lanjut" (satuan maupun massal)
   const [rejectPrompt, setRejectPrompt] = useState<{
@@ -144,6 +151,18 @@ export function ApplicationsBoard({
     }, 350);
     return () => clearTimeout(timer);
   }, [searchQuery, debouncedQuery, reloadBoard]);
+
+  // Saat router.refresh() memperbarui initialBoard sementara filter kustom aktif, muat ulang sesuai filter
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (hasActiveBoardFilter) {
+      reloadBoard({ page: 1 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBoard]);
 
   useEffect(() => {
     if (!rejectPrompt) return;

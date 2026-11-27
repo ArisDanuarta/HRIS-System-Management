@@ -405,7 +405,7 @@ export async function getTalentPoolDirectory(
       OR array_to_string(skills, ' ') ILIKE ${likePattern}
       OR array_to_string(domains, ' ') ILIKE ${likePattern}
       OR searchable_companies ILIKE ${likePattern}
-      OR searchable_doc_text @@ plainto_tsquery('indonesian', ${searchKeyword})
+      OR has_doc_fts_match
       OR searchable_doc_text ILIKE ${likePattern}
     )`);
   }
@@ -509,10 +509,18 @@ export async function getTalentPoolDirectory(
             ''
           )
         ) AS searchable_companies,
-        COALESCE(
-          (SELECT string_agg(COALESCE(cd.extracted_text, ''), ' ') FROM hris.candidate_documents cd WHERE cd.candidate_id = c.id),
-          ''
-        ) AS searchable_doc_text
+        CASE
+          WHEN ${hasSearch} THEN COALESCE(
+            (SELECT string_agg(COALESCE(cd.extracted_text, ''), ' ') FROM hris.candidate_documents cd WHERE cd.candidate_id = c.id),
+            ''
+          )
+          ELSE ''
+        END AS searchable_doc_text,
+        (${hasSearch} AND EXISTS (
+          SELECT 1 FROM hris.candidate_documents cd
+          WHERE cd.candidate_id = c.id
+            AND to_tsvector('indonesian', COALESCE(cd.extracted_text, '')) @@ plainto_tsquery('indonesian', ${searchKeyword})
+        )) AS has_doc_fts_match
       FROM hris.candidates c
       WHERE c.deleted_at IS NULL
         AND (${excludeLinkedInCandidateBranch} = FALSE OR c.linked_employee_id IS NULL)
@@ -648,14 +656,32 @@ export async function getTalentPoolDirectory(
             ''
           )
         ) AS searchable_companies,
-        COALESCE(
-          (
-            SELECT string_agg(COALESCE(ed.extracted_text, ''), ' ')
-            FROM hris.employee_documents ed
-            WHERE ed.employee_id = e.id AND ed.category IN (${SAFE_DOC_CATEGORIES_SQL})
-          ),
-          ''
-        ) AS searchable_doc_text
+        CASE
+          WHEN ${hasSearch} THEN COALESCE(
+            (
+              SELECT string_agg(COALESCE(ed.extracted_text, ''), ' ')
+              FROM hris.employee_documents ed
+              WHERE ed.employee_id = e.id AND ed.category IN (${SAFE_DOC_CATEGORIES_SQL})
+            ),
+            ''
+          )
+          ELSE ''
+        END AS searchable_doc_text,
+        (${hasSearch} AND (
+          EXISTS (
+            SELECT 1 FROM hris.employee_documents ed
+            WHERE ed.employee_id = e.id
+              AND ed.category IN (${SAFE_DOC_CATEGORIES_SQL})
+              AND to_tsvector('indonesian', COALESCE(ed.extracted_text, '')) @@ plainto_tsquery('indonesian', ${searchKeyword})
+          )
+          OR (
+            sc.id IS NOT NULL AND EXISTS (
+              SELECT 1 FROM hris.candidate_documents cd
+              WHERE cd.candidate_id = sc.id
+                AND to_tsvector('indonesian', COALESCE(cd.extracted_text, '')) @@ plainto_tsquery('indonesian', ${searchKeyword})
+            )
+          )
+        )) AS has_doc_fts_match
       FROM hris.employees e
       LEFT JOIN hris.positions p ON p.id = e.current_position_id
       LEFT JOIN hris.departments d ON d.id = e.current_department_id
@@ -684,7 +710,7 @@ export async function getTalentPoolDirectory(
           OR array_to_string(domains, ' ') ILIKE ${likePattern}
         )) AS matched_skills,
         (${hasSearch} AND (
-          searchable_doc_text @@ plainto_tsquery('indonesian', ${searchKeyword})
+          has_doc_fts_match
           OR searchable_doc_text ILIKE ${likePattern}
         )) AS matched_cv,
         (
@@ -700,7 +726,7 @@ export async function getTalentPoolDirectory(
                 OR array_to_string(domains, ' ') ILIKE ${likePattern}
               ) THEN 2 ELSE 0 END)
             + (CASE WHEN (
-                searchable_doc_text @@ plainto_tsquery('indonesian', ${searchKeyword})
+                has_doc_fts_match
                 OR searchable_doc_text ILIKE ${likePattern}
               ) THEN 2 ELSE 0 END)
           ) ELSE 0 END
