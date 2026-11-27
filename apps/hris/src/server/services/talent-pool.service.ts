@@ -593,18 +593,35 @@ export async function sendSingleCandidateEmailService(
     );
   }
 
+  const hrSetting = await prisma.systemSetting?.findUnique({
+    where: { key: "recruitment.contact_email" },
+    select: { value: true },
+  });
+  const hrContactEmail = hrSetting?.value?.trim() || "hr@pspk.id";
+  const replyToMode = input.replyToMode || "ORGANIZATION_HR";
+  const replyToAddress =
+    replyToMode === "ORGANIZATION_HR"
+      ? hrContactEmail
+      : replyToMode === "SENDER_PERSONAL"
+        ? actor.userEmail
+        : undefined;
+  const senderLabel = replyToMode === "SENDER_PERSONAL" ? actor.userName : "Tim HR PSPK";
+  const contactPlaceholder =
+    replyToMode === "SENDER_PERSONAL" ? actor.userEmail : hrContactEmail;
+
   const renderedSubject = input.subject.replace(/\{nama\}/gi, candidate.fullName);
   const renderedBody = input.body
     .replace(/\{nama\}/gi, candidate.fullName)
-    .replace(/\{nama pengirim\}/gi, actor.userName)
-    .replace(/\{kontak\}/gi, actor.userEmail);
+    .replace(/\{nama pengirim\}/gi, senderLabel)
+    .replace(/\{kontak\}/gi, contactPlaceholder);
 
   const sendResult = await sendTalentOutreachEmail({
     to: candidate.email,
     candidateName: candidate.fullName,
     subject: renderedSubject,
     bodyText: renderedBody,
-    replyTo: actor.userEmail,
+    replyToMode,
+    replyTo: replyToAddress,
     senderName: actor.userName,
   });
 
@@ -681,6 +698,22 @@ export async function sendBulkCandidateEmailService(
     );
   }
 
+  const hrSetting = await prisma.systemSetting?.findUnique({
+    where: { key: "recruitment.contact_email" },
+    select: { value: true },
+  });
+  const hrContactEmail = hrSetting?.value?.trim() || "hr@pspk.id";
+  const replyToMode = input.replyToMode || "ORGANIZATION_HR";
+  const replyToAddress =
+    replyToMode === "ORGANIZATION_HR"
+      ? hrContactEmail
+      : replyToMode === "SENDER_PERSONAL"
+        ? actor.userEmail
+        : undefined;
+  const senderLabel = replyToMode === "SENDER_PERSONAL" ? actor.userName : "Tim HR PSPK";
+  const contactPlaceholder =
+    replyToMode === "SENDER_PERSONAL" ? actor.userEmail : hrContactEmail;
+
   const posLabel = input.positionLabel?.trim() || "posisi yang sedang dibuka";
   let sentCount = 0;
   let failedCount = 0;
@@ -693,15 +726,16 @@ export async function sendBulkCandidateEmailService(
     const renderedBody = input.body
       .replace(/\{nama\}/gi, cand.fullName)
       .replace(/\{posisi\}/gi, posLabel)
-      .replace(/\{nama pengirim\}/gi, actor.userName)
-      .replace(/\{kontak\}/gi, actor.userEmail);
+      .replace(/\{nama pengirim\}/gi, senderLabel)
+      .replace(/\{kontak\}/gi, contactPlaceholder);
 
     const res = await sendTalentOutreachEmail({
       to: cand.email,
       candidateName: cand.fullName,
       subject: renderedSubject,
       bodyText: renderedBody,
-      replyTo: actor.userEmail,
+      replyToMode,
+      replyTo: replyToAddress,
       senderName: actor.userName,
     });
 

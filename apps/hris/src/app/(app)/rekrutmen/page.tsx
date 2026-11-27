@@ -135,6 +135,8 @@ export default async function RekrutmenPage({ searchParams }: RekrutmenPageProps
         can(authCtx, "hris.talent_pool.read:all")
       }
       canCreateEmployee={canCreateEmployee}
+      currentUserEmail={session.user.email || ""}
+      currentUserName={session.user.name || ""}
       initialTab={initialTab}
       initialApplicationId={sp.applicationId || null}
     />

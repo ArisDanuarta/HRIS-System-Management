@@ -56,6 +56,7 @@ async function requireRecruitmentActor(): Promise<{
     actor: {
       userId: session.user.id,
       userEmail: session.user.email || "system@pspk.id",
+      userName: session.user.name || undefined,
       ip: extractClientIp(reqHeaders),
       userAgent: reqHeaders.get("user-agent") || "unknown",
     },

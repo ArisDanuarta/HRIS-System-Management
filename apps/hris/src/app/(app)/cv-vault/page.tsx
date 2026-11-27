@@ -12,6 +12,7 @@ import {
   getTalentPoolStats,
   getTalentFilterOptions,
 } from "@/server/queries/talent-pool.queries";
+import { getPublicConsentConfig } from "@/server/queries/public-job.queries";
 import { talentPoolFilterSchema } from "@/server/schemas/talent-pool.schema";
 import { TalentPoolView } from "@/components/talent-pool/talent-pool-view";
 import { CV_VAULT_COPY } from "@/components/talent-pool/copy";
@@ -115,10 +116,11 @@ export default async function CvVaultPage({ searchParams }: CvVaultPageProps) {
     pageSize: 20,
   });
 
-  const [initialDirectory, initialStats, filterOptions] = await Promise.all([
+  const [initialDirectory, initialStats, filterOptions, consentConfig] = await Promise.all([
     getTalentPoolDirectory(parsedFilters, authCtx),
     getTalentPoolStats(authCtx),
     getTalentFilterOptions(authCtx),
+    getPublicConsentConfig(),
   ]);
 
   return (
@@ -130,6 +132,9 @@ export default async function CvVaultPage({ searchParams }: CvVaultPageProps) {
       canManage={can(authCtx, "hris.talent_pool.manage:all")}
       canContact={can(authCtx, "hris.talent_pool.contact:all")}
       canExport={can(authCtx, "hris.talent_pool.export:all")}
+      contactEmail={consentConfig.contactEmail}
+      currentUserEmail={session.user.email || ""}
+      currentUserName={session.user.name || ""}
     />
   );
 }

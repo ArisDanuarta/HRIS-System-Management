@@ -3,6 +3,7 @@ import { prisma, writeAudit, Prisma } from "@pspk/db";
 import { assertCan, AuthContext } from "@pspk/rbac";
 import {
   DEFAULT_JOB_FORM_SCHEMA,
+  DEFAULT_RECRUITMENT_CONTACT_EMAIL,
   RECRUITMENT_SETTING_KEYS,
 } from "../../lib/recruitment-constants";
 import { slugifyJobTitle } from "../../lib/public-url";
@@ -30,6 +31,7 @@ import { sendTalentOutreachEmail } from "./email.service";
 export interface RecruitmentActorInfo {
   userId: string;
   userEmail: string;
+  userName?: string;
   ip?: string;
   userAgent?: string;
 }
@@ -642,14 +644,32 @@ export async function sendApplicationTemplateEmailService(
     );
   }
 
+  const hrSetting = await prisma.systemSetting?.findUnique({
+    where: { key: RECRUITMENT_SETTING_KEYS.CONTACT_EMAIL },
+    select: { value: true },
+  });
+  const hrContactEmail = hrSetting?.value?.trim() || DEFAULT_RECRUITMENT_CONTACT_EMAIL;
+  const replyToMode = input.replyToMode || "ORGANIZATION_HR";
+  const replyToAddress =
+    replyToMode === "ORGANIZATION_HR"
+      ? hrContactEmail
+      : replyToMode === "SENDER_PERSONAL"
+        ? actor.userEmail
+        : undefined;
+
   const emailRes = await sendTalentOutreachEmail({
     to: app.candidate.email,
     candidateName: app.candidate.fullName,
     subject: input.subject,
     bodyText: input.body,
-    replyTo: actor.userEmail,
-    senderName: actor.userEmail.split("@")[0] || "Tim HR PSPK",
+    replyToMode,
+    replyTo: replyToAddress,
+    senderName: actor.userName || actor.userEmail.split("@")[0] || "Tim HR PSPK",
   });
+
+  if (!emailRes.success) {
+    throw new Error(emailRes.message);
+  }
 
   const now = new Date();
   await prisma.$transaction(async (tx) => {
@@ -681,6 +701,7 @@ export async function sendApplicationTemplateEmailService(
         after: {
           candidateId: app.candidate.id,
           templateKey: input.templateKey,
+          replyToMode,
           simulated: emailRes.simulated,
         },
         ip: actor.ip,
