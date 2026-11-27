@@ -58,6 +58,8 @@ import { CV_VAULT_COPY } from "./copy";
 interface TalentDetailDrawerProps {
   detail: TalentDetailResult | null;
   isLoading: boolean;
+  contactEmail?: string;
+  currentUserEmail?: string;
   onClose: () => void;
   onRefresh: () => void;
   onOpenEdit: (detail: TalentDetailResult) => void;
@@ -67,6 +69,8 @@ interface TalentDetailDrawerProps {
 export function TalentDetailDrawer({
   detail,
   isLoading,
+  contactEmail = "hr@pspk.id",
+  currentUserEmail = "",
   onClose,
   onRefresh,
   onOpenEdit,
@@ -984,6 +988,8 @@ export function TalentDetailDrawer({
           candidateName={detail.fullName}
           candidateEmail={detail.email}
           defaultChannel={defaultLogChannel}
+          contactEmail={contactEmail}
+          currentUserEmail={currentUserEmail}
           onClose={() => setContactModalMode(null)}
           onSuccess={(msg) => {
             setContactModalMode(null);

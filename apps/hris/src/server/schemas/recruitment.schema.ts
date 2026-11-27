@@ -197,4 +197,4 @@ export type ChangeApplicationStageInput = z.infer<typeof changeApplicationStageS
 export type BulkChangeApplicationStageInput = z.infer<typeof bulkChangeApplicationStageSchema>;
 export type UpdateApplicationNotesInput = z.infer<typeof updateApplicationNotesSchema>;
 export type ScheduleInterviewInput = z.infer<typeof scheduleInterviewSchema>;
-export type SendApplicationEmailInput = z.infer<typeof sendApplicationEmailSchema>;
+export type SendApplicationEmailInput = z.input<typeof sendApplicationEmailSchema>;

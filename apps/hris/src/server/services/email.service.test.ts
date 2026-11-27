@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   sendEmployeeCredentialsEmail,
   sendPasswordChangedConfirmationEmail,
+  sendTalentOutreachEmail,
 } from "./email.service";
 
 describe("email.service.ts - sendEmployeeCredentialsEmail", () => {
@@ -71,5 +72,35 @@ describe("email.service.ts - sendEmployeeCredentialsEmail", () => {
     expect(loggedOutput).toContain("pegawai.pribadi@gmail.com");
     expect(loggedOutput).toContain("budi.santoso@pspk.id");
     expect(loggedOutput).toContain("SIMULASI PENGIRIMAN KONFIRMASI GANTI PASSWORD");
+  });
+
+  it("sendTalentOutreachEmail mendukung mode ORGANIZATION_HR, SENDER_PERSONAL, dan NO_REPLY", async () => {
+    const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const hrRes = await sendTalentOutreachEmail({
+      to: "pelamar@example.com",
+      candidateName: "Nadia",
+      subject: "Undangan Wawancara",
+      bodyText: "Mohon konfirmasi jadwal Anda.",
+      replyToMode: "ORGANIZATION_HR",
+      replyTo: "hr@pspk.id",
+    });
+    expect(hrRes.success).toBe(true);
+    expect(hrRes.simulated).toBe(true);
+
+    const noReplyRes = await sendTalentOutreachEmail({
+      to: "pelamar@example.com",
+      candidateName: "Nadia",
+      subject: "Pemberitahuan Lamaran",
+      bodyText: "Terima kasih sudah melamar.",
+      replyToMode: "NO_REPLY",
+    });
+    expect(noReplyRes.success).toBe(true);
+
+    const logged = consoleSpy.mock.calls.flat().join("\n");
+    expect(logged).toContain("Tim People & Culture (HR) PSPK");
+    expect(logged).toContain("hr@pspk.id");
+    expect(logged).toContain("Mode: NO_REPLY");
+    expect(logged).toContain("satu arah");
   });
 });

@@ -4,22 +4,29 @@ import React, { useState, useTransition } from "react";
 import { X, Mail, AlertTriangle, AlertCircle } from "lucide-react";
 import { UnifiedTalentItem } from "@/server/queries/talent-pool.queries";
 import { bulkEmailCandidatesAction } from "@/server/actions/talent-pool.actions";
+import type { TalentEmailReplyMode } from "@/lib/recruitment-constants";
+import { TalentEmailReplySelector } from "../shared/talent-email-reply-selector";
 import { CV_VAULT_COPY } from "./copy";
 
 interface BulkEmailDialogProps {
   selectedCandidates: UnifiedTalentItem[];
+  contactEmail?: string;
+  currentUserEmail?: string;
   onClose: () => void;
   onSuccess: (message: string) => void;
 }
 
 export function BulkEmailDialog({
   selectedCandidates,
+  contactEmail = "hr@pspk.id",
+  currentUserEmail = "",
   onClose,
   onSuccess,
 }: BulkEmailDialogProps) {
   const excludedCount = selectedCandidates.filter((c) => c.doNotContact).length;
   const eligibleCount = selectedCandidates.length - excludedCount;
 
+  const [replyToMode, setReplyToMode] = useState<TalentEmailReplyMode>("ORGANIZATION_HR");
   const [positionLabel, setPositionLabel] = useState("");
   const [subject, setSubject] = useState<string>(CV_VAULT_COPY.bulkEmail.defaultSubject);
   const [body, setBody] = useState<string>(CV_VAULT_COPY.bulkEmail.defaultBody);
@@ -36,6 +43,7 @@ export function BulkEmailDialog({
         subject,
         body,
         positionLabel: positionLabel.trim() || null,
+        replyToMode,
       });
 
       if (!res.ok) {
@@ -91,6 +99,13 @@ export function BulkEmailDialog({
               <span>{errorMsg}</span>
             </div>
           )}
+
+          <TalentEmailReplySelector
+            value={replyToMode}
+            onChange={setReplyToMode}
+            hrEmail={contactEmail}
+            personalEmail={currentUserEmail}
+          />
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">

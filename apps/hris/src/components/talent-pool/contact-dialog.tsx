@@ -10,6 +10,8 @@ import {
   logCandidateContactAction,
   sendCandidateEmailAction,
 } from "@/server/actions/talent-pool.actions";
+import type { TalentEmailReplyMode } from "@/lib/recruitment-constants";
+import { TalentEmailReplySelector } from "../shared/talent-email-reply-selector";
 import { CV_VAULT_COPY } from "./copy";
 
 interface ContactDialogProps {
@@ -18,6 +20,8 @@ interface ContactDialogProps {
   candidateName: string;
   candidateEmail: string;
   defaultChannel?: "EMAIL" | "WHATSAPP" | "PHONE" | "OTHER";
+  contactEmail?: string;
+  currentUserEmail?: string;
   onClose: () => void;
   onSuccess: (message: string) => void;
 }
@@ -28,12 +32,15 @@ export function ContactDialog({
   candidateName,
   candidateEmail,
   defaultChannel = "WHATSAPP",
+  contactEmail = "hr@pspk.id",
+  currentUserEmail = "",
   onClose,
   onSuccess,
 }: ContactDialogProps) {
   const [channel, setChannel] = useState<"EMAIL" | "WHATSAPP" | "PHONE" | "OTHER">(
     defaultChannel,
   );
+  const [replyToMode, setReplyToMode] = useState<TalentEmailReplyMode>("ORGANIZATION_HR");
   const [subject, setSubject] = useState(
     mode === "email" ? `Peluang bergabung di PSPK — ${candidateName}` : "",
   );
@@ -60,6 +67,7 @@ export function ContactDialog({
           subject,
           body,
           outcome,
+          replyToMode,
         });
         if (!res.ok) {
           setErrorMsg(res.error);
@@ -122,6 +130,12 @@ export function ContactDialog({
               <div className="text-xs text-slate-500">
                 Tujuan: <span className="font-semibold text-slate-800">{candidateEmail}</span>
               </div>
+              <TalentEmailReplySelector
+                value={replyToMode}
+                onChange={setReplyToMode}
+                hrEmail={contactEmail}
+                personalEmail={currentUserEmail}
+              />
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Subjek</label>
                 <input
