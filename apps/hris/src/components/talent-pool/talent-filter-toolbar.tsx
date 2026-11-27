@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronUp,
   X,
+  FileCheck2,
+  ArrowUpDown,
 } from "lucide-react";
 import { TalentPoolFilterInput } from "@/server/schemas/talent-pool.schema";
 import { TalentFilterOptions } from "@/server/queries/talent-pool.queries";
@@ -24,7 +26,6 @@ interface TalentFilterToolbarProps {
 }
 
 const DOC_FILTER_OPTIONS = [
-  { key: "CV", label: "Ada CV" },
   { key: "EXPERIENCE_LETTER", label: "Ada Paklaring" },
   { key: "DIPLOMA", label: "Ada Ijazah" },
   { key: "CERTIFICATE", label: "Ada Sertifikat" },
@@ -39,13 +40,17 @@ export function TalentFilterToolbar({
   onReset,
   isLoading = false,
 }: TalentFilterToolbarProps) {
+  const nonCvDocFilters = filters.docCategories.filter((c) => c !== "CV");
+  const onlyWithCv = filters.docCategories.includes("CV");
+
   const advancedCount =
     (filters.contactStatus !== "ALL" ? 1 : 0) +
     (filters.retentionFilter !== "ALL" ? 1 : 0) +
     (filters.lastApplicationResult !== "ALL" ? 1 : 0) +
     (filters.appliedEver !== "ALL" ? 1 : 0) +
-    filters.docCategories.length +
-    filters.skills.length;
+    nonCvDocFilters.length +
+    filters.skills.length +
+    (filters.domains.length > 1 ? filters.domains.length - 1 : 0);
 
   const [showAdvanced, setShowAdvanced] = useState(advancedCount > 0);
 
@@ -55,6 +60,9 @@ export function TalentFilterToolbar({
     filters.education !== "ALL" ||
     filters.experienceBucket !== "ALL" ||
     filters.status !== "ALL" ||
+    filters.domains.length > 0 ||
+    onlyWithCv ||
+    filters.sortBy !== "RECENT" ||
     advancedCount > 0;
 
   const sourceTabs: Array<{ key: TalentPoolFilterInput["source"]; label: string }> = [
@@ -76,6 +84,14 @@ export function TalentFilterToolbar({
     const exists = filters.skills.includes(skill);
     const next = exists ? filters.skills.filter((s) => s !== skill) : [...filters.skills, skill];
     onFilterChange({ skills: next, page: 1 });
+  };
+
+  const toggleDomain = (domain: string) => {
+    const exists = filters.domains.includes(domain);
+    const next = exists
+      ? filters.domains.filter((d) => d !== domain)
+      : [...filters.domains, domain];
+    onFilterChange({ domains: next, page: 1 });
   };
 
   const activeAdvancedChips: Array<{ id: string; label: string; onClear: () => void }> = [
@@ -125,10 +141,15 @@ export function TalentFilterToolbar({
           },
         ]
       : []),
-    ...filters.docCategories.map((cat) => ({
+    ...nonCvDocFilters.map((cat) => ({
       id: `doc-${cat}`,
       label: DOC_FILTER_OPTIONS.find((d) => d.key === cat)?.label || cat,
       onClear: () => toggleDocCategory(cat),
+    })),
+    ...filters.domains.map((domain) => ({
+      id: `domain-${domain}`,
+      label: `Bidang: ${domain}`,
+      onClear: () => toggleDomain(domain),
     })),
     ...filters.skills.map((skill) => ({
       id: `skill-${skill}`,
@@ -139,10 +160,13 @@ export function TalentFilterToolbar({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-3.5">
-      {/* Baris 1: Search Bar & Source Tabs */}
-      <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+      {/* Baris 1: Search Bar Fokus Karir, Urutan, & Source Tabs */}
+      <div className="flex flex-col xl:flex-row gap-3 xl:items-center justify-between">
         <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search
+            className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={searchInput}
@@ -153,49 +177,57 @@ export function TalentFilterToolbar({
           />
         </div>
 
-        {/* Segmented Source Filter */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto no-scrollbar shrink-0">
-          {sourceTabs.map((tab) => {
-            const active = filters.source === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => onFilterChange({ source: tab.key, status: "ALL", page: 1 })}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer min-h-[36px] ${
-                  active
-                    ? "bg-[#102E50] text-white shadow-xs"
-                    : "text-slate-600 hover:text-[#102E50] hover:bg-white/60"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Urutkan */}
+          <div className="relative inline-flex items-center">
+            <ArrowUpDown
+              className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"
+              aria-hidden="true"
+            />
+            <select
+              aria-label={CV_VAULT_COPY.filters.sortBy}
+              value={filters.sortBy}
+              onChange={(e) =>
+                onFilterChange({
+                  sortBy: e.target.value as TalentPoolFilterInput["sortBy"],
+                  page: 1,
+                })
+              }
+              className="pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-base sm:text-xs font-semibold text-slate-700 focus:border-[#102E50] outline-none cursor-pointer"
+            >
+              <option value="RECENT">{CV_VAULT_COPY.filters.sortOptions.RECENT}</option>
+              <option value="EXPERIENCE_DESC">
+                {CV_VAULT_COPY.filters.sortOptions.EXPERIENCE_DESC}
+              </option>
+              <option value="RELEVANCE">{CV_VAULT_COPY.filters.sortOptions.RELEVANCE}</option>
+            </select>
+          </div>
+
+          {/* Segmented Source Filter */}
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto no-scrollbar">
+            {sourceTabs.map((tab) => {
+              const active = filters.source === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => onFilterChange({ source: tab.key, status: "ALL", page: 1 })}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer min-h-[36px] ${
+                    active
+                      ? "bg-[#102E50] text-white shadow-xs"
+                      : "text-slate-600 hover:text-[#102E50] hover:bg-white/60"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Baris 2: Filter Utama Ringkas + Tombol Filter Lanjutan */}
-      <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-        <select
-          aria-label={CV_VAULT_COPY.filters.education}
-          value={filters.education}
-          onChange={(e) =>
-            onFilterChange({
-              education: e.target.value as TalentPoolFilterInput["education"],
-              page: 1,
-            })
-          }
-          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-700 focus:border-[#102E50] outline-none cursor-pointer"
-        >
-          <option value="ALL">Pendidikan: Semua</option>
-          <option value="D3">Minimal D3</option>
-          <option value="D4">Minimal D4</option>
-          <option value="S1">Minimal S1</option>
-          <option value="S2">Minimal S2</option>
-          <option value="S3">Minimal S3</option>
-        </select>
-
+      {/* Baris 2: Filter Inti Karir & CV + Tombol Filter Lanjutan */}
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <select
           aria-label={CV_VAULT_COPY.filters.experience}
           value={filters.experienceBucket}
@@ -215,6 +247,44 @@ export function TalentFilterToolbar({
         </select>
 
         <select
+          aria-label={CV_VAULT_COPY.filters.education}
+          value={filters.education}
+          onChange={(e) =>
+            onFilterChange({
+              education: e.target.value as TalentPoolFilterInput["education"],
+              page: 1,
+            })
+          }
+          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-700 focus:border-[#102E50] outline-none cursor-pointer"
+        >
+          <option value="ALL">Pendidikan: Semua</option>
+          <option value="D3">Minimal D3</option>
+          <option value="D4">Minimal D4</option>
+          <option value="S1">Minimal S1</option>
+          <option value="S2">Minimal S2</option>
+          <option value="S3">Minimal S3</option>
+        </select>
+
+        {filterOptions.domains.length > 0 && (
+          <select
+            aria-label={CV_VAULT_COPY.filters.domains}
+            value={filters.domains[0] ?? "ALL"}
+            onChange={(e) => {
+              const val = e.target.value;
+              onFilterChange({ domains: val === "ALL" ? [] : [val], page: 1 });
+            }}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-700 focus:border-[#102E50] outline-none cursor-pointer max-w-[200px]"
+          >
+            <option value="ALL">Bidang: Semua</option>
+            {filterOptions.domains.map((domain) => (
+              <option key={domain} value={domain}>
+                {domain}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <select
           aria-label={CV_VAULT_COPY.filters.status}
           value={filters.status}
           onChange={(e) => onFilterChange({ status: e.target.value, page: 1 })}
@@ -229,6 +299,20 @@ export function TalentFilterToolbar({
           <option value="ACTIVE">Pegawai Aktif</option>
           <option value="RESIGNED">Alumni (Resign)</option>
         </select>
+
+        <button
+          type="button"
+          onClick={() => toggleDocCategory("CV")}
+          aria-pressed={onlyWithCv}
+          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+            onlyWithCv
+              ? "bg-teal-50 border-teal-300 text-teal-800"
+              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          <FileCheck2 className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{CV_VAULT_COPY.filters.onlyWithCv}</span>
+        </button>
 
         <button
           type="button"
@@ -378,6 +462,29 @@ export function TalentFilterToolbar({
               })}
             </div>
           </div>
+
+          {filterOptions.domains.length > 0 && (
+            <div className="flex items-center gap-1.5 flex-wrap pt-1">
+              <span className="text-[11px] font-semibold text-slate-400 mr-1">Bidang:</span>
+              {filterOptions.domains.slice(0, 14).map((domain) => {
+                const active = filters.domains.includes(domain);
+                return (
+                  <button
+                    key={domain}
+                    type="button"
+                    onClick={() => toggleDomain(domain)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#102E50] text-white border-[#102E50]"
+                        : "bg-white text-slate-600 border-slate-200 hover:border-[#102E50]/40"
+                    }`}
+                  >
+                    {domain}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {filterOptions.skills.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap pt-1">

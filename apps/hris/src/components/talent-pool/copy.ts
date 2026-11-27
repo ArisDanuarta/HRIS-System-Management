@@ -9,10 +9,16 @@ export const CV_VAULT_COPY = {
     downloadZip: "Unduh Paket CV",
     addCandidate: "Tambah Pelamar",
     resetFilter: "Reset filter",
+    viewCv: "Buka CV",
+    viewProfile: "Lihat Profil",
     tryAgain: "Coba lagi",
     cancel: "Batal",
     save: "Simpan",
     close: "Tutup",
+  },
+  view: {
+    careerCards: "Kartu Karir",
+    table: "Tabel",
   },
   stats: {
     totalProfiles: "Total Profil",
@@ -22,7 +28,7 @@ export const CV_VAULT_COPY = {
     completeHint: "CV + Paklaring + Ijazah",
   },
   filters: {
-    searchPlaceholder: "Cari nama, keahlian, instansi, atau kata di dalam CV",
+    searchPlaceholder: "Cari jabatan, instansi, keahlian, nama, atau isi CV...",
     sourceLabel: "Sumber",
     sources: {
       ALL: "Semua",
@@ -32,11 +38,19 @@ export const CV_VAULT_COPY = {
     },
     education: "Pendidikan",
     experience: "Pengalaman",
+    domains: "Bidang",
     skills: "Keahlian",
     documents: "Berkas",
+    onlyWithCv: "Wajib ada CV",
     status: "Status",
     contactStatus: "Dihubungi",
     retention: "Masa simpan",
+    sortBy: "Urutkan",
+    sortOptions: {
+      RECENT: "Terbaru diperbarui",
+      EXPERIENCE_DESC: "Pengalaman terlama",
+      RELEVANCE: "Paling relevan",
+    },
     showingRange: "Menampilkan {from}–{to} dari {total} profil",
   },
   empty: {

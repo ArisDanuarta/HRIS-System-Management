@@ -42,27 +42,25 @@ export function TalentStatsCards({ stats }: TalentStatsCardsProps) {
   ];
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {cards.map((card) => {
         const Icon = card.icon;
         return (
           <div
             key={card.label}
-            className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex items-start justify-between gap-3"
+            className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-xs flex items-center justify-between gap-3"
           >
             <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
-                {card.label}
-              </p>
-              <p className="text-xl sm:text-2xl font-bold text-[#102E50] mt-1 font-heading">
+              <p className="text-[11px] font-semibold text-slate-500 truncate">{card.label}</p>
+              <p className="text-lg sm:text-xl font-bold text-[#102E50] mt-0.5 font-heading tabular-nums">
                 {card.value.toLocaleString("id-ID")}
               </p>
-              <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{card.sub}</p>
+              <p className="text-[11px] text-slate-400 line-clamp-1">{card.sub}</p>
             </div>
             <div
-              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}
             >
-              <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+              <Icon className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
             </div>
           </div>
         );
