@@ -21,8 +21,10 @@ import {
   APPLICATION_STAGE_BADGE_MAP,
   DEFAULT_REJECTION_REASONS,
   RecruitmentEmailTemplates,
+  TalentEmailReplyMode,
   interpolateRecruitmentTemplate,
 } from "@/lib/recruitment-constants";
+import { TalentEmailReplySelector } from "../shared/talent-email-reply-selector";
 import {
   APPLICATION_STAGE_LABELS,
   CANDIDATE_DOC_CATEGORY_LABELS,
@@ -49,6 +51,8 @@ interface ApplicationDrawerProps {
   canAccessTalentPool: boolean;
   emailTemplates: RecruitmentEmailTemplates;
   contactEmail: string;
+  currentUserEmail?: string;
+  currentUserName?: string;
   interviewerOptions: InterviewerOption[];
   onClose: () => void;
   onUpdated: () => void;
@@ -76,6 +80,8 @@ export function ApplicationDrawer({
   canAccessTalentPool,
   emailTemplates,
   contactEmail,
+  currentUserEmail = "",
+  currentUserName = "",
   interviewerOptions,
   onClose,
   onUpdated,
@@ -113,6 +119,8 @@ export function ApplicationDrawer({
   const [emailTemplateKey, setEmailTemplateKey] = useState<
     "received" | "interview" | "rejected" | "outreach" | "custom"
   >("interview");
+  const [emailReplyToMode, setEmailReplyToMode] =
+    useState<TalentEmailReplyMode>("ORGANIZATION_HR");
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
 
@@ -151,14 +159,26 @@ export function ApplicationDrawer({
   const applyEmailTemplate = (
     key: "received" | "interview" | "rejected" | "outreach" | "custom",
     app: ApplicationDetailData,
+    modeOverride?: TalentEmailReplyMode,
   ) => {
     setEmailTemplateKey(key);
     if (key === "custom") return;
+    const activeMode = modeOverride ?? emailReplyToMode;
+    const latestInterview = app.interviews[0];
     const tpl = emailTemplates[key];
     const vars = {
       nama: app.candidate.fullName,
       posisi: app.jobOpening.title,
-      kontak: contactEmail,
+      tanggal: latestInterview ? formatDateTimeId(latestInterview.scheduledAt) : undefined,
+      lokasi: latestInterview?.notes || undefined,
+      kontak:
+        activeMode === "SENDER_PERSONAL" && currentUserEmail
+          ? currentUserEmail
+          : contactEmail,
+      namaPengirim:
+        activeMode === "SENDER_PERSONAL"
+          ? currentUserName || currentUserEmail || "Tim HR PSPK"
+          : "Tim HR PSPK",
     };
     setEmailSubject(interpolateRecruitmentTemplate(tpl.subject, vars));
     setEmailBody(interpolateRecruitmentTemplate(tpl.body, vars));
@@ -261,6 +281,7 @@ export function ApplicationDrawer({
         templateKey: emailTemplateKey,
         subject: emailSubject.trim(),
         body: emailBody.trim(),
+        replyToMode: emailReplyToMode,
       });
       if (!res.ok) {
         onNotify("error", res.error);
@@ -617,6 +638,17 @@ export function ApplicationDrawer({
                           </button>
                         ))}
                       </div>
+                      <TalentEmailReplySelector
+                        value={emailReplyToMode}
+                        onChange={(mode) => {
+                          setEmailReplyToMode(mode);
+                          if (emailTemplateKey !== "custom") {
+                            applyEmailTemplate(emailTemplateKey, detail, mode);
+                          }
+                        }}
+                        hrEmail={contactEmail}
+                        personalEmail={currentUserEmail}
+                      />
                       <input
                         type="text"
                         required

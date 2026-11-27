@@ -53,6 +53,9 @@ interface TalentPoolViewProps {
   canManage: boolean;
   canContact: boolean;
   canExport: boolean;
+  contactEmail?: string;
+  currentUserEmail?: string;
+  currentUserName?: string;
 }
 
 export function TalentPoolView({
@@ -63,6 +66,8 @@ export function TalentPoolView({
   canManage,
   canContact,
   canExport,
+  contactEmail = "hr@pspk.id",
+  currentUserEmail = "",
 }: TalentPoolViewProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -485,6 +490,8 @@ export function TalentPoolView({
       {showBulkEmailModal && (
         <BulkEmailDialog
           selectedCandidates={selectedCandidates}
+          contactEmail={contactEmail}
+          currentUserEmail={currentUserEmail}
           onClose={() => setShowBulkEmailModal(false)}
           onSuccess={(msg) => {
             setShowBulkEmailModal(false);
@@ -500,6 +507,8 @@ export function TalentPoolView({
         <TalentDetailDrawer
           detail={drawerDetail}
           isLoading={isLoadingDetail}
+          contactEmail={contactEmail}
+          currentUserEmail={currentUserEmail}
           onClose={() => {
             setActiveTarget(null);
             setDrawerDetail(null);

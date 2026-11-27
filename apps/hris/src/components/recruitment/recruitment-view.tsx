@@ -55,6 +55,8 @@ interface RecruitmentViewProps {
   canPublish: boolean;
   canAccessTalentPool: boolean;
   canCreateEmployee: boolean;
+  currentUserEmail?: string;
+  currentUserName?: string;
   initialTab?: TabKey;
   initialApplicationId?: string | null;
 }
@@ -71,6 +73,8 @@ export function RecruitmentView({
   canPublish,
   canAccessTalentPool,
   canCreateEmployee,
+  currentUserEmail = "",
+  currentUserName = "",
   initialTab = "summary",
   initialApplicationId = null,
 }: RecruitmentViewProps) {
@@ -249,6 +253,8 @@ export function RecruitmentView({
           canAccessTalentPool={canAccessTalentPool}
           emailTemplates={initialSettings.emailTemplates}
           contactEmail={initialSettings.contactEmail}
+          currentUserEmail={currentUserEmail}
+          currentUserName={currentUserName}
           interviewerOptions={interviewerOptions}
           onClose={() => setActiveApplicationId(null)}
           onUpdated={handleBoardRefresh}
