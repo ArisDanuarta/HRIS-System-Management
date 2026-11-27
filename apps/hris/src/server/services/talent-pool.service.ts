@@ -54,13 +54,13 @@ export async function getConfiguredRetentionYears(): Promise<number> {
   }
 }
 
-function parseDateOrNull(raw?: string | null): Date | null {
+export function parseDateOrNull(raw?: string | null): Date | null {
   if (!raw || raw.trim() === "") return null;
   const d = new Date(raw);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function computeYearsFromExperiences(
+export function computeYearsFromExperiences(
   exps: Array<{ startDate?: string | null; endDate?: string | null; isCurrent?: boolean }>,
 ): number | null {
   if (exps.length === 0) return null;

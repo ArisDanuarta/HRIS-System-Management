@@ -10,6 +10,7 @@ const {
   mockApplicationUpdate,
   mockCandidateDocFindFirst,
   mockCandidateDocCreate,
+  mockCandidateWorkExpCreateMany,
   mockTransaction,
   mockStoragePut,
   mockStorageDelete,
@@ -25,6 +26,7 @@ const {
   mockApplicationUpdate: vi.fn(),
   mockCandidateDocFindFirst: vi.fn(),
   mockCandidateDocCreate: vi.fn(),
+  mockCandidateWorkExpCreateMany: vi.fn(),
   mockTransaction: vi.fn(),
   mockStoragePut: vi.fn(async () => ({ key: "k", size: 10, sha256: "abc" })),
   mockStorageDelete: vi.fn(async () => {}),
@@ -118,6 +120,9 @@ describe("public-intake.service (Tahap 3)", () => {
         candidateDocument: {
           findFirst: mockCandidateDocFindFirst,
           create: mockCandidateDocCreate,
+        },
+        candidateWorkExperience: {
+          createMany: mockCandidateWorkExpCreateMany,
         },
       }),
     );
@@ -234,5 +239,143 @@ describe("public-intake.service (Tahap 3)", () => {
 
     expect(mockStoragePut).toHaveBeenCalledTimes(1);
     expect(mockStorageDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("menyimpan riwayat pengalaman kerja, bidang, keahlian, dan menghitung pengalaman untuk pelamar baru", async () => {
+    mockJobFindUnique.mockResolvedValue(BASE_OPEN_JOB);
+    mockCandidateFindFirst.mockResolvedValue(null);
+    mockApplicationFindUnique.mockResolvedValue(null);
+
+    const res = await submitPublicApplication({
+      slug: "peneliti-pendidikan",
+      fields: {
+        ...VALID_FIELDS,
+        domains: ["Pendidikan Dasar", "Kebijakan Publik", "kebijakan publik"],
+        skills: ["Stata / R", "Policy Brief"],
+        workExperiences: [
+          {
+            companyName: "SMERU Research Institute",
+            jobTitle: "Peneliti Muda",
+            startDate: "2022-01-01",
+            endDate: null,
+            isCurrent: true,
+            description: "Riset kebijakan PAUD",
+          },
+        ],
+      },
+      files: VALID_FILES,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(mockCandidateCreate).toHaveBeenCalledTimes(1);
+    const createData = mockCandidateCreate.mock.calls[0]?.[0]?.data as Record<string, unknown>;
+    expect(createData.currentTitle).toBe("Peneliti Muda");
+    expect(createData.currentCompany).toBe("SMERU Research Institute");
+    expect(createData.domains).toEqual(["Pendidikan Dasar", "Kebijakan Publik"]);
+    expect(createData.skills).toEqual(["Stata / R", "Policy Brief"]);
+    expect(typeof createData.yearsOfExperience).toBe("number");
+    expect(createData.workExperiences).toEqual({
+      create: [
+        expect.objectContaining({
+          companyName: "SMERU Research Institute",
+          jobTitle: "Peneliti Muda",
+          isCurrent: true,
+          description: "Riset kebijakan PAUD",
+        }),
+      ],
+    });
+  });
+
+  it("membuat 1 entri riwayat kerja otomatis dari currentTitle + currentCompany bila repeater kosong", async () => {
+    mockJobFindUnique.mockResolvedValue(BASE_OPEN_JOB);
+    mockCandidateFindFirst.mockResolvedValue(null);
+    mockApplicationFindUnique.mockResolvedValue(null);
+
+    const res = await submitPublicApplication({
+      slug: "peneliti-pendidikan",
+      fields: {
+        ...VALID_FIELDS,
+        currentTitle: "Analis Kebijakan",
+        currentCompany: "Kemendikbudristek",
+      },
+      files: VALID_FILES,
+    });
+
+    expect(res.ok).toBe(true);
+    const createData = mockCandidateCreate.mock.calls[0]?.[0]?.data as Record<string, unknown>;
+    expect(createData.workExperiences).toEqual({
+      create: [
+        expect.objectContaining({
+          companyName: "Kemendikbudristek",
+          jobTitle: "Analis Kebijakan",
+          isCurrent: true,
+        }),
+      ],
+    });
+  });
+
+  it("melamar ulang dengan email sama melengkapi field karir kosong & menambah riwayat baru tanpa menimpa identitas", async () => {
+    mockJobFindUnique.mockResolvedValue(BASE_OPEN_JOB);
+    mockCandidateFindFirst.mockResolvedValue({
+      id: "cand-existing",
+      consentBasis: "FORM",
+      retentionUntil: new Date("2025-01-01T00:00:00Z"),
+      currentTitle: null,
+      currentCompany: null,
+      highestEducation: "S1",
+      institution: "UI",
+      major: null,
+      graduationYear: null,
+      yearsOfExperience: null,
+      linkedinUrl: null,
+      portfolioUrl: null,
+      skills: ["Stata"],
+      domains: ["Kebijakan Publik"],
+      workExperiences: [
+        { companyName: "SMERU Research Institute", jobTitle: "Asisten Peneliti" },
+      ],
+    });
+    mockApplicationFindUnique.mockResolvedValue(null);
+
+    const res = await submitPublicApplication({
+      slug: "peneliti-pendidikan",
+      fields: {
+        ...VALID_FIELDS,
+        fullName: "Nama Baru Ditolak",
+        skills: ["Stata", "Python"],
+        domains: ["Riset Kuantitatif"],
+        workExperiences: [
+          {
+            companyName: "SMERU Research Institute",
+            jobTitle: "Asisten Peneliti",
+          },
+          {
+            companyName: "PSPK",
+            jobTitle: "Peneliti Kontrak",
+            isCurrent: true,
+          },
+        ],
+      },
+      files: VALID_FILES,
+    });
+
+    expect(res.ok).toBe(true);
+    const updateData = mockCandidateUpdate.mock.calls[0]?.[0]?.data as Record<string, unknown>;
+    expect(updateData).not.toHaveProperty("fullName");
+    expect(updateData.currentTitle).toBe("Peneliti Kontrak");
+    expect(updateData.currentCompany).toBe("PSPK");
+    expect(updateData.skills).toEqual(["Stata", "Python"]);
+    expect(updateData.domains).toEqual(["Kebijakan Publik", "Riset Kuantitatif"]);
+
+    expect(mockCandidateWorkExpCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          candidateId: "cand-existing",
+          companyName: "PSPK",
+          jobTitle: "Peneliti Kontrak",
+          isCurrent: true,
+        }),
+      ],
+    });
   });
 });

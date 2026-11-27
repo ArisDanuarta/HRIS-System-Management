@@ -12,8 +12,10 @@ import {
   ChevronUp,
   Mail,
   MapPin,
+  Plus,
   Send,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { PspkLogo } from "@pspk/ui";
 import type {
@@ -22,6 +24,10 @@ import type {
 } from "@/server/queries/public-job.queries";
 import { EDUCATION_LEVEL_LABELS } from "@/lib/enum-labels";
 import { CANDIDATE_DOC_CATEGORY_LABELS } from "@/lib/talent-pool-constants";
+import {
+  DEFAULT_RECRUITMENT_DOMAINS,
+  DEFAULT_RECRUITMENT_SKILLS,
+} from "@/lib/recruitment-constants";
 import { FileDropzone, SelectedPublicFile } from "./file-dropzone";
 import { FormattedJobText } from "./formatted-job-text";
 import { PUBLIC_APPLY_COPY } from "./copy";
@@ -29,6 +35,16 @@ import { PUBLIC_APPLY_COPY } from "./copy";
 interface ApplyFormProps {
   job: PublicJobOpeningView;
   consentConfig: PublicConsentConfig;
+}
+
+interface PublicWorkExperienceDraft {
+  id: string;
+  companyName: string;
+  jobTitle: string;
+  startDate: string;
+  endDate: string;
+  isCurrent: boolean;
+  description: string;
 }
 
 const EDUCATION_OPTIONS = ["SMA_SMK", "D3", "D4", "S1", "S2", "S3", "OTHER"] as const;
@@ -127,6 +143,11 @@ export function ApplyForm({ job, consentConfig }: ApplyFormProps) {
   const [yearsOfExperience, setYearsOfExperience] = useState("");
   const [currentTitle, setCurrentTitle] = useState("");
   const [currentCompany, setCurrentCompany] = useState("");
+  const [workExperiences, setWorkExperiences] = useState<PublicWorkExperienceDraft[]>([]);
+  const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
+  const [domainInput, setDomainInput] = useState("");
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [skillInput, setSkillInput] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [portfolioUrl, setPortfolioUrl] = useState("");
   const [salaryExpectation, setSalaryExpectation] = useState("");
@@ -245,6 +266,64 @@ export function ApplyForm({ job, consentConfig }: ApplyFormProps) {
     clearFieldError(`custom_${qId}`);
   };
 
+  const addWorkExperienceRow = () => {
+    if (workExperiences.length >= 8) return;
+    setWorkExperiences((prev) => [
+      ...prev,
+      {
+        id: `exp_${Date.now()}_${prev.length}`,
+        companyName: "",
+        jobTitle: "",
+        startDate: "",
+        endDate: "",
+        isCurrent: false,
+        description: "",
+      },
+    ]);
+    clearFieldError("workExperiences");
+  };
+
+  const updateWorkExperienceRow = (id: string, patch: Partial<PublicWorkExperienceDraft>) => {
+    setWorkExperiences((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    clearFieldError("workExperiences");
+  };
+
+  const removeWorkExperienceRow = (id: string) => {
+    setWorkExperiences((prev) => prev.filter((row) => row.id !== id));
+    clearFieldError("workExperiences");
+  };
+
+  const toggleTagValue = (
+    list: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    raw: string,
+    maxItems: number,
+  ) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    const exists = list.some((item) => item.toLowerCase() === clean.toLowerCase());
+    if (exists) {
+      setter(list.filter((item) => item.toLowerCase() !== clean.toLowerCase()));
+    } else if (list.length < maxItems) {
+      setter([...list, clean]);
+    }
+  };
+
+  const addCustomTagValue = (
+    list: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    raw: string,
+    clearInput: () => void,
+    maxItems: number,
+  ) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    if (!list.some((item) => item.toLowerCase() === clean.toLowerCase()) && list.length < maxItems) {
+      setter([...list, clean]);
+    }
+    clearInput();
+  };
+
   const sectionStatus = useMemo(() => {
     const personalReady =
       fullName.trim().length >= 2 &&
@@ -342,6 +421,21 @@ export function ApplyForm({ job, consentConfig }: ApplyFormProps) {
       if (msg) nextErrors[key] = msg;
     }
 
+    const nonEmptyWorkExps = workExperiences.filter(
+      (w) =>
+        w.jobTitle.trim() !== "" ||
+        w.companyName.trim() !== "" ||
+        w.description.trim() !== "" ||
+        w.startDate !== "",
+    );
+    const hasInvalidWorkExp = nonEmptyWorkExps.some(
+      (w) => w.jobTitle.trim().length < 2 || w.companyName.trim().length < 2,
+    );
+    if (hasInvalidWorkExp) {
+      nextErrors.workExperiences =
+        "Lengkapi jabatan dan nama instansi (minimal 2 karakter) pada setiap riwayat pengalaman kerja yang diisi.";
+    }
+
     for (const q of customQuestions) {
       if (!q.required) continue;
       const val = customAnswers[q.id];
@@ -383,6 +477,8 @@ export function ApplyForm({ job, consentConfig }: ApplyFormProps) {
       requestAnimationFrame(() => {
         if (firstKey === "documents") {
           scrollToElement(`${uid}-sec-documents`);
+        } else if (firstKey === "workExperiences") {
+          scrollToElement(`${uid}-sec-education`);
         } else if (firstKey === "consent") {
           const el = document.getElementById(`${uid}-consent`);
           el?.focus();
@@ -418,6 +514,18 @@ export function ApplyForm({ job, consentConfig }: ApplyFormProps) {
           yearsOfExperience.trim() !== "" ? Number(yearsOfExperience.trim()) : undefined,
         currentTitle: currentTitle.trim() || undefined,
         currentCompany: currentCompany.trim() || undefined,
+        skills: optionalFields.skillsAndDomains ? selectedSkills : [],
+        domains: optionalFields.skillsAndDomains ? selectedDomains : [],
+        workExperiences: optionalFields.workHistory
+          ? nonEmptyWorkExps.map((w) => ({
+              companyName: w.companyName.trim(),
+              jobTitle: w.jobTitle.trim(),
+              startDate: w.startDate || null,
+              endDate: w.isCurrent ? null : w.endDate || null,
+              isCurrent: w.isCurrent,
+              description: w.description.trim() || null,
+            }))
+          : [],
         linkedinUrl: linkedinUrl.trim() || undefined,
         portfolioUrl: portfolioUrl.trim() || undefined,
         salaryExpectation: salaryExpectation.trim() || undefined,
@@ -1131,6 +1239,329 @@ export function ApplyForm({ job, consentConfig }: ApplyFormProps) {
                   />
                 </div>
               </div>
+
+              {optionalFields.workHistory && (
+                <div className="pt-2 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-[#1b2430]">
+                        Riwayat Pengalaman Kerja Sebelumnya (Opsional)
+                      </p>
+                      <p className="text-[11px] text-[#5b6675]">
+                        Tambahkan posisi kerja/riset/magang yang relevan agar pengalaman Anda lebih mudah ditinjau tim HR.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addWorkExperienceRow}
+                      disabled={workExperiences.length >= 8}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#102E50]/25 bg-[#f0f4f8] hover:bg-[#e2ebf3] disabled:opacity-50 text-xs font-semibold text-[#102E50] cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Tambah Pengalaman</span>
+                    </button>
+                  </div>
+
+                  {workExperiences.length > 0 && (
+                    <div className="space-y-3">
+                      {workExperiences.map((row, idx) => (
+                        <div
+                          key={row.id}
+                          className="rounded-xl border border-[#cbd5e1] bg-[#f8fafc] p-3.5 sm:p-4 space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#102E50]">
+                              Pengalaman #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeWorkExperienceRow(row.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#A8281C] hover:underline cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Hapus</span>
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#1b2430] mb-1">
+                                Jabatan / Peran <span className="text-[#A8281C]">*</span>
+                              </label>
+                              <input
+                                type="text"
+                                value={row.jobTitle}
+                                onChange={(e) =>
+                                  updateWorkExperienceRow(row.id, { jobTitle: e.target.value })
+                                }
+                                placeholder="Contoh: Peneliti Muda"
+                                className={INPUT_CLASS}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#1b2430] mb-1">
+                                Instansi / Perusahaan <span className="text-[#A8281C]">*</span>
+                              </label>
+                              <input
+                                type="text"
+                                value={row.companyName}
+                                onChange={(e) =>
+                                  updateWorkExperienceRow(row.id, { companyName: e.target.value })
+                                }
+                                placeholder="Contoh: Lembaga Riset Pendidikan"
+                                className={INPUT_CLASS}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#1b2430] mb-1">
+                                Tanggal Mulai
+                              </label>
+                              <input
+                                type="date"
+                                value={row.startDate}
+                                onChange={(e) =>
+                                  updateWorkExperienceRow(row.id, { startDate: e.target.value })
+                                }
+                                className={INPUT_CLASS}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#1b2430] mb-1">
+                                Tanggal Selesai
+                              </label>
+                              <input
+                                type="date"
+                                disabled={row.isCurrent}
+                                value={row.endDate}
+                                onChange={(e) =>
+                                  updateWorkExperienceRow(row.id, { endDate: e.target.value })
+                                }
+                                className={`${INPUT_CLASS} disabled:bg-slate-100 disabled:text-slate-400`}
+                              />
+                            </div>
+                          </div>
+
+                          <label className="inline-flex items-center gap-2 text-xs text-[#334e68] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={row.isCurrent}
+                              onChange={(e) =>
+                                updateWorkExperienceRow(row.id, {
+                                  isCurrent: e.target.checked,
+                                  endDate: e.target.checked ? "" : row.endDate,
+                                })
+                              }
+                              className="h-4 w-4 rounded border-[#cbd5e1] text-[#102E50]"
+                            />
+                            <span>Masih bekerja di posisi ini</span>
+                          </label>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#1b2430] mb-1">
+                              Ringkasan Tugas / Pencapaian (Opsional)
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={row.description}
+                              onChange={(e) =>
+                                updateWorkExperienceRow(row.id, { description: e.target.value })
+                              }
+                              placeholder="Tuliskan fokus proyek, riset, atau pencapaian utama Anda..."
+                              className={INPUT_CLASS}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <FieldError id={`${uid}-err-workExperiences`} message={fieldErrors.workExperiences} />
+                </div>
+              )}
+
+              {optionalFields.skillsAndDomains && (
+                <div className="pt-3 space-y-4 border-t border-[#f0f4f8]">
+                  {/* Bidang Minat / Fokus */}
+                  <div className="space-y-2">
+                    <label
+                      htmlFor={`${uid}-domainInput`}
+                      className="block text-xs font-semibold text-[#1b2430]"
+                    >
+                      Bidang Fokus / Pengalaman (Opsional)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DEFAULT_RECRUITMENT_DOMAINS.map((dom) => {
+                        const active = selectedDomains.some(
+                          (d) => d.toLowerCase() === dom.toLowerCase(),
+                        );
+                        return (
+                          <button
+                            key={dom}
+                            type="button"
+                            onClick={() =>
+                              toggleTagValue(selectedDomains, setSelectedDomains, dom, 15)
+                            }
+                            aria-pressed={active}
+                            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                              active
+                                ? "bg-[#102E50] text-white border-[#102E50]"
+                                : "bg-white text-[#334e68] border-[#cbd5e1] hover:border-[#102E50]/50"
+                            }`}
+                          >
+                            {dom}
+                          </button>
+                        );
+                      })}
+                      {selectedDomains
+                        .filter(
+                          (d) =>
+                            !(DEFAULT_RECRUITMENT_DOMAINS as readonly string[]).some(
+                              (def) => def.toLowerCase() === d.toLowerCase(),
+                            ),
+                        )
+                        .map((customDom) => (
+                          <button
+                            key={customDom}
+                            type="button"
+                            onClick={() =>
+                              toggleTagValue(selectedDomains, setSelectedDomains, customDom, 15)
+                            }
+                            className="px-3 py-1.5 rounded-full text-xs font-medium border bg-[#102E50] text-white border-[#102E50] cursor-pointer"
+                          >
+                            {customDom} ×
+                          </button>
+                        ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        id={`${uid}-domainInput`}
+                        type="text"
+                        value={domainInput}
+                        onChange={(e) => setDomainInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addCustomTagValue(
+                              selectedDomains,
+                              setSelectedDomains,
+                              domainInput,
+                              () => setDomainInput(""),
+                              15,
+                            );
+                          }
+                        }}
+                        placeholder="Bidang lain (ketik lalu tekan Enter)"
+                        className={INPUT_CLASS}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addCustomTagValue(
+                            selectedDomains,
+                            setSelectedDomains,
+                            domainInput,
+                            () => setDomainInput(""),
+                            15,
+                          )
+                        }
+                        className="min-h-[44px] px-3.5 rounded-xl border border-[#cbd5e1] bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#102E50] shrink-0 cursor-pointer"
+                      >
+                        Tambah
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Keahlian / Kompetensi */}
+                  <div className="space-y-2">
+                    <label
+                      htmlFor={`${uid}-skillInput`}
+                      className="block text-xs font-semibold text-[#1b2430]"
+                    >
+                      Keahlian &amp; Alat Kerja (Opsional)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DEFAULT_RECRUITMENT_SKILLS.map((sk) => {
+                        const active = selectedSkills.some(
+                          (s) => s.toLowerCase() === sk.toLowerCase(),
+                        );
+                        return (
+                          <button
+                            key={sk}
+                            type="button"
+                            onClick={() =>
+                              toggleTagValue(selectedSkills, setSelectedSkills, sk, 20)
+                            }
+                            aria-pressed={active}
+                            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                              active
+                                ? "bg-[#F2AF3E]/25 text-[#805600] border-[#F2AF3E] font-semibold"
+                                : "bg-white text-[#334e68] border-[#cbd5e1] hover:border-[#102E50]/50"
+                            }`}
+                          >
+                            {sk}
+                          </button>
+                        );
+                      })}
+                      {selectedSkills
+                        .filter(
+                          (s) =>
+                            !(DEFAULT_RECRUITMENT_SKILLS as readonly string[]).some(
+                              (def) => def.toLowerCase() === s.toLowerCase(),
+                            ),
+                        )
+                        .map((customSkill) => (
+                          <button
+                            key={customSkill}
+                            type="button"
+                            onClick={() =>
+                              toggleTagValue(selectedSkills, setSelectedSkills, customSkill, 20)
+                            }
+                            className="px-3 py-1.5 rounded-full text-xs font-semibold border bg-[#F2AF3E]/25 text-[#805600] border-[#F2AF3E] cursor-pointer"
+                          >
+                            {customSkill} ×
+                          </button>
+                        ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        id={`${uid}-skillInput`}
+                        type="text"
+                        value={skillInput}
+                        onChange={(e) => setSkillInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addCustomTagValue(
+                              selectedSkills,
+                              setSelectedSkills,
+                              skillInput,
+                              () => setSkillInput(""),
+                              20,
+                            );
+                          }
+                        }}
+                        placeholder="Keahlian lain, mis. NVivo / QGIS (tekan Enter)"
+                        className={INPUT_CLASS}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addCustomTagValue(
+                            selectedSkills,
+                            setSelectedSkills,
+                            skillInput,
+                            () => setSkillInput(""),
+                            20,
+                          )
+                        }
+                        className="min-h-[44px] px-3.5 rounded-xl border border-[#cbd5e1] bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#102E50] shrink-0 cursor-pointer"
+                      >
+                        Tambah
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* Section 3: Optional Fields */}

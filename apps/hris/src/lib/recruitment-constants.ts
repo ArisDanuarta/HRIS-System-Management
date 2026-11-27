@@ -52,6 +52,8 @@ export interface JobFormSchema {
     portfolio: boolean;
     salaryExpectation: boolean;
     availableStartDate: boolean;
+    workHistory: boolean;
+    skillsAndDomains: boolean;
   };
   customQuestions: CustomFormQuestion[];
   documents: {
@@ -78,6 +80,8 @@ export const DEFAULT_JOB_FORM_SCHEMA: JobFormSchema = {
     portfolio: false,
     salaryExpectation: false,
     availableStartDate: true,
+    workHistory: true,
+    skillsAndDomains: true,
   },
   customQuestions: [],
   documents: {
@@ -169,6 +173,28 @@ export const DEFAULT_RECRUITMENT_POSITIONS = [
   "Staf Operasional & Keuangan",
   "Magang Riset",
 ];
+
+export const DEFAULT_RECRUITMENT_DOMAINS = [
+  "Pendidikan Dasar & Menengah",
+  "Kebijakan Publik",
+  "Riset Kuantitatif",
+  "Riset Kualitatif",
+  "Advokasi & Komunikasi",
+  "Manajemen Program",
+  "Operasional & Keuangan",
+  "Data & Teknologi",
+] as const;
+
+export const DEFAULT_RECRUITMENT_SKILLS = [
+  "Analisis Kebijakan",
+  "Policy Brief",
+  "Stata / R",
+  "Python / SQL",
+  "Evaluasi Program",
+  "Riset Lapangan",
+  "Fasilitasi Stakeholder",
+  "Penulisan Ilmiah",
+] as const;
 
 export const RECRUITMENT_SETTING_KEYS = {
   RETENTION_YEARS: "recruitment.retention_years",

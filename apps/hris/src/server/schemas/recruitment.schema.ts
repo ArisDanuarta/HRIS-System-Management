@@ -35,6 +35,8 @@ export const jobFormSchemaValidator = z.object({
     portfolio: z.boolean().default(false),
     salaryExpectation: z.boolean().default(false),
     availableStartDate: z.boolean().default(true),
+    workHistory: z.boolean().default(true),
+    skillsAndDomains: z.boolean().default(true),
   }),
   customQuestions: z
     .array(customQuestionSchema)

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { JobFormSchema } from "../../lib/recruitment-constants";
-import { EDUCATION_LEVEL_VALUES } from "./talent-pool.schema";
+import {
+  candidateWorkExperienceInputSchema,
+  EDUCATION_LEVEL_VALUES,
+} from "./talent-pool.schema";
 
 /**
  * Membangun skema validasi Zod dinamis dari konfigurasi `JobOpening.formSchema`
@@ -64,6 +67,9 @@ export function buildPublicApplyValidator(formSchema: JobFormSchema) {
     availableStartDate: optionalFields.availableStartDate
       ? z.string().trim().max(60).optional().nullable()
       : z.string().trim().max(60).optional().nullable(),
+    skills: z.array(z.string().trim().min(1).max(60)).max(20).optional().default([]),
+    domains: z.array(z.string().trim().min(1).max(60)).max(15).optional().default([]),
+    workExperiences: z.array(candidateWorkExperienceInputSchema).max(10).optional().default([]),
     consent: z.literal(true, {
       errorMap: () => ({
         message: "Centang persetujuan di bawah untuk mengirim lamaran.",

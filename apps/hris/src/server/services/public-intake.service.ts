@@ -7,7 +7,11 @@ import { CANDIDATE_DOC_CATEGORIES, CandidateDocCategory } from "../../lib/talent
 import { normalizeJobFormSchema } from "../schemas/recruitment.schema";
 import { buildPublicApplyValidator } from "../schemas/public-apply.schema";
 import { getPublicConsentConfig } from "../queries/public-job.queries";
-import { computeRetentionDate } from "./talent-pool.service";
+import {
+  computeRetentionDate,
+  computeYearsFromExperiences,
+  parseDateOrNull,
+} from "./talent-pool.service";
 import { createNotificationForRole } from "./notification.service";
 
 export interface PublicUploadedFileInput {
@@ -36,6 +40,74 @@ export type SubmitPublicApplicationResult =
 
 const IDENTICAL_PUBLIC_SUCCESS_MESSAGE =
   "Terima kasih sudah berminat bergabung dengan PSPK. Tim kami akan menghubungi Anda lewat email bila ada kelanjutan.";
+
+function mergeUniqueTags(existing: string[], incoming: string[], maxItems: number): string[] {
+  const seen = new Set(existing.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const merged = existing.map((s) => s.trim()).filter(Boolean);
+  for (const raw of incoming) {
+    const clean = raw.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(clean);
+    if (merged.length >= maxItems) break;
+  }
+  return merged;
+}
+
+function resolveIntakeCareerData(data: {
+  currentTitle?: string | null;
+  currentCompany?: string | null;
+  yearsOfExperience?: number | null;
+  skills?: string[];
+  domains?: string[];
+  workExperiences?: Array<{
+    companyName: string;
+    jobTitle: string;
+    startDate?: string | null;
+    endDate?: string | null;
+    isCurrent?: boolean;
+    description?: string | null;
+  }>;
+}) {
+  const explicitExps = (data.workExperiences ?? []).filter(
+    (w) => w.companyName.trim().length >= 2 && w.jobTitle.trim().length >= 2,
+  );
+  const cleanTitle = data.currentTitle?.trim() || null;
+  const cleanCompany = data.currentCompany?.trim() || null;
+
+  const experiencesToSave =
+    explicitExps.length > 0
+      ? explicitExps
+      : cleanTitle && cleanCompany
+        ? [
+            {
+              companyName: cleanCompany,
+              jobTitle: cleanTitle,
+              startDate: null,
+              endDate: null,
+              isCurrent: true,
+              description: null,
+            },
+          ]
+        : [];
+
+  const primaryExp = explicitExps.find((e) => e.isCurrent) ?? explicitExps[0];
+  const derivedCurrentTitle = cleanTitle || primaryExp?.jobTitle.trim() || null;
+  const derivedCurrentCompany = cleanCompany || primaryExp?.companyName.trim() || null;
+  const derivedYearsOfExperience =
+    data.yearsOfExperience ?? computeYearsFromExperiences(experiencesToSave);
+
+  return {
+    experiencesToSave,
+    derivedCurrentTitle,
+    derivedCurrentCompany,
+    derivedYearsOfExperience,
+    cleanSkills: mergeUniqueTags([], data.skills ?? [], 20),
+    cleanDomains: mergeUniqueTags([], data.domains ?? [], 15),
+  };
+}
 
 /**
  * Service publik write-only untuk menerima lamaran dari `/lamar/[slug]`.
@@ -187,6 +259,20 @@ export async function submitPublicApplication(
       id: true,
       consentBasis: true,
       retentionUntil: true,
+      currentTitle: true,
+      currentCompany: true,
+      highestEducation: true,
+      institution: true,
+      major: true,
+      graduationYear: true,
+      yearsOfExperience: true,
+      linkedinUrl: true,
+      portfolioUrl: true,
+      skills: true,
+      domains: true,
+      workExperiences: {
+        select: { companyName: true, jobTitle: true },
+      },
     },
   });
 
@@ -224,6 +310,15 @@ export async function submitPublicApplication(
     }
 
     const nextRetentionUntil = computeRetentionDate(consentConfig.retentionYears, now);
+    const career = resolveIntakeCareerData({
+      currentTitle: parsed.data.currentTitle,
+      currentCompany: parsed.data.currentCompany,
+      yearsOfExperience: parsed.data.yearsOfExperience,
+      skills: parsed.data.skills,
+      domains: parsed.data.domains,
+      workExperiences: parsed.data.workExperiences,
+    });
+
     const answersPayload = {
       phone: parsed.data.phone || null,
       domicileCity: parsed.data.domicileCity || null,
@@ -231,9 +326,12 @@ export async function submitPublicApplication(
       institution: parsed.data.institution || null,
       major: parsed.data.major || null,
       graduationYear: parsed.data.graduationYear ?? null,
-      yearsOfExperience: parsed.data.yearsOfExperience ?? null,
-      currentTitle: parsed.data.currentTitle || null,
-      currentCompany: parsed.data.currentCompany || null,
+      yearsOfExperience: career.derivedYearsOfExperience ?? null,
+      currentTitle: career.derivedCurrentTitle,
+      currentCompany: career.derivedCurrentCompany,
+      skills: career.cleanSkills,
+      domains: career.cleanDomains,
+      workExperiences: career.experiencesToSave,
       linkedinUrl: parsed.data.linkedinUrl || null,
       portfolioUrl: parsed.data.portfolioUrl || null,
       salaryExpectation: parsed.data.salaryExpectation || null,
@@ -243,17 +341,53 @@ export async function submitPublicApplication(
 
     const txResult = await prisma.$transaction(async (tx) => {
       if (existingCandidate) {
-        // Anti-overwrite: jangan menimpa kolom profil Candidate yang sudah ada!
+        // Anti-overwrite identitas (nama/telepon/domisili/catatan HR),
+        // namun tetap melengkapi field karir yang kosong & menggabungkan tag/riwayat baru.
         const effectiveRetention =
           existingCandidate.retentionUntil && existingCandidate.retentionUntil > nextRetentionUntil
             ? existingCandidate.retentionUntil
             : nextRetentionUntil;
+
+        const existingSkills = existingCandidate.skills ?? [];
+        const existingDomains = existingCandidate.domains ?? [];
+        const mergedSkills = mergeUniqueTags(existingSkills, career.cleanSkills, 30);
+        const mergedDomains = mergeUniqueTags(existingDomains, career.cleanDomains, 20);
 
         await tx.candidate.update({
           where: { id: existingCandidate.id },
           data: {
             lastApplicationAt: now,
             retentionUntil: effectiveRetention,
+            ...(!existingCandidate.currentTitle && career.derivedCurrentTitle
+              ? { currentTitle: career.derivedCurrentTitle }
+              : {}),
+            ...(!existingCandidate.currentCompany && career.derivedCurrentCompany
+              ? { currentCompany: career.derivedCurrentCompany }
+              : {}),
+            ...(!existingCandidate.highestEducation && parsed.data.highestEducation
+              ? { highestEducation: parsed.data.highestEducation }
+              : {}),
+            ...(!existingCandidate.institution && parsed.data.institution
+              ? { institution: parsed.data.institution }
+              : {}),
+            ...(!existingCandidate.major && parsed.data.major
+              ? { major: parsed.data.major }
+              : {}),
+            ...(existingCandidate.graduationYear === null && parsed.data.graduationYear
+              ? { graduationYear: parsed.data.graduationYear }
+              : {}),
+            ...(existingCandidate.yearsOfExperience === null &&
+            career.derivedYearsOfExperience !== null
+              ? { yearsOfExperience: career.derivedYearsOfExperience }
+              : {}),
+            ...(!existingCandidate.linkedinUrl && parsed.data.linkedinUrl
+              ? { linkedinUrl: parsed.data.linkedinUrl }
+              : {}),
+            ...(!existingCandidate.portfolioUrl && parsed.data.portfolioUrl
+              ? { portfolioUrl: parsed.data.portfolioUrl }
+              : {}),
+            ...(mergedSkills.length > existingSkills.length ? { skills: mergedSkills } : {}),
+            ...(mergedDomains.length > existingDomains.length ? { domains: mergedDomains } : {}),
             ...(existingCandidate.consentBasis === "LEGACY"
               ? {
                   consentBasis: "FORM",
@@ -263,6 +397,31 @@ export async function submitPublicApplication(
               : {}),
           },
         });
+
+        const existingExpKeys = new Set(
+          (existingCandidate.workExperiences ?? []).map(
+            (w) => `${w.companyName.trim().toLowerCase()}|${w.jobTitle.trim().toLowerCase()}`,
+          ),
+        );
+        const newExperiences = career.experiencesToSave.filter(
+          (w) =>
+            !existingExpKeys.has(
+              `${w.companyName.trim().toLowerCase()}|${w.jobTitle.trim().toLowerCase()}`,
+            ),
+        );
+        if (newExperiences.length > 0) {
+          await tx.candidateWorkExperience.createMany({
+            data: newExperiences.map((w) => ({
+              candidateId: existingCandidate.id,
+              companyName: w.companyName,
+              jobTitle: w.jobTitle,
+              startDate: parseDateOrNull(w.startDate),
+              endDate: w.isCurrent ? null : parseDateOrNull(w.endDate),
+              isCurrent: Boolean(w.isCurrent),
+              description: w.description || null,
+            })),
+          });
+        }
       } else {
         await tx.candidate.create({
           data: {
@@ -270,14 +429,16 @@ export async function submitPublicApplication(
             fullName: parsed.data.fullName,
             email: normalizedEmail,
             phone: parsed.data.phone || null,
-            currentTitle: parsed.data.currentTitle || null,
-            currentCompany: parsed.data.currentCompany || null,
+            currentTitle: career.derivedCurrentTitle,
+            currentCompany: career.derivedCurrentCompany,
             domicileCity: parsed.data.domicileCity || null,
             highestEducation: parsed.data.highestEducation || null,
             institution: parsed.data.institution || null,
             major: parsed.data.major || null,
             graduationYear: parsed.data.graduationYear ?? null,
-            yearsOfExperience: parsed.data.yearsOfExperience ?? null,
+            yearsOfExperience: career.derivedYearsOfExperience,
+            skills: career.cleanSkills,
+            domains: career.cleanDomains,
             linkedinUrl: parsed.data.linkedinUrl || null,
             portfolioUrl: parsed.data.portfolioUrl || null,
             source: "Form Lamaran",
@@ -287,6 +448,19 @@ export async function submitPublicApplication(
             consentVersion: consentConfig.consentVersion,
             lastApplicationAt: now,
             retentionUntil: nextRetentionUntil,
+            workExperiences:
+              career.experiencesToSave.length > 0
+                ? {
+                    create: career.experiencesToSave.map((w) => ({
+                      companyName: w.companyName,
+                      jobTitle: w.jobTitle,
+                      startDate: parseDateOrNull(w.startDate),
+                      endDate: w.isCurrent ? null : parseDateOrNull(w.endDate),
+                      isCurrent: Boolean(w.isCurrent),
+                      description: w.description || null,
+                    })),
+                  }
+                : undefined,
           },
         });
       }

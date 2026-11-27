@@ -280,6 +280,26 @@ export function ApplicationFormBuilder({
                 </div>
               </div>
             )}
+            {value.optionalFields.workHistory && (
+              <div className="bg-white border border-slate-200 rounded-xl p-3 sm:col-span-2">
+                <span className="font-semibold text-slate-800">
+                  Riwayat Pengalaman Kerja (Opsional, repeater hingga 8 posisi)
+                </span>
+                <div className="mt-1.5 h-9 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-2.5 flex items-center text-slate-400">
+                  + Tambah Pengalaman Kerja (Jabatan, Instansi, Periode, Ringkasan)
+                </div>
+              </div>
+            )}
+            {value.optionalFields.skillsAndDomains && (
+              <div className="bg-white border border-slate-200 rounded-xl p-3 sm:col-span-2">
+                <span className="font-semibold text-slate-800">
+                  Bidang Minat &amp; Keahlian (Opsional, masuk otomatis ke CV Vault)
+                </span>
+                <div className="mt-1.5 h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 flex items-center text-slate-400">
+                  Pilih chip bidang/keahlian atau ketik kata kunci
+                </div>
+              </div>
+            )}
           </div>
 
           {value.customQuestions.length > 0 && (
@@ -416,6 +436,28 @@ export function ApplicationFormBuilder({
                   className="rounded border-slate-300 text-[#102E50]"
                 />
                 <span className="font-medium text-slate-800">Tampilkan Ketersediaan Bergabung</span>
+              </label>
+              <label className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={value.optionalFields.workHistory}
+                  onChange={(e) => updateOptional("workHistory", e.target.checked)}
+                  className="rounded border-slate-300 text-[#102E50]"
+                />
+                <span className="font-medium text-slate-800">
+                  Tampilkan Riwayat Pengalaman Kerja (ke CV Vault)
+                </span>
+              </label>
+              <label className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={value.optionalFields.skillsAndDomains}
+                  onChange={(e) => updateOptional("skillsAndDomains", e.target.checked)}
+                  className="rounded border-slate-300 text-[#102E50]"
+                />
+                <span className="font-medium text-slate-800">
+                  Tampilkan Pilihan Bidang &amp; Keahlian (ke CV Vault)
+                </span>
               </label>
             </div>
           </div>
