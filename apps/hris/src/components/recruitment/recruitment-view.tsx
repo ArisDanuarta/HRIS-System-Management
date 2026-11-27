@@ -346,6 +346,10 @@ export function RecruitmentView({
           title={qrJob.title}
           slug={qrJob.slug}
           baseOrigin={baseOrigin}
+          departmentName={qrJob.departmentName}
+          employmentType={qrJob.employmentType}
+          location={qrJob.location}
+          closesAt={qrJob.closesAt}
           onClose={() => setQrJob(null)}
         />
       )}

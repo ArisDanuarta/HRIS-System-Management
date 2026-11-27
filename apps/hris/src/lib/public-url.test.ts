@@ -57,6 +57,6 @@ describe("public-url helper (Dynamic URL /lamar/[slug])", () => {
   it("resolveClientPublicApplyUrl memakai fallbackBaseOrigin dan men-encode slug", () => {
     expect(
       resolveClientPublicApplyUrl("/analis kebijakan/", "https://hris.pspk.id/"),
-    ).toBe("https://hris.pspk.id/lamar/analis%20kebijakan%2F");
+    ).toBe("https://hris.pspk.id/lamar/analis%20kebijakan");
   });
 });

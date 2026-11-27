@@ -44,7 +44,7 @@ export function resolveHrisBaseUrl(reqHeaders?: HeaderLike | null): string {
  * agar berfungsi di lokal (http://localhost:3001/lamar/...) maupun di domain hosting.
  */
 export function getPublicApplyUrl(slug: string, reqHeaders?: HeaderLike | null): string {
-  const cleanSlug = encodeURIComponent(slug.trim().replace(/^\/+/, ""));
+  const cleanSlug = encodeURIComponent(slug.trim().replace(/^\/+|\/+$/g, ""));
   const baseUrl = resolveHrisBaseUrl(reqHeaders);
   return `${baseUrl}/lamar/${cleanSlug}`;
 }
@@ -54,7 +54,7 @@ export function getPublicApplyUrl(slug: string, reqHeaders?: HeaderLike | null):
  * domain, protokol (http/https), dan port tempat aplikasi di-hosting saat ini.
  */
 export function resolveClientPublicApplyUrl(slug: string, fallbackBaseOrigin?: string): string {
-  const cleanSlug = encodeURIComponent(slug.trim().replace(/^\/+/, ""));
+  const cleanSlug = encodeURIComponent(slug.trim().replace(/^\/+|\/+$/g, ""));
   const browserOrigin =
     typeof window !== "undefined" &&
     window.location?.origin &&
