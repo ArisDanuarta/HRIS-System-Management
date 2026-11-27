@@ -67,6 +67,7 @@ export function ApplicationsBoard({
   const [mobileStage, setMobileStage] = useState<string>("APPLIED");
   const [listStageFilter, setListStageFilter] = useState("ALL");
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -90,6 +91,7 @@ export function ApplicationsBoard({
         jobOpeningId?: string;
         stage?: string;
         unreadOnly?: boolean;
+        includeArchived?: boolean;
         q?: string;
         page?: number;
         append?: boolean;
@@ -101,6 +103,7 @@ export function ApplicationsBoard({
         jobOpeningId: overrides?.jobOpeningId ?? jobFilter,
         stage: overrides?.stage ?? "ALL",
         unreadOnly: overrides?.unreadOnly ?? unreadOnly,
+        includeArchived: overrides?.includeArchived ?? includeArchived,
         q: overrides?.q ?? debouncedQuery,
         page: targetPage,
         pageSize: 60,
@@ -129,7 +132,7 @@ export function ApplicationsBoard({
         }
       });
     },
-    [jobFilter, unreadOnly, debouncedQuery, onNotify],
+    [jobFilter, unreadOnly, includeArchived, debouncedQuery, onNotify],
   );
 
   // Debounce pencarian teks 350ms agar tidak memicu race condition per ketukan
@@ -297,6 +300,7 @@ export function ApplicationsBoard({
             {board.jobOptions.map((j) => (
               <option key={j.id} value={j.id}>
                 {j.title}
+                {j.status === "ARCHIVED" ? " (Diarsipkan)" : ""}
               </option>
             ))}
           </select>
@@ -313,6 +317,29 @@ export function ApplicationsBoard({
               className="rounded border-slate-300 text-[#102E50]"
             />
             <span>{RECRUITMENT_COPY.applicants.unreadOnly}</span>
+          </label>
+
+          <label
+            title="Sembunyikan secara default lamaran dari lowongan yang sudah diarsipkan"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer shrink-0"
+          >
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(e) => {
+                const val = e.target.checked;
+                setIncludeArchived(val);
+                const selectedJob = board.jobOptions.find((j) => j.id === jobFilter);
+                if (!val && selectedJob?.status === "ARCHIVED") {
+                  setJobFilter("ALL");
+                  reloadBoard({ includeArchived: false, jobOpeningId: "ALL", page: 1 });
+                } else {
+                  reloadBoard({ includeArchived: val, page: 1 });
+                }
+              }}
+              className="rounded border-slate-300 text-[#102E50]"
+            />
+            <span>{RECRUITMENT_COPY.applicants.includeArchived}</span>
           </label>
         </div>
 
@@ -517,8 +544,13 @@ export function ApplicationsBoard({
                               />
                             )}
                           </div>
-                          <p className="text-[11px] font-medium text-slate-600 truncate">
-                            {app.jobTitle}
+                          <p className="text-[11px] font-medium text-slate-600 truncate flex items-center gap-1">
+                            <span className="truncate">{app.jobTitle}</span>
+                            {app.jobStatus === "ARCHIVED" && (
+                              <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 text-[9px] font-semibold shrink-0">
+                                Arsip
+                              </span>
+                            )}
                           </p>
                           <p className="text-[10px] text-slate-400 truncate">
                             {app.highestEducation
@@ -665,7 +697,14 @@ export function ApplicationsBoard({
                           <p className="text-[11px] text-slate-500">{app.candidateEmail}</p>
                         </button>
                       </td>
-                      <td className="py-3 px-4 font-medium text-slate-700">{app.jobTitle}</td>
+                      <td className="py-3 px-4 font-medium text-slate-700">
+                        <span>{app.jobTitle}</span>
+                        {app.jobStatus === "ARCHIVED" && (
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                            Arsip
+                          </span>
+                        )}
+                      </td>
                       <td className="py-3 px-4">
                         <span
                           className={`inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
@@ -736,7 +775,14 @@ export function ApplicationsBoard({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-[#102E50]">{app.candidateName}</p>
-                      <p className="text-xs text-slate-600">{app.jobTitle}</p>
+                      <p className="text-xs text-slate-600 flex items-center gap-1.5">
+                        <span>{app.jobTitle}</span>
+                        {app.jobStatus === "ARCHIVED" && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                            Arsip
+                          </span>
+                        )}
+                      </p>
                     </div>
                     {!app.readAt && (
                       <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">

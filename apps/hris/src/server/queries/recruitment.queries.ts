@@ -81,6 +81,10 @@ export interface RecruitmentSettingsData {
   defaultPositions: string[];
 }
 
+function activeJobApplicationFilter(includeArchived = false): Prisma.ApplicationWhereInput {
+  return includeArchived ? {} : { jobOpening: { status: { not: "ARCHIVED" } } };
+}
+
 export async function getRecruitmentSummary(
   authCtx: AuthContext,
 ): Promise<RecruitmentSummaryData> {
@@ -89,6 +93,7 @@ export async function getRecruitmentSummary(
   const now = new Date();
   const inSevenDays = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const activeJobFilter = activeJobApplicationFilter(false);
 
   const [
     openJobsCount,
@@ -101,9 +106,12 @@ export async function getRecruitmentSummary(
     appsWithSourceRaw,
   ] = await Promise.all([
     prisma.jobOpening.count({ where: { status: "OPEN" } }),
-    prisma.application.count({ where: { readAt: null } }),
+    prisma.application.count({ where: { readAt: null, ...activeJobFilter } }),
     prisma.application.count({
-      where: { stage: { in: ["APPLIED", "SCREENING", "INTERVIEW", "OFFER"] } },
+      where: {
+        stage: { in: ["APPLIED", "SCREENING", "INTERVIEW", "OFFER"] },
+        ...activeJobFilter,
+      },
     }),
     prisma.application.count({
       where: {
@@ -127,7 +135,7 @@ export async function getRecruitmentSummary(
       },
     }),
     prisma.application.findMany({
-      where: { readAt: null },
+      where: { readAt: null, ...activeJobFilter },
       orderBy: { submittedAt: "desc" },
       take: 6,
       select: {
@@ -201,9 +209,11 @@ export async function getJobOpenings(
   assertCan(authCtx, "hris.recruitment.read:all");
 
   const where =
-    statusFilter && statusFilter !== "ALL"
-      ? { status: statusFilter as "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED" }
-      : { status: { not: "ARCHIVED" as const } };
+    statusFilter === "WITH_ARCHIVED"
+      ? {}
+      : statusFilter && statusFilter !== "ALL"
+        ? { status: statusFilter as "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED" }
+        : { status: { not: "ARCHIVED" as const } };
 
   const jobs = await prisma.jobOpening.findMany({
     where,
@@ -310,6 +320,7 @@ export interface ApplicationBoardItem {
   jobOpeningId: string;
   jobTitle: string;
   jobSlug: string;
+  jobStatus: string;
   candidateId: string;
   candidateName: string;
   candidateEmail: string;
@@ -461,6 +472,8 @@ export async function getApplicationsBoardData(
   const where: Prisma.ApplicationWhereInput = {};
   if (filter.jobOpeningId && filter.jobOpeningId !== "ALL") {
     where.jobOpeningId = filter.jobOpeningId;
+  } else if (!filter.includeArchived) {
+    Object.assign(where, activeJobApplicationFilter(false));
   }
   if (filter.stage && filter.stage !== "ALL") {
     where.stage = filter.stage as Prisma.EnumApplicationStageFilter<"Application">;
@@ -480,7 +493,7 @@ export async function getApplicationsBoardData(
   const countWhere: Prisma.ApplicationWhereInput =
     filter.jobOpeningId && filter.jobOpeningId !== "ALL"
       ? { jobOpeningId: filter.jobOpeningId }
-      : {};
+      : activeJobApplicationFilter(filter.includeArchived);
 
   const skip = (filter.page - 1) * filter.pageSize;
 
@@ -491,7 +504,7 @@ export async function getApplicationsBoardData(
       skip,
       take: filter.pageSize,
       include: {
-        jobOpening: { select: { id: true, title: true, slug: true } },
+        jobOpening: { select: { id: true, title: true, slug: true, status: true } },
         candidate: {
           select: {
             id: true,
@@ -516,7 +529,7 @@ export async function getApplicationsBoardData(
       _count: { _all: true },
     }),
     prisma.jobOpening.findMany({
-      where: { status: { not: "ARCHIVED" } },
+      where: filter.includeArchived ? {} : { status: { not: "ARCHIVED" } },
       orderBy: { updatedAt: "desc" },
       select: { id: true, title: true, status: true },
     }),
@@ -541,6 +554,7 @@ export async function getApplicationsBoardData(
       jobOpeningId: a.jobOpening.id,
       jobTitle: a.jobOpening.title,
       jobSlug: a.jobOpening.slug,
+      jobStatus: a.jobOpening.status,
       candidateId: a.candidate.id,
       candidateName: a.candidate.fullName,
       candidateEmail: a.candidate.email,
