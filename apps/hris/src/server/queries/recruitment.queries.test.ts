@@ -39,17 +39,15 @@ import {
 const HR_ADMIN_CTX: AuthContext = {
   userId: "user-hr-1",
   employeeId: "emp-hr-1",
-  departmentId: null,
   roles: ["admin_hr"],
-  permissions: ["hris.recruitment.read:all", "hris.recruitment.manage:all"],
+  permissions: new Set(["hris.recruitment.read:all", "hris.recruitment.manage:all"]),
 };
 
 const PEGAWAI_CTX: AuthContext = {
   userId: "user-emp-1",
   employeeId: "emp-1",
-  departmentId: null,
   roles: ["pegawai"],
-  permissions: [],
+  permissions: new Set(),
 };
 
 describe("recruitment.queries", () => {
