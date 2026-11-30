@@ -11,21 +11,15 @@ import type {
   TimesheetPeriodPreview,
 } from "@/server/queries/timesheet.queries";
 import { TimesheetStatsCards } from "./timesheet-stats-cards";
-import { TimesheetTable } from "./timesheet-table";
-import { TimesheetSubmissionModal } from "./timesheet-submission-modal";
+import { SubmissionTable } from "./submission/submission-table";
+import {
+  SubmitTimesheetModal,
+  type EligibleReviewerOption,
+} from "./submission/submit-timesheet-modal";
 import { EntryForm } from "./entry/entry-form";
 import { EntryList } from "./entry/entry-list";
 import { PeriodProgress } from "./history/period-progress";
 import { DayAccordion } from "./history/day-accordion";
-
-interface EligibleReviewer {
-  id: string;
-  fullName: string;
-  employeeNo: string;
-  positionTitle: string;
-  departmentName: string;
-  isLeadOrManager: boolean;
-}
 
 interface TimesheetViewProps {
   todayStr: string;
@@ -42,9 +36,10 @@ interface TimesheetViewProps {
     approvedCount: number;
     pendingCount: number;
   };
-  eligibleReviewers: EligibleReviewer[];
+  eligibleReviewers: EligibleReviewerOption[];
   hourlyRate?: number | null;
   wageType?: string;
+  initialTab?: "today" | "history" | "submissions";
 }
 
 export function TimesheetView({
@@ -59,11 +54,13 @@ export function TimesheetView({
   eligibleReviewers,
   hourlyRate,
   wageType,
+  initialTab = "today",
 }: TimesheetViewProps) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [activeTab, setActiveTab] = useState<"today" | "history" | "submissions">("today");
+  const [activeTab, setActiveTab] = useState<"today" | "history" | "submissions">(initialTab);
   const [modalOpen, setModalOpen] = useState(false);
+  const [resubmitItem, setResubmitItem] = useState<TimesheetSubmissionItem | null>(null);
   const [editingEntry, setEditingEntry] = useState<TimesheetEntryItem | null>(null);
 
   const [optimisticTodayEntries, addOptimisticEntry] = useOptimistic(
@@ -106,7 +103,12 @@ export function TimesheetView({
   };
 
   const handleSelectPeriod = (year: number, month: number) => {
-    router.push(`/timesheet?period=${year}-${String(month).padStart(2, "0")}`);
+    router.push(`/timesheet?period=${year}-${String(month).padStart(2, "0")}&tab=history`);
+  };
+
+  const openNewSubmitModal = () => {
+    setResubmitItem(null);
+    setModalOpen(true);
   };
 
   return (
@@ -131,7 +133,7 @@ export function TimesheetView({
         {activeTab === "submissions" && (
           <button
             type="button"
-            onClick={() => setModalOpen(true)}
+            onClick={openNewSubmitModal}
             className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#102E50] hover:bg-[#1a4473] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer touch-manipulation"
           >
             <Plus className="w-4 h-4 text-[#F2AF3E]" />
@@ -229,7 +231,7 @@ export function TimesheetView({
             availablePeriods={availablePeriods}
             preview={periodPreview}
             onSelectPeriod={handleSelectPeriod}
-            onOpenSubmitTab={() => setActiveTab("submissions")}
+            onOpenSubmitTab={openNewSubmitModal}
           />
 
           <DayAccordion
@@ -240,18 +242,32 @@ export function TimesheetView({
         </div>
       )}
 
-      {/* Tab 3: Pengajuan (pengajuan v2 akan menggantikan form spreadsheet di Tahap 2) */}
+      {/* Tab 3: Pengajuan */}
       {activeTab === "submissions" && (
         <div className="space-y-6">
           <TimesheetStatsCards stats={stats} hourlyRate={hourlyRate} />
-          <TimesheetTable submissions={submissions} />
-          <TimesheetSubmissionModal
-            isOpen={modalOpen}
-            onClose={() => setModalOpen(false)}
-            eligibleReviewers={eligibleReviewers}
+          <SubmissionTable
+            submissions={submissions}
+            onResubmit={(item) => {
+              setResubmitItem(item);
+              setModalOpen(true);
+            }}
           />
         </div>
       )}
+
+      {/* Modal Ajukan / Ajukan Ulang Timesheet v2 */}
+      <SubmitTimesheetModal
+        isOpen={modalOpen}
+        onClose={() => {
+          setModalOpen(false);
+          setResubmitItem(null);
+        }}
+        availablePeriods={availablePeriods}
+        initialPreview={periodPreview}
+        eligibleReviewers={eligibleReviewers}
+        resubmitItem={resubmitItem}
+      />
 
       {/* Modal Edit Entri (Hari Ini & Riwayat) */}
       {editingEntry && (

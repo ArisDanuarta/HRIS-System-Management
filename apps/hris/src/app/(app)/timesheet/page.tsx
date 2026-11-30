@@ -28,11 +28,11 @@ export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Timesheet Saya - HRIS PSPK",
-  description: "Pengumpulan dan pelaporan lembar waktu Google Spreadsheet karyawan freelance PSPK",
+  description: "Pencatatan jam kerja harian dan pengajuan timesheet karyawan freelance PSPK",
 };
 
 export default async function TimesheetPage(props: {
-  searchParams?: Promise<{ period?: string }>;
+  searchParams?: Promise<{ period?: string; tab?: string }>;
 }) {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
@@ -170,14 +170,24 @@ export default async function TimesheetPage(props: {
     }
   }
 
+  const employeeRecord = await prisma.employee.findUnique({
+    where: { id: ctx.employeeId },
+    select: { managerId: true },
+  });
+
   const [timesheetData, eligibleReviewers, daySummaries, todayEntries, periodPreview] =
     await Promise.all([
       getTimesheetSubmissionsByEmployee(ctx.employeeId),
-      getEligibleReviewers(ctx.employeeId),
+      getEligibleReviewers(ctx.employeeId, employeeRecord?.managerId),
       getTimesheetDaySummaries(ctx.employeeId, selectedPeriod.start, selectedPeriod.end),
       getTimesheetEntriesByDate(ctx.employeeId, todayStr),
       getTimesheetPeriodPreview(ctx.employeeId, selectedPeriod),
     ]);
+
+  const initialTab =
+    searchParams?.tab === "history" || searchParams?.tab === "submissions"
+      ? searchParams.tab
+      : "today";
 
   return (
     <TimesheetView
@@ -192,6 +202,7 @@ export default async function TimesheetPage(props: {
       eligibleReviewers={eligibleReviewers}
       hourlyRate={activeContract?.hourlyRate ? Number(activeContract.hourlyRate) : null}
       wageType={activeContract?.wageType || "MONTHLY"}
+      initialTab={initialTab}
     />
   );
 }
