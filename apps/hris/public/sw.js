@@ -1,5 +1,5 @@
 // PSPK HRIS Progressive Web App Service Worker
-const CACHE_NAME = "pspk-hris-cache-v3";
+const CACHE_NAME = "pspk-hris-cache-v4";
 
 const PRECACHE_ASSETS = [
   "/offline",
@@ -65,21 +65,41 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // A. Permintaan Navigasi Rute (Halaman HTML) -> Network-First dengan Fallback ke /offline
+  // A. Permintaan Navigasi Rute (Halaman HTML) -> Network-First dengan cache khusus /timesheet & fallback /offline
   if (request.mode === "navigate") {
+    const isTimesheetShell = url.pathname === "/timesheet";
     event.respondWith(
-      fetch(request).catch(async () => {
-        const cachedOffline = await caches.match("/offline");
-        if (cachedOffline) {
-          return cachedOffline;
-        }
-        return new Response(
-          "<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'><title>Offline - HRIS PSPK</title></head><body style='font-family:sans-serif;text-align:center;padding:40px;'><h2>Koneksi Terputus</h2><p>HRIS PSPK membutuhkan koneksi internet. Buka kembali saat online.</p></body></html>",
-          {
-            headers: { "Content-Type": "text/html; charset=utf-8" },
-          },
-        );
-      }),
+      fetch(request)
+        .then((networkResponse) => {
+          if (
+            isTimesheetShell &&
+            networkResponse &&
+            networkResponse.status === 200 &&
+            !networkResponse.redirected
+          ) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put("/timesheet", clone));
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          if (isTimesheetShell) {
+            const cachedTimesheet = await caches.match("/timesheet");
+            if (cachedTimesheet) {
+              return cachedTimesheet;
+            }
+          }
+          const cachedOffline = await caches.match("/offline");
+          if (cachedOffline) {
+            return cachedOffline;
+          }
+          return new Response(
+            "<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'><title>Offline - HRIS PSPK</title></head><body style='font-family:sans-serif;text-align:center;padding:40px;'><h2>Koneksi Terputus</h2><p>HRIS PSPK membutuhkan koneksi internet. Buka kembali saat terhubung ke internet.</p></body></html>",
+            {
+              headers: { "Content-Type": "text/html; charset=utf-8" },
+            },
+          );
+        }),
     );
     return;
   }
@@ -128,5 +148,18 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(request).catch(() => caches.match(request)),
   );
+});
+
+// 4. Background Sync Event: Beri tahu halaman /timesheet agar mengirim antrean offline
+self.addEventListener("sync", (event) => {
+  if (event.tag === "pspk-timesheet-sync") {
+    event.waitUntil(
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: "TIMESHEET_SYNC_REQUEST" });
+        }
+      }),
+    );
+  }
 });
 
