@@ -79,9 +79,30 @@ export function SubmissionReviewPage({
 
   const [generalNotes, setGeneralNotes] = useState(myReviewer?.notes ?? "");
   const [dayNotesMap, setDayNotesMap] = useState<Record<string, string>>({});
+  const [selectedProjectTag, setSelectedProjectTag] = useState<string>("ALL");
   const [confirmRejectOpen, setConfirmRejectOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+
+  const projectCategories = useMemo(() => {
+    const counts = new Map<string, { key: string; label: string; totalMinutes: number }>();
+    for (const entry of detail.entries) {
+      const key = entry.projectTag?.trim() ? entry.projectTag.trim() : "__NO_TAG__";
+      const label = key === "__NO_TAG__" ? "Tanpa Kategori" : key;
+      const cur = counts.get(key) ?? { key, label, totalMinutes: 0 };
+      cur.totalMinutes += entry.durationMinutes;
+      counts.set(key, cur);
+    }
+    return Array.from(counts.values()).sort((a, b) => b.totalMinutes - a.totalMinutes);
+  }, [detail.entries]);
+
+  const filteredEntries = useMemo(() => {
+    if (selectedProjectTag === "ALL") return detail.entries;
+    return detail.entries.filter((entry) => {
+      const key = entry.projectTag?.trim() ? entry.projectTag.trim() : "__NO_TAG__";
+      return key === selectedProjectTag;
+    });
+  }, [detail.entries, selectedProjectTag]);
 
   const groupedDays = useMemo(() => {
     const map = new Map<
@@ -93,7 +114,7 @@ export function SubmissionReviewPage({
         entries: TimesheetSubmissionDetail["entries"];
       }
     >();
-    for (const entry of detail.entries) {
+    for (const entry of filteredEntries) {
       const existing = map.get(entry.workDate) ?? {
         workDate: entry.workDate,
         totalMinutes: 0,
@@ -106,7 +127,7 @@ export function SubmissionReviewPage({
       map.set(entry.workDate, existing);
     }
     return Array.from(map.values()).sort((a, b) => a.workDate.localeCompare(b.workDate));
-  }, [detail.entries]);
+  }, [filteredEntries]);
 
   const chartPoints: DailyChartPoint[] = useMemo(
     () =>
@@ -319,8 +340,41 @@ export function SubmissionReviewPage({
 
       {/* Main 2-column grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left 8 cols: Chart, Daily Entries, Review Action Box */}
+        {/* Left 8 cols: Project Filter, Chart, Daily Entries, Review Action Box */}
         <div className="lg:col-span-8 space-y-5">
+          {projectCategories.length > 1 && (
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-2">
+              <p className="text-xs font-bold text-[#102E50]">Filter Kategori / Proyek</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedProjectTag("ALL")}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                    selectedProjectTag === "ALL"
+                      ? "bg-[#102E50] text-white border-[#102E50]"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  Semua ({formatMinutesToHoursText(detail.totalMinutes, detail.totalHours)})
+                </button>
+                {projectCategories.map((cat) => (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => setSelectedProjectTag(cat.key)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                      selectedProjectTag === cat.key
+                        ? "bg-[#102E50] text-white border-[#102E50]"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {cat.label} ({formatMinutesToHoursText(cat.totalMinutes)})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {chartPoints.length > 0 && <DailyHoursChart points={chartPoints} />}
 
           {/* Spreadsheet fallback for legacy SPREADSHEET */}

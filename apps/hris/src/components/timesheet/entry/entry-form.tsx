@@ -19,6 +19,8 @@ import {
   type PendingAttachmentFile,
   type PendingAttachmentLink,
 } from "./attachment-input";
+import { WorkTimer, type TimerApplyPayload } from "./work-timer";
+import type { OfflineTimesheetQueueItem } from "@/lib/timesheet-offline-db";
 
 export function minutesToTimeInput(mins: number | null | undefined): string {
   if (mins === null || mins === undefined) return "";
@@ -58,6 +60,9 @@ interface EntryFormProps {
   maxAttachmentMb: number;
   existingSameDayEntries?: TimesheetEntryItem[];
   editingEntry?: TimesheetEntryItem | null;
+  isOnline?: boolean;
+  projectTagSuggestions?: string[];
+  onQueueOffline?: (item: OfflineTimesheetQueueItem) => Promise<void>;
   onOptimisticAdd?: (draft: {
     workDate: string;
     startMinute: number | null;
@@ -78,6 +83,9 @@ export function EntryForm({
   maxAttachmentMb,
   existingSameDayEntries = [],
   editingEntry = null,
+  isOnline = true,
+  projectTagSuggestions = [],
+  onQueueOffline,
   onOptimisticAdd,
   onSaved,
   onCancelEdit,
@@ -154,7 +162,7 @@ export function EntryForm({
         errors.time = "Isi jam mulai dan jam selesai dengan format JJ:MM.";
       } else if (endMinute <= startMinute) {
         errors.time =
-          "Jam selesai harus lebih besar dari jam mulai (pecah entri jika melewati tengah malam).";
+          "Jam selesai harus lebih besar dari jam mulai (pisahkan menjadi dua catatan jika melewati tengah malam).";
       } else {
         const overlapping = existingSameDayEntries.some(
           (e) =>
@@ -166,7 +174,7 @@ export function EntryForm({
             endMinute > e.startMinute,
         );
         if (overlapping) {
-          errors.time = "Rentang jam bertabrakan dengan entri lain pada tanggal yang sama.";
+          errors.time = "Rentang jam bertabrakan dengan catatan lain pada tanggal yang sama.";
         }
       }
     } else if (durationMinutes <= 0 || durationMinutes > 1440) {
@@ -192,6 +200,32 @@ export function EntryForm({
     return Object.keys(errors).length === 0;
   };
 
+  const resetCreateFormFields = () => {
+    setDescription("");
+    setProjectTag("");
+    setLateReason("");
+    setPendingFiles([]);
+    setPendingLinks([]);
+    setFieldErrors({});
+  };
+
+  const handleApplyTimer = (payload: TimerApplyPayload) => {
+    setWorkDate(payload.workDate);
+    setMode(payload.mode);
+    if (payload.mode === "RANGE" && payload.startMinute !== null && payload.endMinute !== null) {
+      setStartTime(minutesToTimeInput(payload.startMinute));
+      setEndTime(minutesToTimeInput(payload.endMinute));
+    } else {
+      setDurationHours(String(Math.floor(payload.durationMinutes / 60)));
+      setDurationMins(String(payload.durationMinutes % 60));
+    }
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next.time;
+      return next;
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
@@ -201,6 +235,7 @@ export function EntryForm({
 
     const { startMinute, endMinute, durationMinutes } = computeTimeSummary();
     const clientTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const generatedClientId = isEditing ? undefined : crypto.randomUUID();
     const payload = {
       workDate,
       mode,
@@ -210,12 +245,60 @@ export function EntryForm({
       description: description.trim(),
       projectTag: projectTag.trim() || null,
       lateReason: requiresLateReason ? lateReason.trim() : null,
-      clientId: isEditing ? undefined : crypto.randomUUID(),
+      clientId: generatedClientId,
       clientTimeZone,
       links: !isEditing && pendingLinks.length > 0
         ? pendingLinks.map((l) => ({ url: l.url, label: l.label }))
         : undefined,
     };
+
+    const queueItemOffline = async () => {
+      if (!onQueueOffline || !generatedClientId) return false;
+      await onQueueOffline({
+        clientId: generatedClientId,
+        workDate: payload.workDate,
+        mode: payload.mode,
+        startMinute: payload.startMinute,
+        endMinute: payload.endMinute,
+        durationMinutes: payload.durationMinutes,
+        description: payload.description,
+        projectTag: payload.projectTag,
+        lateReason: payload.lateReason,
+        clientTimeZone: payload.clientTimeZone || "Asia/Jakarta",
+        links: payload.links,
+        attachments: pendingFiles.map((pf) => ({
+          tempId: pf.tempId,
+          fileName: pf.file.name,
+          mimeType: pf.file.type || "application/octet-stream",
+          sizeBytes: pf.file.size,
+          blob: pf.file,
+        })),
+        syncStatus: "QUEUED",
+        errorMessage: null,
+        retryCount: 0,
+        createdAt: new Date().toISOString(),
+      });
+      resetCreateFormFields();
+      setSubmitSuccess(
+        "Koneksi terputus. Catatan kerja disimpan di perangkat dan akan dikirim otomatis saat terhubung kembali.",
+      );
+      return true;
+    };
+
+    // Jika perangkat sedang luring (offline), simpan langsung ke antrean IndexedDB
+    if (!isEditing && !isOnline && onQueueOffline) {
+      setIsSubmitting(true);
+      try {
+        await queueItemOffline();
+      } catch (err) {
+        setSubmitError(
+          err instanceof Error ? err.message : "Gagal menyimpan catatan ke antrean perangkat.",
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
     if (!isEditing && onOptimisticAdd && workDate === defaultWorkDate) {
       onOptimisticAdd({
@@ -251,24 +334,24 @@ export function EntryForm({
             const errJson = (await upRes.json().catch(() => ({}))) as { error?: string };
             setSubmitError(
               errJson.error ||
-                "Entri tersimpan, namun sebagian berkas lampiran gagal diunggah.",
+                "Catatan kerja tersimpan, namun sebagian berkas lampiran gagal diunggah.",
             );
           }
         }
       }
 
       if (!isEditing) {
-        setDescription("");
-        setProjectTag("");
-        setLateReason("");
-        setPendingFiles([]);
-        setPendingLinks([]);
-        setFieldErrors({});
+        resetCreateFormFields();
       }
 
       setSubmitSuccess(isEditing ? "Catatan kerja diperbarui." : "Catatan kerja tersimpan.");
       onSaved();
     } catch (err) {
+      // Apabila gagal karena jaringan putus mendadak saat mengirim, alihkan ke antrean luring
+      const isNetworkOffline = typeof navigator !== "undefined" && !navigator.onLine;
+      if (!isEditing && isNetworkOffline && (await queueItemOffline())) {
+        return;
+      }
       setSubmitError(err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan.");
     } finally {
       setIsSubmitting(false);
@@ -309,6 +392,8 @@ export function EntryForm({
           </button>
         )}
       </div>
+
+      {!isEditing && <WorkTimer onApplyToForm={handleApplyTimer} />}
 
       {submitError && (
         <div
@@ -485,11 +570,19 @@ export function EntryForm({
             id={`${formId}-tag`}
             type="text"
             maxLength={80}
+            list={projectTagSuggestions.length > 0 ? `${formId}-tag-list` : undefined}
             value={projectTag}
             onChange={(e) => setProjectTag(e.target.value)}
             placeholder="Misal: Riset Kurikulum / Pemantik"
             className="w-full min-h-[44px] px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]"
           />
+          {projectTagSuggestions.length > 0 && (
+            <datalist id={`${formId}-tag-list`}>
+              {projectTagSuggestions.map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
+          )}
         </div>
       </div>
 
