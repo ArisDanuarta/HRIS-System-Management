@@ -30,7 +30,7 @@ export interface ReviewerInfo {
   reviewerName: string;
   reviewerPosition: string;
   reviewerDepartment: string;
-  status: "PENDING" | "IN_REVIEW" | "APPROVED" | "REVISION_REQUESTED" | "REJECTED" | "WITHDRAWN";
+  status: "PENDING" | "IN_REVIEW" | "APPROVED" | "REVISION_REQUESTED" | "REJECTED";
   notes?: string | null;
   actionAt?: string | null;
 }
