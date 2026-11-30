@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -28,6 +28,19 @@ import {
   Briefcase,
 } from "lucide-react";
 import { ModuleFlags, isModuleActive } from "@pspk/db";
+import styles from "./app-sidebar.module.css";
+
+interface SidebarNavContextValue {
+  optimisticHref: string | null;
+  hasMeasuredPill: boolean;
+  onSelectItem: (href: string) => void;
+}
+
+const SidebarNavContext = createContext<SidebarNavContextValue>({
+  optimisticHref: null,
+  hasMeasuredPill: false,
+  onSelectItem: () => {},
+});
 
 export type RoleViewType = "admin_hr" | "manager" | "staff";
 
@@ -106,6 +119,68 @@ export function AppSidebar({
   const showTimesheet = isModuleActive(moduleFlags || {}, "timesheet");
   const showTalentPool = isModuleActive(moduleFlags || {}, "talent_pool") && canAccessTalentPool;
   const showRecruitment = isModuleActive(moduleFlags || {}, "recruitment") && canAccessRecruitment;
+
+  const [pendingNav, setPendingNav] = useState<{ href: string; atPathname: string } | null>(null);
+  const optimisticHref =
+    pendingNav && pendingNav.atPathname === pathname ? pendingNav.href : null;
+
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+  const hasMeasuredRef = useRef(false);
+  const [pillRect, setPillRect] = useState<{ y: number; height: number } | null>(null);
+  const [pillVisible, setPillVisible] = useState(false);
+  const [animatePill, setAnimatePill] = useState(false);
+
+  useLayoutEffect(() => {
+    const containerEl = menuContainerRef.current;
+    if (!containerEl) return;
+
+    const measure = () => {
+      const activeEl = containerEl.querySelector<HTMLElement>('[data-nav-active="true"]');
+      if (!activeEl) {
+        setPillVisible(false);
+        if (!hasMeasuredRef.current) {
+          hasMeasuredRef.current = true;
+          requestAnimationFrame(() => setAnimatePill(true));
+        }
+        return;
+      }
+
+      const containerBounds = containerEl.getBoundingClientRect();
+      const activeBounds = activeEl.getBoundingClientRect();
+      setPillRect({
+        y: activeBounds.top - containerBounds.top,
+        height: activeBounds.height,
+      });
+      setPillVisible(true);
+
+      if (!hasMeasuredRef.current) {
+        hasMeasuredRef.current = true;
+        requestAnimationFrame(() => setAnimatePill(true));
+      }
+    };
+
+    const frameId = requestAnimationFrame(measure);
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(measure);
+      observer.observe(containerEl);
+    }
+
+    return () => {
+      cancelAnimationFrame(frameId);
+      observer?.disconnect();
+    };
+  }, [
+    pathname,
+    optimisticHref,
+    currentRole,
+    isCollapsed,
+    showOrgChart,
+    showPerformance,
+    showTimesheet,
+    showTalentPool,
+    showRecruitment,
+  ]);
 
   const isNavActive = (href: string) => {
     if (href === "/dashboard") {
@@ -258,58 +333,87 @@ export function AppSidebar({
             onCloseMobile();
           }
         }}
-        className={`fixed left-0 top-0 h-full bg-[#102e50] text-white z-50 flex flex-col justify-between select-none shadow-[0_1px_8px_rgba(16,46,80,0.15)] ${
-          isMounted ? "transition-all duration-300" : ""
+        className={`${styles.sidebarGlass} fixed left-0 top-0 h-full text-white z-50 flex flex-col justify-between select-none ${
+          isMounted ? styles.asideAnimated : ""
         } ${
           mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         } ${
           isCollapsed ? "w-[272px] md:w-20" : "w-[272px] md:w-[264px]"
         }`}
-        style={{ backgroundColor: "#102e50" }}
       >
-        <div className="flex flex-col flex-1 overflow-y-auto overflow-x-hidden">
-          {/* Brand Header */}
-          <div className="h-[calc(4rem+env(safe-area-inset-top,0px))] md:h-16 pt-[env(safe-area-inset-top,0px)] md:pt-0 px-3.5 flex items-center justify-between bg-[#0c233d]/40 border-b border-white/10 shrink-0">
-            {isCollapsed ? (
-              <div className="w-10 h-10 rounded-xl bg-white p-1.5 shadow-sm border border-white/20 flex items-center justify-center shrink-0">
-                <Image
-                  alt="Logo PSPK"
-                  className="w-full h-full object-contain"
-                  src="/images/logo_pspk_circle.jpg"
-                  width={2048}
-                  height={2048}
-                  unoptimized
-                  priority
-                />
-              </div>
-            ) : (
-              <div className="h-11 px-3 py-1 bg-white rounded-xl shadow-xs border border-white/15 flex items-center justify-between flex-1 transition-all">
-                <Image
-                  alt="Pusat Studi Pendidikan dan Kebijakan"
-                  className="h-7 w-auto object-contain"
-                  src="/images/logo_pspk_horizontal.png"
-                  width={485}
-                  height={80}
-                  style={{ width: "auto" }}
-                  unoptimized
-                  priority
-                />
-                <span className="text-[9px] font-bold tracking-wider text-[#805600] bg-[#feba48]/25 px-1.5 py-0.5 rounded uppercase">
-                  HRIS
-                </span>
-              </div>
-            )}
+        {/* Brand Header — Dark Glass Bezel */}
+        <div
+          className={`${styles.sidebarHeaderGlass} h-[calc(4rem+env(safe-area-inset-top,0px))] md:h-16 pt-[env(safe-area-inset-top,0px)] md:pt-0 px-3.5 flex items-center justify-between border-b border-white/15 shrink-0`}
+        >
+          {isCollapsed ? (
+            <div className="w-10 h-10 rounded-xl bg-white/95 p-1.5 shadow-[0_4px_12px_rgba(5,16,30,0.28),inset_0_1px_0_rgba(255,255,255,1)] border border-white/40 flex items-center justify-center shrink-0 mx-auto">
+              <Image
+                alt="Logo PSPK"
+                className="w-full h-full object-contain"
+                src="/images/logo_pspk_circle.jpg"
+                width={2048}
+                height={2048}
+                unoptimized
+                priority
+              />
+            </div>
+          ) : (
+            <div className="h-11 px-3 py-1 bg-white/95 rounded-xl shadow-[0_4px_12px_rgba(5,16,30,0.24),inset_0_1px_0_rgba(255,255,255,1)] border border-white/40 flex items-center justify-between flex-1 transition-all">
+              <Image
+                alt="Pusat Studi Pendidikan dan Kebijakan"
+                className="h-7 w-auto object-contain"
+                src="/images/logo_pspk_horizontal.png"
+                width={485}
+                height={80}
+                style={{ width: "auto" }}
+                unoptimized
+                priority
+              />
+              <span className="text-[9px] font-bold tracking-wider text-[#805600] bg-[#feba48]/30 px-1.5 py-0.5 rounded uppercase">
+                HRIS
+              </span>
+            </div>
+          )}
 
-            {/* Mobile Close Button */}
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              className="p-1.5 rounded-xl text-white/70 hover:text-white hover:bg-white/10 md:hidden ml-2 transition-colors cursor-pointer shrink-0"
-              aria-label="Tutup navigasi"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          {/* Mobile Close Button */}
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="p-1.5 rounded-xl text-white/75 hover:text-white hover:bg-white/15 md:hidden ml-2 transition-colors cursor-pointer shrink-0"
+            aria-label="Tutup navigasi"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Scrollable Navigation Body */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">
+          <SidebarNavContext.Provider
+            value={{
+              optimisticHref,
+              hasMeasuredPill: pillRect !== null,
+              onSelectItem: (href) => setPendingNav({ href, atPathname: pathname }),
+            }}
+          >
+            <div ref={menuContainerRef} className="relative flex flex-col">
+              {/* Kapsul Aktif Dark-Glass Glossy yang Meluncur Halus Antar Menu */}
+              {pillRect && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    height: `${pillRect.height}px`,
+                    transform: `translate3d(0, ${pillRect.y}px, 0) scale(${
+                      pillVisible ? 1 : 0.96
+                    })`,
+                    opacity: pillVisible ? 1 : 0,
+                  }}
+                  className={`${styles.slidingPill} ${
+                    animatePill ? styles.slidingPillAnimated : ""
+                  } pointer-events-none absolute top-0 left-2.5 right-2.5 z-[1] rounded-xl flex items-center`}
+                >
+                  <span className="w-1 h-5 rounded-full bg-[#f2af3e] ml-0.5 shadow-[0_0_10px_rgba(242,175,62,0.95)]" />
+                </div>
+              )}
 
         {/* ADMIN HR VIEW NAVIGATION */}
         {currentRole === "admin_hr" && (
@@ -625,10 +729,14 @@ export function AppSidebar({
             {renderPersonalSection(true)}
           </div>
         )}
-      </div>
+            </div>
+          </SidebarNavContext.Provider>
+        </div>
 
-      {/* Sidebar Footer */}
-      <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:pb-3 bg-[#0c233d]/60 border-t border-white/10 flex items-center justify-between text-[#adc8f2] text-xs shrink-0">
+      {/* Sidebar Footer — Dark Glass Bezel */}
+      <div
+        className={`${styles.sidebarFooterGlass} p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:pb-3 border-t border-white/15 flex items-center justify-between text-[#adc8f2] text-xs shrink-0`}
+      >
         {!isCollapsed && (
           <span className="text-[11px] opacity-80 truncate">v1.0.0 • PSPK Internal</span>
         )}
@@ -636,7 +744,7 @@ export function AppSidebar({
           type="button"
           onClick={onToggleCollapse}
           aria-label={isCollapsed ? "Perluas Sidebar" : "Perkecil Sidebar"}
-          className="p-1.5 rounded-lg hover:bg-white/10 hover:text-white transition-colors cursor-pointer ml-auto hidden md:inline-flex"
+          className="p-1.5 rounded-lg hover:bg-white/12 hover:text-white transition-colors cursor-pointer ml-auto hidden md:inline-flex"
           title={isCollapsed ? "Perluas Sidebar" : "Perkecil Sidebar"}
         >
           {isCollapsed ? (
@@ -662,21 +770,36 @@ interface NavItemProps {
 }
 
 function NavItem({ href, label, icon, isActive, isCollapsed, badge, onClick }: NavItemProps) {
+  const ctx = useContext(SidebarNavContext);
+  const isVisualActive = ctx.optimisticHref ? ctx.optimisticHref === href : isActive;
+  const showStaticFallbackPill = !ctx.hasMeasuredPill && isVisualActive;
+
   return (
     <Link
       href={href}
-      onClick={onClick}
-      className={`flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-xs sm:text-[13px] group ${
-        isActive
-          ? "bg-[#feba48]/20 text-white border-l-4 border-[#f2af3e] font-semibold"
-          : "text-[#adc8f2] hover:bg-white/10 hover:text-white font-medium"
+      aria-current={isActive ? "page" : undefined}
+      data-nav-active={isVisualActive ? "true" : undefined}
+      onClick={() => {
+        if (!isVisualActive) {
+          ctx.onSelectItem(href);
+        }
+        onClick?.();
+      }}
+      className={`${styles.navItemLink} ${styles.navItemAnimated} relative z-10 flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] group active:scale-[0.98] ${
+        showStaticFallbackPill ? styles.slidingPill : ""
+      } ${
+        isVisualActive
+          ? "text-white font-semibold"
+          : "text-[#adc8f2] hover:bg-white/[0.08] hover:text-white font-medium"
       }`}
       title={label}
     >
       <div className="flex items-center gap-3 overflow-hidden">
         <span
-          className={`transition-colors shrink-0 ${
-            isActive ? "text-[#feba48]" : "text-[#adc8f2] group-hover:text-white"
+          className={`${styles.navIconAnimated} shrink-0 ${
+            isVisualActive
+              ? "text-[#f2af3e] scale-105 drop-shadow-[0_0_8px_rgba(242,175,62,0.45)]"
+              : "text-[#adc8f2] group-hover:text-white group-hover:scale-105"
           }`}
         >
           {icon}

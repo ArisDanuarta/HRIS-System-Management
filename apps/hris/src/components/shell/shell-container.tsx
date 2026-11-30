@@ -163,7 +163,9 @@ export function ShellContainer({
       {/* Main Content Area - Adaptif Mobile pl-0, Tablet & Desktop adaptif pl-20 / pl-264 */}
       <div
         className={`flex-1 w-full min-w-0 max-w-full overflow-x-hidden ${
-          isMounted ? "transition-all duration-300" : ""
+          isMounted
+            ? "motion-safe:transition-[padding-left] motion-safe:duration-[340ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]"
+            : ""
         } pt-[calc(4rem+env(safe-area-inset-top,0px))] md:pt-16 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-6 ${
           isCollapsed ? "md:pl-20 pl-0" : "pl-0 md:pl-[264px]"
         }`}
