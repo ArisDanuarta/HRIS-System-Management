@@ -461,6 +461,10 @@ export async function getTimesheetSubmissionDetail(submissionId: string, viewer?
   };
 }
 
+export type TimesheetSubmissionDetail = NonNullable<
+  Awaited<ReturnType<typeof getTimesheetSubmissionDetail>>
+>;
+
 /**
  * Mengambil daftar penilai yang memenuhi syarat: HANYA pegawai ACTIVE dengan izin hris.timesheet.review:team (TS-03).
  */

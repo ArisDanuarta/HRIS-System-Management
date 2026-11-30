@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   prisma,
   writeAudit,
+  getTimesheetConfig,
   getTimesheetPeriod,
   type ReviewerStatus,
   type TimesheetStatus,
@@ -22,7 +23,11 @@ import {
   validateTimeRangeAndDailyLimits,
   resolveEntryPeriodSubmissionState,
 } from "../services/timesheet-entry.service";
-import { getTimesheetEntriesByDate } from "../queries/timesheet.queries";
+import {
+  getTimesheetEntriesByDate,
+  getTimesheetPeriodPreview,
+  getTimesheetSubmissionDetail,
+} from "../queries/timesheet.queries";
 
 const SubmitTimesheetV2Schema = z.object({
   title: z
@@ -1463,6 +1468,50 @@ export async function loadTimesheetEntriesByDateAction(dateStr: string) {
     return {
       ok: false as const,
       error: err instanceof Error ? err.message : "Gagal memuat rincian catatan hari tersebut.",
+    };
+  }
+}
+
+/**
+ * Server Action: Memuat pratinjau periode (jam terkumpul, hari kosong, entri terlambat) untuk modal pengajuan.
+ */
+export async function loadTimesheetPeriodPreviewAction(payrollYear: number, payrollMonth: number) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.read:own",
+    });
+
+    const config = await getTimesheetConfig();
+    const period = getTimesheetPeriod(payrollYear, payrollMonth, config.cutoffDay);
+    const preview = await getTimesheetPeriodPreview(actor.employeeId, period);
+    return { ok: true as const, data: preview };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal memuat ringkasan periode timesheet.",
+    };
+  }
+}
+
+/**
+ * Server Action: Memuat detail lengkap pengajuan timesheet (entri, lampiran, dan timeline event) untuk drawer detail.
+ */
+export async function loadTimesheetSubmissionDetailAction(submissionId: string) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.read:own",
+    });
+
+    const detail = await getTimesheetSubmissionDetail(submissionId, actor.authCtx);
+    if (!detail) {
+      return { ok: false as const, error: "Pengajuan timesheet tidak ditemukan." };
+    }
+
+    return { ok: true as const, data: detail };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal memuat detail pengajuan timesheet.",
     };
   }
 }
