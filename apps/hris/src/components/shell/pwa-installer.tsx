@@ -173,7 +173,7 @@ export function PwaInstaller() {
       {showInstallBanner && deferredPrompt && !isStandalone && !isPublicApplyPage && (
         <aside
           aria-label="Pemberitahuan Pemasangan Aplikasi"
-          className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-auto sm:max-w-md z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 animate-in fade-in slide-in-from-bottom-4 duration-300 ${
+          className={`fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-auto sm:max-w-md z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 animate-in fade-in slide-in-from-bottom-4 duration-300 ${
             isLoginPage ? "left-4 sm:left-6 md:left-8" : "left-4 md:left-[280px]"
           }`}
         >

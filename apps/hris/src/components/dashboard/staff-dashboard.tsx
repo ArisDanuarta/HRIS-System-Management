@@ -29,6 +29,7 @@ import {
   Pill,
   EmptyState,
   btnPrimary,
+  btnSecondary,
   type Tone,
 } from "./dashboard-ui";
 
@@ -89,10 +90,18 @@ export function StaffDashboard({ data, employeeName }: StaffDashboardProps) {
         title={`Halo, ${employeeName}`}
         description="Presensi hari ini, kuota cuti, dan informasi kepegawaian Anda."
         actions={
-          <Link href="/cuti/ajukan" className={btnPrimary}>
-            <Plus className="h-4 w-4 text-[#ffddb0]" aria-hidden="true" />
-            <span>Ajukan Cuti</span>
-          </Link>
+          <>
+            {data.isTimesheetEnabled && data.isHourlyEmployee && (
+              <Link href="/timesheet" className={btnSecondary}>
+                <Clock className="h-4 w-4 text-[#102e50]" aria-hidden="true" />
+                <span>Isi Timesheet</span>
+              </Link>
+            )}
+            <Link href="/cuti/ajukan" className={btnPrimary}>
+              <Plus className="h-4 w-4 text-[#ffddb0]" aria-hidden="true" />
+              <span>Ajukan Cuti</span>
+            </Link>
+          </>
         }
       />
 

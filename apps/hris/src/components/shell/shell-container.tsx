@@ -164,7 +164,7 @@ export function ShellContainer({
       <div
         className={`flex-1 w-full min-w-0 max-w-full overflow-x-hidden ${
           isMounted ? "transition-all duration-300" : ""
-        } pt-[calc(4rem+env(safe-area-inset-top,0px))] md:pt-16 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6 ${
+        } pt-[calc(4rem+env(safe-area-inset-top,0px))] md:pt-16 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-6 ${
           isCollapsed ? "md:pl-20 pl-0" : "pl-0 md:pl-[264px]"
         }`}
       >
@@ -174,7 +174,13 @@ export function ShellContainer({
       </div>
 
       {/* Mobile Bottom Navigation Bar (Khusus Layar Ponsel < 768px) */}
-      <MobileBottomNav pendingLeavesCount={pendingLeavesCount} currentRole={currentRole} />
+      <MobileBottomNav
+        pendingLeavesCount={pendingLeavesCount}
+        pendingTimesheetsCount={pendingTimesheetsCount}
+        currentRole={currentRole}
+        isHourlyEmployee={isHourlyEmployee}
+        moduleFlags={moduleFlags}
+      />
     </div>
   );
 }

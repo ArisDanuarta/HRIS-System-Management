@@ -1,4 +1,4 @@
-import { prisma } from "@pspk/db";
+import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
 import { AuthContext, assertCan } from "@pspk/rbac";
 import { toDateString } from "@pspk/shared";
 import { getActiveWorkSchedule } from "../../services/work-schedule.service";
@@ -89,6 +89,8 @@ export interface StaffDashboardData {
     } | null;
   }[];
   outOfOffice: TodayOutOfOfficeData;
+  isHourlyEmployee: boolean;
+  isTimesheetEnabled: boolean;
 }
 
 export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboardData> {
@@ -121,6 +123,7 @@ export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboar
     employeeInfo,
     rawDocuments,
     outOfOffice,
+    moduleFlags,
   ] = await Promise.all([
     prisma.attendance.findFirst({
       where: {
@@ -163,6 +166,12 @@ export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboar
     prisma.employee.findUnique({
       where: { id: employeeId },
       select: {
+        contracts: {
+          where: { status: "ACTIVE" },
+          orderBy: { startDate: "desc" },
+          take: 1,
+          select: { wageType: true },
+        },
         manager: {
           select: {
             id: true,
@@ -206,7 +215,11 @@ export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboar
       take: 5,
     }),
     getTodayOutOfOfficeData(todayDate),
+    getModuleFlags(prisma),
   ]);
+
+  const isHourlyEmployee = employeeInfo?.contracts[0]?.wageType === "HOURLY";
+  const isTimesheetEnabled = isModuleActive(moduleFlags, "timesheet");
 
   return {
     todayAttendance: todayAttendance
@@ -287,5 +300,7 @@ export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboar
       };
     }),
     outOfOffice,
+    isHourlyEmployee,
+    isTimesheetEnabled,
   };
 }
