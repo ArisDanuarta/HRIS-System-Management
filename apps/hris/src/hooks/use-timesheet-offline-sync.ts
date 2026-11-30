@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createTimesheetEntryAction } from "@/server/actions/timesheet.actions";
 import {
   enqueueOfflineEntry,
@@ -15,9 +15,29 @@ interface UseTimesheetOfflineSyncOptions {
   onSynced?: () => void;
 }
 
+function subscribeOnlineStatus(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
+function getOnlineSnapshot(): boolean {
+  return typeof navigator !== "undefined" ? navigator.onLine : true;
+}
+
+function getServerOnlineSnapshot(): boolean {
+  return true;
+}
+
 export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOptions) {
-  const [isOnline, setIsOnline] = useState<boolean>(
-    typeof navigator !== "undefined" ? navigator.onLine : true,
+  const isOnline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    getOnlineSnapshot,
+    getServerOnlineSnapshot,
   );
   const [queuedEntries, setQueuedEntries] = useState<OfflineTimesheetQueueItem[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -66,7 +86,9 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
           fd.append("entryId", entryId);
           fd.append(
             "file",
-            new File([att.blob], att.fileName, { type: att.mimeType || "application/octet-stream" }),
+            new File([att.blob], att.fileName, {
+              type: att.mimeType || "application/octet-stream",
+            }),
           );
           const upRes = await fetch("/api/timesheet/attachments", {
             method: "POST",
@@ -105,11 +127,7 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
     });
 
     const handleOnline = () => {
-      setIsOnline(true);
       void syncNow();
-    };
-    const handleOffline = () => {
-      setIsOnline(false);
     };
     const handleSwMessage = (event: MessageEvent) => {
       if (event.data && event.data.type === "TIMESHEET_SYNC_REQUEST") {
@@ -118,14 +136,12 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
     };
 
     window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", handleSwMessage);
     }
 
     return () => {
       window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
