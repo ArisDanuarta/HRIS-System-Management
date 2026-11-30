@@ -186,6 +186,45 @@ async function checkDocumentAccess(
     return false;
   }
 
+  // 5b. Lampiran Bukti Entri Timesheet v2: timesheet-evidence/{employeeId}/{entryId}/{uuid}_{safeFileName}
+  if (key.startsWith("timesheet-evidence/")) {
+    const parts = key.split("/");
+    const targetEmployeeId = parts[1];
+    const entryId = parts[2];
+    if (!targetEmployeeId || !entryId) return false;
+
+    if (effectiveActorEmployeeId && effectiveActorEmployeeId === targetEmployeeId) {
+      return true;
+    }
+
+    if (effectiveActorEmployeeId) {
+      const entry = await prisma.timesheetEntry.findUnique({
+        where: { id: entryId },
+        select: {
+          employeeId: true,
+          submission: {
+            select: {
+              reviewers: {
+                where: { reviewerId: effectiveActorEmployeeId },
+                select: { id: true },
+              },
+            },
+          },
+        },
+      });
+
+      if (
+        entry &&
+        entry.employeeId === targetEmployeeId &&
+        (entry.submission?.reviewers.length ?? 0) > 0
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   // 5. Dokumen Kebijakan & SOP Lembaga (System Management): sysmgmt/documents/...
   if (key.startsWith("sysmgmt/documents/")) {
     const version = await prisma.documentVersion.findFirst({
