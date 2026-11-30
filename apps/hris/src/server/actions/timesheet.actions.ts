@@ -8,7 +8,7 @@ import { getSession, getAuthContext } from "@pspk/auth";
 import { getStorageProvider } from "@pspk/storage";
 import { extractClientIp } from "@pspk/shared";
 import { createNotification } from "@/server/services/notification.service";
-import { requireTimesheetContext } from "@/server/services/timesheet-guard";
+import { requireTimesheetContext } from "../services/timesheet-guard";
 import {
   TimesheetEntryInputSchema,
   type TimesheetEntryInput,
@@ -18,8 +18,8 @@ import {
   evaluateWorkDateRules,
   validateTimeRangeAndDailyLimits,
   resolveEntryPeriodSubmissionState,
-} from "@/server/services/timesheet-entry.service";
-import { getTimesheetEntriesByDate } from "@/server/queries/timesheet.queries";
+} from "../services/timesheet-entry.service";
+import { getTimesheetEntriesByDate } from "../queries/timesheet.queries";
 
 const SubmitTimesheetSchema = z.object({
   title: z

@@ -10,7 +10,7 @@ vi.mock("next/cache", () => ({
 }));
 
 const mockRequireTimesheetContext = vi.fn();
-vi.mock("@/server/services/timesheet-guard", () => ({
+vi.mock("../services/timesheet-guard", () => ({
   requireTimesheetContext: (...args: unknown[]) => mockRequireTimesheetContext(...args),
 }));
 

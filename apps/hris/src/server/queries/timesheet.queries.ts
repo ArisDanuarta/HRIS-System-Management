@@ -1,5 +1,5 @@
 import { prisma, Prisma, TimesheetStatus, ReviewerStatus, type TimesheetPeriod } from "@pspk/db";
-import { isoDateToUtcDate, utcDateToIsoString } from "@/server/services/timesheet-entry.service";
+import { isoDateToUtcDate, utcDateToIsoString } from "../services/timesheet-entry.service";
 
 export interface TimesheetReviewerSummary {
   id: string;
