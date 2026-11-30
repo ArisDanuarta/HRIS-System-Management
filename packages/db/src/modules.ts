@@ -67,7 +67,7 @@ export const SYSTEM_MODULE_DEFINITIONS: SystemModuleDefinition[] = [
       "Persetujuan Timesheet (/timesheet/persetujuan)",
       "Timesheet Saya (/timesheet)",
     ],
-    affectedRoutes: ["/timesheet", "/timesheet/persetujuan"],
+    affectedRoutes: ["/timesheet", "/timesheet/persetujuan", "/timesheet/persetujuan/[submissionId]"],
     impactDescription:
       "Menyembunyikan menu Timesheet di sidebar Admin HR, Manajer, dan Layanan Mandiri staf per jam, serta memblokir rute /timesheet.",
   },

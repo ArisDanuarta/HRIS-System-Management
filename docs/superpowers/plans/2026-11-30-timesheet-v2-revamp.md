@@ -22,16 +22,16 @@
 - **Dilarang Push / Commit Otomatis:** Sesuai `AGENTS.md` §0.1, dilarang menjalankan `git commit` atau `git push` otomatis tanpa instruksi eksplisit pengguna.
 - **Bahasa:** Teks UI, pesan error, dan notifikasi dalam **Bahasa Indonesia**; nama tabel, kolom, variabel, dan komentar teknis dalam **Bahasa Inggris**.
 - **Guard Server Wajib:** Setiap server action, route handler, dan query sensitif wajib mengecek `isModuleActive("timesheet")`, `assertCan(ctx, ...)`, dan (untuk aksi staf) kontrak aktif `wageType === "HOURLY"`.
-- **Tanggal & Zona Waktu:** Perhitungan periode memakai tanggal murni `YYYY-MM-DD`; validasi tanggal hari ini (`BR-02`) dan `isLate` (`BR-07`) mengacu pada zona waktu resmi yang disepakati pengguna pada diskusi pra-eksekusi.
+- **Tanggal & Zona Waktu:** Perhitungan periode memakai tanggal murni `YYYY-MM-DD`; standar kantor (`cutoff`, `payroll`, `cron`, `audit`) memakai `Asia/Jakarta` (WIB), sedangkan validasi tanggal lokal entri harian (`BR-02` & `BR-07`) memakai IANA timezone perangkat pegawai (tervalidasi aman di server, fallback `Asia/Jakarta`).
 - **Skill Desain UI (`.agents/skills/`):** Sebelum menyentuh komponen UI pada Tahap 1–3, baca skill UI/UX terkait di `.agents/skills/` (`ui-ux-pro-max`, `ui-styling`, `design-taste-frontend`, `modern-web-guidance`) tanpa mengubah design token HRIS PSPK (`#102E50`, `#F2AF3E`, Lora/Rubik).
 
 ## Review Focus
 
-1. **Bug Tanggal Cutoff 28 Februari (`getTimesheetPeriod`):** Jika `cutoffDay` diatur ke `28` pada `payrollMonth = 3`, `cutoffDay + 1` tidak boleh menghasilkan `YYYY-02-29` pada tahun non-kabisat (batasi `cutoffDay` maksimal `27` atau hitung mundur/maju kalender valid).
+1. **Bug Tanggal Cutoff 28 Februari (`getTimesheetPeriod`):** Jika `cutoffDay` diatur ke `28` pada `payrollMonth = 3`, `min(cutoffDay, daysInPrevMonth) + 1` menghasilkan `YYYY-03-01` (bukan `YYYY-02-29`).
 2. **Tambah Entri Baru saat Revisi (`BR-08` vs `BR-09`):** Ketika pengajuan berstatus `REVISION_REQUESTED`, staf harus bisa menambah entri baru pada tanggal yang masih kosong dalam rentang `[periodStart, periodEnd]` pengajuan tersebut, bukan hanya mengedit entri yang sudah ada.
 3. **Jejak Audit saat `REJECTED` atau `WITHDRAWN`:** Saat `submissionId` dilepas dari entri (`ON` `REJECTED`/`WITHDRAWN`), `TimesheetReviewEvent.meta` harus menyimpan snapshot daftar entri yang pernah diajukan agar histori penolakan tetap terbaca.
 4. **Masa Transisi `SPREADSHEET` vs `ENTRY`:** `submitTimesheetAction` harus memblokir pengajuan `ENTRY` baru jika sudah ada pengajuan `SPREADSHEET` aktif/disetujui pada `(employeeId, periodYear, periodMonth)` yang sama agar tidak terjadi ganda di payroll.
-5. **Integrasi `revertPayrollPeriod` & Penyesuaian HR:** Dokumentasikan dan uji interaksi antara `Payslip.hoursAdjusted` dengan aksi *Hitung Ulang* (tidak menimpa) serta *Kembalikan ke Draf* (menghapus slip sementara vs preservasi audit di `TimesheetReviewEvent`).
+5. **Integrasi `revertPayrollPeriod` & Penyesuaian HR:** Saat HR menekan *"Kembalikan ke Draf"* (`revertPayrollPeriod`), slip gaji (`Payslip`) termasuk `hoursAdjusted` di-reset/dihapus kembali bersih ke jam `TimesheetSubmission` asli; riwayat penyesuaian tetap tersimpan di `TimesheetReviewEvent` dan `core.audit_logs`. Saat *"Hitung Ulang"* tanpa revert, slip yang `hoursAdjusted = true` tidak ditimpa.
 
 ---
 
@@ -67,16 +67,16 @@
   - `getAvailableTimesheetPeriods(referenceDateStr: string, cutoffDay: number, countBack?: number): TimesheetPeriod[]`
   - `getTimesheetConfig(dbClient: PrismaClient): Promise<TimesheetConfig>`
 
-- [ ] **Step 1: Tulis unit test yang gagal (RED) di `packages/db/src/timesheet-period.test.ts`**
+- [x] **Step 1: Tulis unit test yang gagal (RED) di `packages/db/src/timesheet-period.test.ts`**
   - Uji `getTimesheetPeriod(2026, 11, 20)` → `{ start: "2026-10-21", end: "2026-11-20", payrollYear: 2026, payrollMonth: 11 }`.
   - Uji lintas tahun `getTimesheetPeriod(2026, 1, 20)` → `{ start: "2025-12-21", end: "2026-01-20", payrollYear: 2026, payrollMonth: 1 }`.
   - Uji kasus batas `cutoffDay` di Februari non-kabisat (`getTimesheetPeriod(2026, 3, 28)` atau validasi `1 <= cutoffDay <= 27`) tidak menghasilkan tanggal invalid `2026-02-29`.
   - Uji `getTimesheetConfig` mengembalikan default `{ cutoffDay: 20, backdateDays: 2, maxAttachmentsPerEntry: 5, maxAttachmentMb: 10 }` saat tabel `system_settings` kosong.
-- [ ] **Step 2: Jalankan test untuk memverifikasi kegagalan awal**
+- [x] **Step 2: Jalankan test untuk memverifikasi kegagalan awal**
   - Run: `pnpm --filter @pspk/db test`
-- [ ] **Step 3: Implementasikan `packages/db/src/timesheet-period.ts` dan ekspor di `packages/db/src/index.ts`**
+- [x] **Step 3: Implementasikan `packages/db/src/timesheet-period.ts` dan ekspor di `packages/db/src/index.ts`**
   - Gunakan perhitungan tanggal murni berbasis string `YYYY-MM-DD` dan helper `isValidCutoffDay` (`1..27` atau clamping tanggal akhir bulan untuk `28`).
-- [ ] **Step 4: Jalankan unit test & typecheck**
+- [x] **Step 4: Jalankan unit test & typecheck**
   - Run: `pnpm --filter @pspk/db test && pnpm --filter @pspk/db typecheck`
 
 ### Task 0.2: Konfigurasi `timesheet.*` di System Management (`apps/sysmgmt`)
@@ -92,10 +92,10 @@
 - Consumes: `getTimesheetConfig` dari `@pspk/db`, `assertCan(ctx, "sysmgmt.settings.manage:all")`, `writeAudit`.
 - Produces: Server action `updateTimesheetSettingsAction(input)` dengan validasi Zod dan audit log `SystemSetting`.
 
-- [ ] **Step 1: Tulis test untuk `updateTimesheetSettingsAction` (validasi rentang `cutoffDay`, `backdateDays >= 0`, izin `sysmgmt.settings.manage:all`, audit log)**
-- [ ] **Step 2: Jalankan test untuk verifikasi gagal awal**
-- [ ] **Step 3: Implementasikan query, action, seed default, dan form UI di `apps/sysmgmt`**
-- [ ] **Step 4: Verifikasi Tahap 0**
+- [x] **Step 1: Tulis test untuk `updateTimesheetSettingsAction` (validasi rentang `cutoffDay`, `backdateDays >= 0`, izin `sysmgmt.settings.manage:all`, audit log)**
+- [x] **Step 2: Jalankan test untuk verifikasi gagal awal**
+- [x] **Step 3: Implementasikan query, action, seed default, dan form UI di `apps/sysmgmt`**
+- [x] **Step 4: Verifikasi Tahap 0**
   - Run: `pnpm typecheck && pnpm lint && pnpm test`
 
 ---
