@@ -1,13 +1,16 @@
 "use server";
 
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prisma, writeAudit } from "@pspk/db";
-import { getSession, getAuthContext } from "@pspk/auth";
+import {
+  prisma,
+  writeAudit,
+  getTimesheetPeriod,
+  type ReviewerStatus,
+  type TimesheetStatus,
+} from "@pspk/db";
 import { getStorageProvider } from "@pspk/storage";
-import { extractClientIp } from "@pspk/shared";
-import { createNotification } from "@/server/services/notification.service";
+import { createNotification } from "../services/notification.service";
 import { requireTimesheetContext } from "../services/timesheet-guard";
 import {
   TimesheetEntryInputSchema,
@@ -21,128 +24,214 @@ import {
 } from "../services/timesheet-entry.service";
 import { getTimesheetEntriesByDate } from "../queries/timesheet.queries";
 
-const SubmitTimesheetSchema = z.object({
+const SubmitTimesheetV2Schema = z.object({
   title: z
     .string()
     .trim()
     .min(3, "Judul pengajuan minimal 3 karakter.")
     .max(150, "Judul pengajuan maksimal 150 karakter."),
-  periodMonth: z.number().int().min(1).max(12),
-  periodYear: z.number().int().min(2020).max(2035),
-  spreadsheetUrl: z
-    .string()
-    .trim()
-    .url("Link Google Spreadsheet harus berupa URL yang valid (diawali https://).")
-    .refine(
-      (url) => url.startsWith("https://") || url.startsWith("http://"),
-      "Link harus berupa tautan web yang valid.",
-    ),
-  totalHours: z
-    .number()
-    .positive("Jumlah jam kerja harus lebih besar dari 0.")
-    .max(720, "Jumlah jam kerja tidak realistis (maksimal 720 jam per bulan)."),
+  payrollYear: z.number().int().min(2020).max(2035),
+  payrollMonth: z.number().int().min(1).max(12),
   reviewerIds: z
     .array(z.string().min(1, "ID atasan penilai tidak valid."))
     .min(1, "Pilih minimal 1 atasan penilai."),
   description: z.string().trim().max(1000, "Deskripsi maksimal 1000 karakter.").optional(),
 });
 
-export type SubmitTimesheetInput = z.infer<typeof SubmitTimesheetSchema>;
+export type SubmitTimesheetInput = z.infer<typeof SubmitTimesheetV2Schema>;
 
-async function getActor() {
-  const reqHeaders = await headers();
-  const session = await getSession(reqHeaders);
+const ResubmitTimesheetSchema = z.object({
+  submissionId: z.string().min(1, "ID pengajuan tidak valid."),
+  title: z
+    .string()
+    .trim()
+    .min(3, "Judul pengajuan minimal 3 karakter.")
+    .max(150, "Judul pengajuan maksimal 150 karakter.")
+    .optional(),
+  reviewerIds: z
+    .array(z.string().min(1, "ID atasan penilai tidak valid."))
+    .min(1, "Pilih minimal 1 atasan penilai.")
+    .optional(),
+  description: z.string().trim().max(1000, "Deskripsi maksimal 1000 karakter.").optional(),
+});
 
-  if (!session?.user) {
-    throw new Error("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
+export type ResubmitTimesheetInput = z.infer<typeof ResubmitTimesheetSchema>;
+
+const DayNoteSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().trim().min(1).max(500),
+});
+
+const SubmitReviewDecisionSchema = z.object({
+  submissionId: z.string().min(1, "ID pengajuan tidak valid."),
+  decision: z.enum(["APPROVE", "REQUEST_REVISION", "REJECT"]),
+  notes: z.string().trim().max(1000, "Catatan maksimal 1000 karakter.").optional(),
+  dayNotes: z.array(DayNoteSchema).optional(),
+});
+
+export type SubmitReviewDecisionInput = z.infer<typeof SubmitReviewDecisionSchema>;
+
+function buildEntriesSnapshot(
+  entries: Array<{
+    id: string;
+    workDate: Date;
+    startMinute: number | null;
+    endMinute: number | null;
+    durationMinutes: number;
+    description: string;
+    projectTag: string | null;
+    isLate: boolean;
+  }>,
+) {
+  return entries.map((e) => ({
+    id: e.id,
+    workDate: utcDateToIsoString(e.workDate),
+    startMinute: e.startMinute,
+    endMinute: e.endMinute,
+    durationMinutes: e.durationMinutes,
+    description: e.description,
+    projectTag: e.projectTag,
+    isLate: e.isLate,
+  }));
+}
+
+async function validateSelectedReviewers(reviewerIds: string[], actorEmployeeId: string) {
+  const uniqueIds = Array.from(new Set(reviewerIds));
+  if (uniqueIds.includes(actorEmployeeId)) {
+    throw new Error("Anda tidak dapat memilih diri Anda sendiri sebagai atasan penilai.");
   }
 
-  const authCtx = await getAuthContext(session.user.id);
-  if (!authCtx || !authCtx.employeeId) {
-    throw new Error("Akun Anda belum ditautkan ke data karyawan PSPK.");
+  const reviewers = await prisma.employee.findMany({
+    where: {
+      id: { in: uniqueIds },
+      status: "ACTIVE",
+    },
+    select: {
+      id: true,
+      userId: true,
+      fullName: true,
+      user: {
+        select: {
+          roles: {
+            select: {
+              role: {
+                select: {
+                  key: true,
+                  permissions: {
+                    select: { permission: { select: { key: true } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (reviewers.length !== uniqueIds.length) {
+    throw new Error("Satu atau lebih atasan penilai yang dipilih tidak aktif atau tidak ditemukan.");
   }
 
-  const ip = extractClientIp(reqHeaders);
-  const userAgent = reqHeaders.get("user-agent") || "unknown";
+  const unauthorized = reviewers.filter((r) => {
+    const permKeys =
+      r.user?.roles.flatMap((ur) => ur.role.permissions.map((rp) => rp.permission.key)) ?? [];
+    const roleKeys = r.user?.roles.map((ur) => ur.role.key) ?? [];
+    return (
+      !permKeys.includes("hris.timesheet.review:team") &&
+      !roleKeys.includes("super_admin")
+    );
+  });
 
-  return {
-    userId: session.user.id,
-    email: session.user.email,
-    employeeId: authCtx.employeeId,
-    ip,
-    userAgent,
-  };
+  if (unauthorized.length > 0) {
+    throw new Error(
+      `Penilai terpilih (${unauthorized.map((u) => u.fullName).join(", ")}) tidak memiliki wewenang persetujuan timesheet.`,
+    );
+  }
+
+  return reviewers.map((r) => ({ id: r.id, userId: r.userId, fullName: r.fullName }));
 }
 
 /**
- * Server Action: Mengajukan timesheet baru oleh staf freelance
+ * Server Action: Mengajukan timesheet periode dari entri harian yang tercatat di sistem (Timesheet v2).
  */
 export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
   try {
-    const actor = await getActor();
-    const validated = SubmitTimesheetSchema.parse(rawInput);
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireHourly: true,
+    });
+    const validated = SubmitTimesheetV2Schema.parse(rawInput);
 
-    // Cek apakah staf memilih dirinya sendiri sebagai reviewer
-    if (validated.reviewerIds.includes(actor.employeeId)) {
-      return {
-        ok: false as const,
-        error: "Anda tidak dapat memilih diri Anda sendiri sebagai atasan penilai.",
-      };
-    }
-
-    // Cek apakah sudah ada pengajuan timesheet berstatus APPROVED pada periode bulan/tahun yang sama
-    const existingApproved = await prisma.timesheetSubmission.findFirst({
+    // BR-11 & masa transisi SPREADSHEET: hanya 1 pengajuan aktif per periode
+    const existingActive = await prisma.timesheetSubmission.findFirst({
       where: {
         employeeId: actor.employeeId,
-        periodYear: validated.periodYear,
-        periodMonth: validated.periodMonth,
-        status: "APPROVED",
+        periodYear: validated.payrollYear,
+        periodMonth: validated.payrollMonth,
+        status: { in: ["PENDING", "IN_REVIEW", "REVISION_REQUESTED", "APPROVED"] },
       },
+      select: { id: true, source: true, status: true },
     });
 
-    if (existingApproved) {
+    if (existingActive) {
       return {
         ok: false as const,
-        error: `Timesheet untuk periode ${validated.periodMonth}/${validated.periodYear} sudah disetujui sebelumnya.`,
+        error: `Sudah ada pengajuan timesheet aktif untuk periode ${validated.payrollMonth}/${validated.payrollYear} (status: ${existingActive.status}).`,
       };
     }
 
-    // Ambil data atasan terpilih untuk validasi & notifikasi
-    const reviewersWithUser = await prisma.employee.findMany({
+    const reviewersWithUser = await validateSelectedReviewers(
+      validated.reviewerIds,
+      actor.employeeId,
+    );
+
+    const period = getTimesheetPeriod(
+      validated.payrollYear,
+      validated.payrollMonth,
+      actor.config.cutoffDay,
+    );
+    const periodStartUtc = isoDateToUtcDate(period.start);
+    const periodEndUtc = isoDateToUtcDate(period.end);
+
+    const unboundEntries = await prisma.timesheetEntry.findMany({
       where: {
-        id: { in: validated.reviewerIds },
-        status: "ACTIVE",
+        employeeId: actor.employeeId,
+        submissionId: null,
+        workDate: { gte: periodStartUtc, lte: periodEndUtc },
       },
-      select: {
-        id: true,
-        userId: true,
-        fullName: true,
-      },
+      orderBy: [{ workDate: "asc" }, { startMinute: "asc" }],
     });
 
-    if (reviewersWithUser.length !== validated.reviewerIds.length) {
+    if (unboundEntries.length === 0) {
       return {
         ok: false as const,
-        error: "Satu atau lebih atasan penilai yang dipilih tidak aktif atau tidak ditemukan.",
+        error: `Belum ada catatan jam kerja pada rentang ${period.start} s/d ${period.end}. Catat minimal 1 entri sebelum mengajukan.`,
       };
     }
 
-    // Simpan ke dalam Database dalam Prisma Transaction
+    const totalMinutes = unboundEntries.reduce((sum, e) => sum + e.durationMinutes, 0);
+    const totalHours = Math.round((totalMinutes / 60) * 100) / 100;
+    const entriesSnapshot = buildEntriesSnapshot(unboundEntries);
+
     const submission = await prisma.$transaction(async (tx) => {
       const created = await tx.timesheetSubmission.create({
         data: {
           employeeId: actor.employeeId,
-          source: "SPREADSHEET",
-          periodMonth: validated.periodMonth,
-          periodYear: validated.periodYear,
+          source: "ENTRY",
+          periodMonth: validated.payrollMonth,
+          periodYear: validated.payrollYear,
+          periodStart: periodStartUtc,
+          periodEnd: periodEndUtc,
           title: validated.title,
-          spreadsheetUrl: validated.spreadsheetUrl,
-          totalHours: validated.totalHours,
+          totalMinutes,
+          totalHours,
           description: validated.description || null,
           status: "PENDING",
+          revisionCount: 0,
           reviewers: {
-            create: validated.reviewerIds.map((reviewerId) => ({
-              reviewerId,
+            create: reviewersWithUser.map((r) => ({
+              reviewerId: r.id,
               status: "PENDING",
             })),
           },
@@ -152,7 +241,26 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
         },
       });
 
-      // Audit Log
+      await tx.timesheetEntry.updateMany({
+        where: { id: { in: unboundEntries.map((e) => e.id) } },
+        data: { submissionId: created.id },
+      });
+
+      await tx.timesheetReviewEvent.create({
+        data: {
+          submissionId: created.id,
+          actorId: actor.employeeId,
+          action: "SUBMITTED",
+          notes: validated.description || null,
+          meta: {
+            totalMinutes,
+            totalHours,
+            entriesCount: unboundEntries.length,
+            entriesSnapshot,
+          },
+        },
+      });
+
       await writeAudit({
         actorUserId: actor.userId,
         actorEmail: actor.email,
@@ -161,10 +269,12 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
         entityType: "TimesheetSubmission",
         entityId: created.id,
         after: {
+          source: "ENTRY",
           title: created.title,
-          totalHours: validated.totalHours,
+          totalMinutes,
+          totalHours,
           period: `${created.periodMonth}/${created.periodYear}`,
-          reviewersCount: validated.reviewerIds.length,
+          reviewersCount: reviewersWithUser.length,
         },
         ip: actor.ip,
         userAgent: actor.userAgent,
@@ -173,16 +283,15 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
       return created;
     });
 
-    // Kirim notifikasi in-app ke seluruh atasan yang dipilih
     for (const r of reviewersWithUser) {
       if (r.userId) {
         await createNotification({
           userId: r.userId,
           title: "Pengajuan Timesheet Baru Menunggu Peninjauan",
-          message: `${submission.employee.fullName} mengajukan "${submission.title}" (${validated.totalHours} jam kerja) dan meminta review Anda.`,
+          message: `${submission.employee.fullName} mengajukan "${submission.title}" (${totalHours} jam kerja) dan meminta review Anda.`,
           type: "ACTION_REQUIRED",
           category: "ATTENDANCE",
-          link: `/timesheet/persetujuan?submissionId=${submission.id}`,
+          link: `/timesheet/persetujuan/${submission.id}`,
         });
       }
     }
@@ -190,10 +299,7 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
     revalidatePath("/timesheet");
     revalidatePath("/timesheet/persetujuan");
 
-    return {
-      ok: true as const,
-      data: { id: submission.id },
-    };
+    return { ok: true as const, data: { id: submission.id } };
   } catch (err: unknown) {
     console.error("Gagal mengajukan timesheet:", err);
     if (err instanceof z.ZodError) {
@@ -208,26 +314,296 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
 }
 
 /**
- * Server Action: Membatalkan pengajuan timesheet (hanya jika masih PENDING)
+ * Server Action: Mengajukan ulang (resubmit) timesheet yang berstatus REVISION_REQUESTED (BR-18).
  */
-export async function cancelTimesheetSubmissionAction(submissionId: string) {
+export async function resubmitTimesheetAction(rawInput: ResubmitTimesheetInput) {
   try {
-    const actor = await getActor();
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireHourly: true,
+    });
+    const validated = ResubmitTimesheetSchema.parse(rawInput);
 
-    const submission = await prisma.timesheetSubmission.findUnique({
-      where: { id: submissionId },
-      include: { reviewers: true },
+    const existing = await prisma.timesheetSubmission.findUnique({
+      where: { id: validated.submissionId },
+      include: {
+        employee: { select: { fullName: true } },
+        reviewers: {
+          include: {
+            reviewer: { select: { userId: true, fullName: true } },
+          },
+        },
+      },
     });
 
-    if (!submission) {
+    if (!existing || existing.employeeId !== actor.employeeId) {
       return { ok: false as const, error: "Pengajuan timesheet tidak ditemukan." };
     }
 
-    if (submission.employeeId !== actor.employeeId) {
+    if (existing.source !== "ENTRY") {
       return {
         ok: false as const,
-        error: "Anda tidak memiliki hak untuk membatalkan pengajuan ini.",
+        error: "Hanya pengajuan berbasis entri sistem yang mendukung pengajuan ulang.",
       };
+    }
+
+    if (existing.status !== "REVISION_REQUESTED") {
+      return {
+        ok: false as const,
+        error: "Hanya pengajuan dengan status Perlu Revisi yang dapat diajukan ulang.",
+      };
+    }
+
+    const period =
+      existing.periodStart && existing.periodEnd
+        ? {
+            start: utcDateToIsoString(existing.periodStart),
+            end: utcDateToIsoString(existing.periodEnd),
+          }
+        : getTimesheetPeriod(
+            existing.periodYear,
+            existing.periodMonth,
+            actor.config.cutoffDay,
+          );
+
+    const periodStartUtc = isoDateToUtcDate(period.start);
+    const periodEndUtc = isoDateToUtcDate(period.end);
+
+    const entries = await prisma.timesheetEntry.findMany({
+      where: {
+        employeeId: actor.employeeId,
+        workDate: { gte: periodStartUtc, lte: periodEndUtc },
+        OR: [{ submissionId: existing.id }, { submissionId: null }],
+      },
+      orderBy: [{ workDate: "asc" }, { startMinute: "asc" }],
+    });
+
+    if (entries.length === 0) {
+      return {
+        ok: false as const,
+        error: "Tidak dapat mengajukan ulang karena tidak ada catatan jam kerja pada periode ini.",
+      };
+    }
+
+    const validatedReviewers = validated.reviewerIds
+      ? await validateSelectedReviewers(validated.reviewerIds, actor.employeeId)
+      : null;
+
+    const totalMinutes = entries.reduce((sum, e) => sum + e.durationMinutes, 0);
+    const totalHours = Math.round((totalMinutes / 60) * 100) / 100;
+    const entriesSnapshot = buildEntriesSnapshot(entries);
+    const nextRevision = existing.revisionCount + 1;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.timesheetEntry.updateMany({
+        where: { id: { in: entries.map((e) => e.id) } },
+        data: { submissionId: existing.id },
+      });
+
+      if (validatedReviewers) {
+        await tx.timesheetReviewer.deleteMany({
+          where: { submissionId: existing.id },
+        });
+        await tx.timesheetReviewer.createMany({
+          data: validatedReviewers.map((r) => ({
+            submissionId: existing.id,
+            reviewerId: r.id,
+            status: "PENDING",
+          })),
+        });
+      } else {
+        await tx.timesheetReviewer.updateMany({
+          where: { submissionId: existing.id },
+          data: { status: "PENDING", notes: null, actionAt: null },
+        });
+      }
+
+      await tx.timesheetSubmission.update({
+        where: { id: existing.id },
+        data: {
+          title: validated.title ?? existing.title,
+          description:
+            validated.description !== undefined ? validated.description || null : existing.description,
+          status: "PENDING",
+          revisionCount: { increment: 1 },
+          totalMinutes,
+          totalHours,
+          submittedAt: new Date(),
+          approvedAt: null,
+        },
+      });
+
+      await tx.timesheetReviewEvent.create({
+        data: {
+          submissionId: existing.id,
+          actorId: actor.employeeId,
+          action: "RESUBMITTED",
+          notes: validated.description || null,
+          meta: {
+            revisionCount: nextRevision,
+            totalMinutes,
+            totalHours,
+            entriesCount: entries.length,
+            entriesSnapshot,
+          },
+        },
+      });
+
+      await writeAudit({
+        actorUserId: actor.userId,
+        actorEmail: actor.email,
+        app: "hris",
+        action: "UPDATE",
+        entityType: "TimesheetSubmission",
+        entityId: existing.id,
+        before: { status: existing.status, revisionCount: existing.revisionCount },
+        after: { status: "PENDING", revisionCount: nextRevision, totalMinutes, totalHours },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      });
+    });
+
+    const notifyTargets = validatedReviewers
+      ? validatedReviewers
+      : existing.reviewers.map((r) => ({
+          id: r.reviewerId,
+          userId: r.reviewer.userId,
+          fullName: r.reviewer.fullName,
+        }));
+
+    for (const r of notifyTargets) {
+      if (r.userId) {
+        await createNotification({
+          userId: r.userId,
+          title: "Revisi Timesheet Diajukan Ulang",
+          message: `${existing.employee.fullName} telah memperbarui "${validated.title ?? existing.title}" (${totalHours} jam kerja) untuk ditinjau kembali.`,
+          type: "ACTION_REQUIRED",
+          category: "ATTENDANCE",
+          link: `/timesheet/persetujuan/${existing.id}`,
+        });
+      }
+    }
+
+    revalidatePath("/timesheet");
+    revalidatePath("/timesheet/persetujuan");
+    revalidatePath(`/timesheet/persetujuan/${existing.id}`);
+
+    return { ok: true as const, data: { id: existing.id } };
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) {
+      return { ok: false as const, error: err.issues[0]?.message || "Input revisi tidak valid." };
+    }
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal mengajukan ulang timesheet.",
+    };
+  }
+}
+
+/**
+ * Server Action: Menarik kembali pengajuan timesheet yang masih PENDING & belum direview (BR-19).
+ */
+export async function withdrawTimesheetAction(submissionId: string) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireHourly: true,
+    });
+
+    const submission = await prisma.timesheetSubmission.findUnique({
+      where: { id: submissionId },
+      include: {
+        reviewers: { select: { status: true } },
+        entries: true,
+      },
+    });
+
+    if (!submission || submission.employeeId !== actor.employeeId) {
+      return { ok: false as const, error: "Pengajuan timesheet tidak ditemukan." };
+    }
+
+    const hasStartedReview = submission.reviewers.some((r) => r.status !== "PENDING");
+    if (submission.status !== "PENDING" || hasStartedReview) {
+      return {
+        ok: false as const,
+        error:
+          "Pengajuan tidak dapat ditarik kembali karena sudah mulai diperiksa atau diputuskan oleh atasan.",
+      };
+    }
+
+    const entriesSnapshot = buildEntriesSnapshot(submission.entries);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.timesheetEntry.updateMany({
+        where: { submissionId },
+        data: { submissionId: null },
+      });
+
+      await tx.timesheetSubmission.update({
+        where: { id: submissionId },
+        data: { status: "WITHDRAWN" },
+      });
+
+      await tx.timesheetReviewEvent.create({
+        data: {
+          submissionId,
+          actorId: actor.employeeId,
+          action: "WITHDRAWN",
+          meta: {
+            totalMinutes: submission.totalMinutes,
+            totalHours: Number(submission.totalHours),
+            entriesSnapshot,
+          },
+        },
+      });
+
+      await writeAudit({
+        actorUserId: actor.userId,
+        actorEmail: actor.email,
+        app: "hris",
+        action: "UPDATE",
+        entityType: "TimesheetSubmission",
+        entityId: submissionId,
+        before: { status: submission.status },
+        after: { status: "WITHDRAWN" },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      });
+    });
+
+    revalidatePath("/timesheet");
+    revalidatePath("/timesheet/persetujuan");
+
+    return { ok: true as const };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menarik kembali pengajuan timesheet.",
+    };
+  }
+}
+
+/**
+ * Server Action kompatibilitas untuk membatalkan pengajuan SPREADSHEET lama atau menarik ENTRY.
+ */
+export async function cancelTimesheetSubmissionAction(submissionId: string) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireHourly: true,
+    });
+
+    const submission = await prisma.timesheetSubmission.findUnique({
+      where: { id: submissionId },
+      select: { id: true, employeeId: true, source: true, status: true, title: true, totalHours: true },
+    });
+
+    if (!submission || submission.employeeId !== actor.employeeId) {
+      return { ok: false as const, error: "Pengajuan timesheet tidak ditemukan." };
+    }
+
+    if (submission.source === "ENTRY") {
+      return withdrawTimesheetAction(submissionId);
     }
 
     if (
@@ -243,10 +619,7 @@ export async function cancelTimesheetSubmissionAction(submissionId: string) {
     }
 
     await prisma.$transaction(async (tx) => {
-      await tx.timesheetSubmission.delete({
-        where: { id: submissionId },
-      });
-
+      await tx.timesheetSubmission.delete({ where: { id: submissionId } });
       await writeAudit({
         actorUserId: actor.userId,
         actorEmail: actor.email,
@@ -263,7 +636,6 @@ export async function cancelTimesheetSubmissionAction(submissionId: string) {
     revalidatePath("/timesheet");
     return { ok: true as const };
   } catch (err: unknown) {
-    console.error("Gagal membatalkan timesheet:", err);
     return {
       ok: false as const,
       error: err instanceof Error ? err.message : "Gagal membatalkan pengajuan timesheet.",
@@ -276,9 +648,10 @@ export async function cancelTimesheetSubmissionAction(submissionId: string) {
  */
 export async function startTimesheetReviewAction(submissionId: string) {
   try {
-    const actor = await getActor();
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.review:team",
+    });
 
-    // Pastikan actor adalah reviewer yang ditugaskan
     const reviewerRecord = await prisma.timesheetReviewer.findFirst({
       where: {
         submissionId,
@@ -287,6 +660,7 @@ export async function startTimesheetReviewAction(submissionId: string) {
       include: {
         submission: {
           include: {
+            payrollPeriod: { select: { status: true } },
             employee: {
               select: {
                 id: true,
@@ -297,9 +671,7 @@ export async function startTimesheetReviewAction(submissionId: string) {
           },
         },
         reviewer: {
-          select: {
-            fullName: true,
-          },
+          select: { fullName: true },
         },
       },
     });
@@ -311,6 +683,27 @@ export async function startTimesheetReviewAction(submissionId: string) {
       };
     }
 
+    if (
+      reviewerRecord.submission.status === "WITHDRAWN" ||
+      reviewerRecord.submission.status === "REJECTED"
+    ) {
+      return {
+        ok: false as const,
+        error: "Pengajuan ini sudah ditarik atau berstatus final sehingga tidak dapat direview.",
+      };
+    }
+
+    if (
+      reviewerRecord.submission.status === "APPROVED" &&
+      (reviewerRecord.submission.payrollPeriod?.status === "PUBLISHED" ||
+        reviewerRecord.submission.payrollPeriod?.status === "LOCKED")
+    ) {
+      return {
+        ok: false as const,
+        error: "Timesheet sudah diproses pada periode payroll yang dipublikasikan atau dikunci.",
+      };
+    }
+
     if (reviewerRecord.status !== "PENDING") {
       return {
         ok: true as const,
@@ -318,25 +711,31 @@ export async function startTimesheetReviewAction(submissionId: string) {
       };
     }
 
+    const now = new Date();
+
     await prisma.$transaction(async (tx) => {
-      // Update status reviewer menjadi IN_REVIEW
       await tx.timesheetReviewer.update({
         where: { id: reviewerRecord.id },
         data: {
           status: "IN_REVIEW",
-          actionAt: new Date(),
+          actionAt: now,
         },
       });
 
-      // Update parent submission menjadi IN_REVIEW jika sebelumnya PENDING
       if (reviewerRecord.submission.status === "PENDING") {
         await tx.timesheetSubmission.update({
           where: { id: submissionId },
-          data: {
-            status: "IN_REVIEW",
-          },
+          data: { status: "IN_REVIEW" },
         });
       }
+
+      await tx.timesheetReviewEvent.create({
+        data: {
+          submissionId,
+          actorId: actor.employeeId,
+          action: "REVIEW_STARTED",
+        },
+      });
 
       await writeAudit({
         actorUserId: actor.userId,
@@ -352,7 +751,6 @@ export async function startTimesheetReviewAction(submissionId: string) {
       });
     });
 
-    // Kirim notifikasi ke karyawan pengaju
     if (reviewerRecord.submission.employee.userId) {
       await createNotification({
         userId: reviewerRecord.submission.employee.userId,
@@ -365,6 +763,7 @@ export async function startTimesheetReviewAction(submissionId: string) {
     }
 
     revalidatePath("/timesheet/persetujuan");
+    revalidatePath(`/timesheet/persetujuan/${submissionId}`);
     revalidatePath("/timesheet");
 
     return { ok: true as const };
@@ -377,33 +776,26 @@ export async function startTimesheetReviewAction(submissionId: string) {
   }
 }
 
-const SubmitReviewDecisionSchema = z.object({
-  submissionId: z.string().min(1, "ID pengajuan tidak valid."),
-  decision: z.enum(["APPROVE", "REJECT"]),
-  notes: z.string().trim().max(1000, "Catatan maksimal 1000 karakter.").optional(),
-});
-
-export type SubmitReviewDecisionInput = z.infer<typeof SubmitReviewDecisionSchema>;
-
 /**
- * Server Action: Atasan memberikan keputusan (ACC atau Tolak) atas timesheet staf
+ * Server Action: Atasan memberikan keputusan (APPROVE, REQUEST_REVISION, atau REJECT) atas timesheet staf (BR-16, BR-17, BR-20).
  */
 export async function submitReviewDecisionAction(input: SubmitReviewDecisionInput) {
   try {
-    const actor = await getActor();
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.review:team",
+    });
     const validated = SubmitReviewDecisionSchema.parse(input);
 
     if (
-      validated.decision === "REJECT" &&
+      (validated.decision === "REJECT" || validated.decision === "REQUEST_REVISION") &&
       (!validated.notes || validated.notes.trim().length < 5)
     ) {
       return {
         ok: false as const,
-        error: "Mohon sertakan catatan alasan penolakan/revisi minimal 5 karakter.",
+        error: "Mohon sertakan catatan alasan penolakan atau permintaan revisi minimal 5 karakter.",
       };
     }
 
-    // Pastikan actor adalah reviewer yang ditugaskan
     const reviewerRecord = await prisma.timesheetReviewer.findFirst({
       where: {
         submissionId: validated.submissionId,
@@ -412,6 +804,8 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
       include: {
         submission: {
           include: {
+            payrollPeriod: { select: { status: true } },
+            entries: true,
             employee: {
               select: {
                 id: true,
@@ -422,9 +816,7 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
           },
         },
         reviewer: {
-          select: {
-            fullName: true,
-          },
+          select: { fullName: true },
         },
       },
     });
@@ -436,14 +828,41 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
       };
     }
 
-    const newReviewerStatus = validated.decision === "APPROVE" ? "APPROVED" : "REJECTED";
+    if (
+      reviewerRecord.submission.status === "WITHDRAWN" ||
+      reviewerRecord.submission.status === "REJECTED"
+    ) {
+      return {
+        ok: false as const,
+        error: "Pengajuan ini sudah ditarik atau berstatus ditolak final.",
+      };
+    }
+
+    // BR-20: Guard immutability saat sudah masuk payroll PUBLISHED / LOCKED
+    if (
+      reviewerRecord.submission.status === "APPROVED" &&
+      (reviewerRecord.submission.payrollPeriod?.status === "PUBLISHED" ||
+        reviewerRecord.submission.payrollPeriod?.status === "LOCKED")
+    ) {
+      return {
+        ok: false as const,
+        error:
+          "Keputusan tidak dapat diubah karena timesheet sudah diproses pada periode payroll yang dipublikasikan atau dikunci.",
+      };
+    }
+
+    const newReviewerStatus: ReviewerStatus =
+      validated.decision === "APPROVE"
+        ? "APPROVED"
+        : validated.decision === "REQUEST_REVISION"
+          ? "REVISION_REQUESTED"
+          : "REJECTED";
     const now = new Date();
 
-    let finalSubmissionStatus: "APPROVED" | "REJECTED" | "IN_REVIEW" = "IN_REVIEW";
+    let finalSubmissionStatus: TimesheetStatus = "IN_REVIEW";
     let isFullyApproved = false;
 
     await prisma.$transaction(async (tx) => {
-      // 1. Update status reviewer aktif
       await tx.timesheetReviewer.update({
         where: { id: reviewerRecord.id },
         data: {
@@ -453,21 +872,22 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
         },
       });
 
-      // 2. Ambil seluruh reviewer untuk evaluasi status konsolidasi
       const allReviewers = await tx.timesheetReviewer.findMany({
         where: { submissionId: validated.submissionId },
       });
 
-      const hasRejection = allReviewers.some(
-        (r) => (r.id === reviewerRecord.id ? newReviewerStatus : r.status) === "REJECTED",
-      );
+      const getEffectiveStatus = (r: { id: string; status: ReviewerStatus }): ReviewerStatus =>
+        r.id === reviewerRecord.id ? newReviewerStatus : r.status;
 
-      const allApproved = allReviewers.every(
-        (r) => (r.id === reviewerRecord.id ? newReviewerStatus : r.status) === "APPROVED",
-      );
+      const hasRejection = allReviewers.some((r) => getEffectiveStatus(r) === "REJECTED");
+      const hasRevision = allReviewers.some((r) => getEffectiveStatus(r) === "REVISION_REQUESTED");
+      const allApproved = allReviewers.every((r) => getEffectiveStatus(r) === "APPROVED");
 
+      // BR-17: Urutan prioritas
       if (hasRejection) {
         finalSubmissionStatus = "REJECTED";
+      } else if (hasRevision) {
+        finalSubmissionStatus = "REVISION_REQUESTED";
       } else if (allApproved) {
         finalSubmissionStatus = "APPROVED";
         isFullyApproved = true;
@@ -480,6 +900,33 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
         data: {
           status: finalSubmissionStatus,
           approvedAt: isFullyApproved ? now : null,
+        },
+      });
+
+      let entriesSnapshot: ReturnType<typeof buildEntriesSnapshot> | undefined;
+      if (finalSubmissionStatus === "REJECTED" && reviewerRecord.submission.source === "ENTRY") {
+        entriesSnapshot = buildEntriesSnapshot(reviewerRecord.submission.entries);
+        await tx.timesheetEntry.updateMany({
+          where: { submissionId: validated.submissionId },
+          data: { submissionId: null },
+        });
+      }
+
+      const eventAction =
+        validated.decision === "APPROVE"
+          ? "APPROVED"
+          : validated.decision === "REQUEST_REVISION"
+            ? "REVISION_REQUESTED"
+            : "REJECTED";
+
+      await tx.timesheetReviewEvent.create({
+        data: {
+          submissionId: validated.submissionId,
+          actorId: actor.employeeId,
+          action: eventAction,
+          notes: validated.notes?.trim() || null,
+          dayNotes: validated.dayNotes && validated.dayNotes.length > 0 ? validated.dayNotes : undefined,
+          meta: entriesSnapshot ? { entriesSnapshot } : undefined,
         },
       });
 
@@ -504,32 +951,33 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
       });
     });
 
-    // 3. Notifikasi ke staf pengaju
     if (reviewerRecord.submission.employee.userId) {
       if (validated.decision === "APPROVE") {
-        if (isFullyApproved) {
-          await createNotification({
-            userId: reviewerRecord.submission.employee.userId,
-            title: "Timesheet Disetujui Sepenuhnya (ACC)",
-            message: `Kabar baik! Timesheet "${reviewerRecord.submission.title}" telah disetujui oleh seluruh atasan penilai dan siap diproses ke payroll.`,
-            type: "SUCCESS",
-            category: "PAYROLL",
-            link: "/timesheet",
-          });
-        } else {
-          await createNotification({
-            userId: reviewerRecord.submission.employee.userId,
-            title: "Timesheet Disetujui (Menunggu Atasan Lain)",
-            message: `Atasan ${reviewerRecord.reviewer.fullName} telah menyetujui timesheet "${reviewerRecord.submission.title}". Masih menunggu atasan penilai lainnya.`,
-            type: "INFO",
-            category: "PAYROLL",
-            link: "/timesheet",
-          });
-        }
+        await createNotification({
+          userId: reviewerRecord.submission.employee.userId,
+          title: isFullyApproved
+            ? "Timesheet Disetujui Sepenuhnya (ACC)"
+            : "Timesheet Disetujui (Menunggu Atasan Lain)",
+          message: isFullyApproved
+            ? `Timesheet "${reviewerRecord.submission.title}" telah disetujui oleh seluruh atasan penilai dan siap diproses ke payroll.`
+            : `Atasan ${reviewerRecord.reviewer.fullName} menyetujui timesheet "${reviewerRecord.submission.title}". Masih menunggu atasan penilai lainnya.`,
+          type: isFullyApproved ? "SUCCESS" : "INFO",
+          category: "PAYROLL",
+          link: "/timesheet",
+        });
+      } else if (validated.decision === "REQUEST_REVISION") {
+        await createNotification({
+          userId: reviewerRecord.submission.employee.userId,
+          title: "Timesheet Memerlukan Revisi",
+          message: `Atasan ${reviewerRecord.reviewer.fullName} meminta revisi untuk "${reviewerRecord.submission.title}". Catatan: ${validated.notes || "-"}`,
+          type: "WARNING",
+          category: "PAYROLL",
+          link: "/timesheet",
+        });
       } else {
         await createNotification({
           userId: reviewerRecord.submission.employee.userId,
-          title: "Timesheet Ditolak / Perlu Perbaikan",
+          title: "Timesheet Ditolak",
           message: `Atasan ${reviewerRecord.reviewer.fullName} menolak timesheet "${reviewerRecord.submission.title}". Catatan: ${validated.notes || "-"}`,
           type: "WARNING",
           category: "PAYROLL",
@@ -539,6 +987,7 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
     }
 
     revalidatePath("/timesheet/persetujuan");
+    revalidatePath(`/timesheet/persetujuan/${validated.submissionId}`);
     revalidatePath("/timesheet");
     revalidatePath("/payroll");
 

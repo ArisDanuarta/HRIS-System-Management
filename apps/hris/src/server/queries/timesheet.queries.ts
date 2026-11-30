@@ -1,4 +1,13 @@
-import { prisma, Prisma, TimesheetStatus, ReviewerStatus, type TimesheetPeriod } from "@pspk/db";
+import {
+  prisma,
+  Prisma,
+  TimesheetStatus,
+  ReviewerStatus,
+  type TimesheetSource,
+  type TimesheetEventAction,
+  type TimesheetPeriod,
+} from "@pspk/db";
+import { assertCan, can, type AuthContext } from "@pspk/rbac";
 import { isoDateToUtcDate, utcDateToIsoString } from "../services/timesheet-entry.service";
 
 export interface TimesheetReviewerSummary {
@@ -12,6 +21,18 @@ export interface TimesheetReviewerSummary {
   actionAt: string | null;
 }
 
+export interface TimesheetReviewEventItem {
+  id: string;
+  submissionId: string;
+  actorId: string;
+  actorName: string;
+  action: TimesheetEventAction;
+  notes: string | null;
+  dayNotes: Array<{ date: string; note: string }> | null;
+  meta: Record<string, unknown> | null;
+  createdAt: string;
+}
+
 export interface TimesheetSubmissionItem {
   id: string;
   employeeId: string;
@@ -19,11 +40,16 @@ export interface TimesheetSubmissionItem {
   employeeNo: string;
   employeeDepartment: string;
   employeePosition: string;
+  source: TimesheetSource;
   periodMonth: number;
   periodYear: number;
+  periodStart: string | null;
+  periodEnd: string | null;
   title: string;
   spreadsheetUrl: string;
   totalHours: number;
+  totalMinutes: number | null;
+  revisionCount: number;
   description: string | null;
   status: TimesheetStatus;
   submittedAt: string;
@@ -95,11 +121,16 @@ export async function getTimesheetSubmissionsByEmployee(
     employeeNo: s.employee.employeeNo,
     employeeDepartment: s.employee.currentDepartment?.name || "PSPK",
     employeePosition: s.employee.currentPosition?.title || "Staf Riset",
+    source: s.source,
     periodMonth: s.periodMonth,
     periodYear: s.periodYear,
+    periodStart: s.periodStart ? utcDateToIsoString(s.periodStart) : null,
+    periodEnd: s.periodEnd ? utcDateToIsoString(s.periodEnd) : null,
     title: s.title,
     spreadsheetUrl: s.spreadsheetUrl ?? "",
     totalHours: Number(s.totalHours),
+    totalMinutes: s.totalMinutes,
+    revisionCount: s.revisionCount,
     description: s.description,
     status: s.status,
     submittedAt: s.submittedAt.toISOString(),
@@ -218,11 +249,16 @@ export async function getTimesheetSubmissionsForReviewer(
       employeeNo: s.employee.employeeNo,
       employeeDepartment: s.employee.currentDepartment?.name || "PSPK",
       employeePosition: s.employee.currentPosition?.title || "Staf Riset",
+      source: s.source,
       periodMonth: s.periodMonth,
       periodYear: s.periodYear,
+      periodStart: s.periodStart ? utcDateToIsoString(s.periodStart) : null,
+      periodEnd: s.periodEnd ? utcDateToIsoString(s.periodEnd) : null,
       title: s.title,
       spreadsheetUrl: s.spreadsheetUrl ?? "",
       totalHours: Number(s.totalHours),
+      totalMinutes: s.totalMinutes,
+      revisionCount: s.revisionCount,
       description: s.description,
       status: s.status,
       submittedAt: s.submittedAt.toISOString(),
@@ -269,9 +305,10 @@ export async function getTimesheetSubmissionsForReviewer(
 }
 
 /**
- * Mengambil detail pengajuan timesheet
+ * Mengambil detail pengajuan timesheet beserta entri harian dan timeline event.
+ * Memverifikasi akses bila `viewer` diberikan (pemilik, penilai terdaftar, atau izin read:all).
  */
-export async function getTimesheetSubmissionDetail(submissionId: string) {
+export async function getTimesheetSubmissionDetail(submissionId: string, viewer?: AuthContext) {
   const submission = await prisma.timesheetSubmission.findUnique({
     where: { id: submissionId },
     include: {
@@ -304,6 +341,15 @@ export async function getTimesheetSubmissionDetail(submissionId: string) {
         },
         orderBy: { createdAt: "asc" },
       },
+      entries: {
+        include: {
+          attachments: { orderBy: { createdAt: "asc" } },
+        },
+        orderBy: [{ workDate: "asc" }, { startMinute: "asc" }],
+      },
+      events: {
+        orderBy: { createdAt: "desc" },
+      },
       payrollPeriod: {
         select: { id: true, year: true, month: true, status: true },
       },
@@ -312,9 +358,49 @@ export async function getTimesheetSubmissionDetail(submissionId: string) {
 
   if (!submission) return null;
 
+  if (viewer) {
+    const isOwner = viewer.employeeId === submission.employeeId;
+    const isReviewer = submission.reviewers.some((r) => r.reviewerId === viewer.employeeId);
+    const canReadAll = can(viewer, "hris.timesheet.read:all");
+    if (!isOwner && !isReviewer && !canReadAll) {
+      throw new Error("Anda tidak memiliki hak untuk mengakses detail timesheet ini.");
+    }
+  }
+
+  // Petakan nama aktor event
+  const actorIds = Array.from(new Set(submission.events.map((e) => e.actorId)));
+  const actorEmployees =
+    actorIds.length > 0
+      ? await prisma.employee.findMany({
+          where: { id: { in: actorIds } },
+          select: { id: true, fullName: true },
+        })
+      : [];
+  const actorNameMap = new Map(actorEmployees.map((a) => [a.id, a.fullName]));
+
   return {
-    ...submission,
+    id: submission.id,
+    employeeId: submission.employeeId,
+    employeeName: submission.employee.fullName,
+    employeeNo: submission.employee.employeeNo,
+    employeeDepartment: submission.employee.currentDepartment?.name || "PSPK",
+    employeePosition: submission.employee.currentPosition?.title || "Staf Riset",
+    source: submission.source,
+    periodMonth: submission.periodMonth,
+    periodYear: submission.periodYear,
+    periodStart: submission.periodStart ? utcDateToIsoString(submission.periodStart) : null,
+    periodEnd: submission.periodEnd ? utcDateToIsoString(submission.periodEnd) : null,
+    title: submission.title,
+    spreadsheetUrl: submission.spreadsheetUrl ?? "",
     totalHours: Number(submission.totalHours),
+    totalMinutes: submission.totalMinutes,
+    revisionCount: submission.revisionCount,
+    description: submission.description,
+    status: submission.status,
+    submittedAt: submission.submittedAt.toISOString(),
+    approvedAt: submission.approvedAt ? submission.approvedAt.toISOString() : null,
+    payrollPeriodId: submission.payrollPeriodId,
+    payrollPeriod: submission.payrollPeriod,
     contract: submission.employee.contracts[0]
       ? {
           wageType: submission.employee.contracts[0].wageType,
@@ -334,66 +420,247 @@ export async function getTimesheetSubmissionDetail(submissionId: string) {
       notes: r.notes,
       actionAt: r.actionAt ? r.actionAt.toISOString() : null,
     })),
+    entries: submission.entries.map((e) => ({
+      id: e.id,
+      employeeId: e.employeeId,
+      workDate: utcDateToIsoString(e.workDate),
+      startMinute: e.startMinute,
+      endMinute: e.endMinute,
+      durationMinutes: e.durationMinutes,
+      description: e.description,
+      projectTag: e.projectTag,
+      isLate: e.isLate,
+      lateReason: e.lateReason,
+      submissionId: e.submissionId,
+      submissionStatus: submission.status,
+      isLocked: submission.status !== "REVISION_REQUESTED",
+      attachments: e.attachments.map((a) => ({
+        id: a.id,
+        type: a.type,
+        storageKey: a.storageKey,
+        url: a.url,
+        fileName: a.fileName,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+      })),
+      createdAt: e.createdAt.toISOString(),
+    })),
+    events: submission.events.map((ev): TimesheetReviewEventItem => ({
+      id: ev.id,
+      submissionId: ev.submissionId,
+      actorId: ev.actorId,
+      actorName: actorNameMap.get(ev.actorId) || "Sistem / Admin",
+      action: ev.action,
+      notes: ev.notes,
+      dayNotes: Array.isArray(ev.dayNotes)
+        ? (ev.dayNotes as Array<{ date: string; note: string }>)
+        : null,
+      meta: (ev.meta as Record<string, unknown> | null) ?? null,
+      createdAt: ev.createdAt.toISOString(),
+    })),
   };
 }
 
 /**
- * Mengambil daftar atasan / lead / manajer yang dapat dipilih staf sebagai reviewer timesheet
+ * Mengambil daftar penilai yang memenuhi syarat: HANYA pegawai ACTIVE dengan izin hris.timesheet.review:team (TS-03).
  */
-export async function getEligibleReviewers(excludeEmployeeId?: string) {
+export async function getEligibleReviewers(excludeEmployeeId?: string, directManagerId?: string | null) {
   const where: Prisma.EmployeeWhereInput = {
     status: "ACTIVE",
+    user: {
+      isActive: true,
+      roles: {
+        some: {
+          role: {
+            OR: [
+              { key: "super_admin" },
+              {
+                permissions: {
+                  some: {
+                    permission: { key: "hris.timesheet.review:team" },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
   };
 
   if (excludeEmployeeId) {
     where.id = { not: excludeEmployeeId };
   }
 
-  // Pilih pegawai yang memiliki jabatan Manajer, Direktur, Lead, atau berada di role manager/admin_hr
   const employees = await prisma.employee.findMany({
     where,
     select: {
       id: true,
       fullName: true,
       employeeNo: true,
-      currentPosition: {
-        select: { title: true },
-      },
-      currentDepartment: {
-        select: { id: true, name: true },
-      },
-      user: {
-        select: {
-          roles: {
-            select: { role: { select: { key: true } } },
-          },
-        },
-      },
+      currentPosition: { select: { title: true } },
+      currentDepartment: { select: { id: true, name: true } },
     },
     orderBy: { fullName: "asc" },
   });
 
-  // Urutkan atau tandai yang memiliki role manager atau admin_hr di prioritas atas
-  return employees.map((emp) => {
-    const roles = emp.user?.roles.map((r) => r.role.key) || [];
-    const isLeadOrManager =
-      roles.includes("manager") ||
-      roles.includes("admin_hr") ||
-      roles.includes("super_admin") ||
-      (emp.currentPosition?.title || "").toLowerCase().includes("lead") ||
-      (emp.currentPosition?.title || "").toLowerCase().includes("manajer") ||
-      (emp.currentPosition?.title || "").toLowerCase().includes("direktur") ||
-      (emp.currentPosition?.title || "").toLowerCase().includes("kepala");
+  const mapped = employees.map((emp) => ({
+    id: emp.id,
+    fullName: emp.fullName,
+    employeeNo: emp.employeeNo,
+    positionTitle: emp.currentPosition?.title || "Lead / Manajer",
+    departmentName: emp.currentDepartment?.name || "PSPK",
+    isLeadOrManager: true,
+    isDirectManager: Boolean(directManagerId && emp.id === directManagerId),
+  }));
 
-    return {
-      id: emp.id,
-      fullName: emp.fullName,
-      employeeNo: emp.employeeNo,
-      positionTitle: emp.currentPosition?.title || "Pegawai",
-      departmentName: emp.currentDepartment?.name || "PSPK",
-      isLeadOrManager,
-    };
+  mapped.sort((a, b) => Number(b.isDirectManager) - Number(a.isDirectManager));
+  return mapped;
+}
+
+/**
+ * Mengambil seluruh pengajuan timesheet organisasi untuk Monitoring HR (wajib izin hris.timesheet.read:all, TS-01).
+ */
+export async function getTimesheetOrganizationOverview(
+  actorCtx: AuthContext,
+  filters?: {
+    year?: number;
+    month?: number;
+    status?: string;
+    departmentId?: string;
+    search?: string;
+  },
+): Promise<{ items: TimesheetSubmissionItem[] }> {
+  assertCan(actorCtx, "hris.timesheet.read:all");
+
+  const where: Prisma.TimesheetSubmissionWhereInput = {};
+  if (filters?.year) where.periodYear = filters.year;
+  if (filters?.month && filters.month > 0) where.periodMonth = filters.month;
+  if (filters?.status && filters.status !== "ALL") {
+    where.status = filters.status as TimesheetStatus;
+  }
+  if (filters?.departmentId && filters.departmentId !== "ALL") {
+    where.employee = { currentDepartmentId: filters.departmentId };
+  }
+  if (filters?.search && filters.search.trim()) {
+    const q = filters.search.trim();
+    where.OR = [
+      { title: { contains: q, mode: "insensitive" } },
+      { employee: { fullName: { contains: q, mode: "insensitive" } } },
+      { employee: { employeeNo: { contains: q, mode: "insensitive" } } },
+    ];
+  }
+
+  const submissions = await prisma.timesheetSubmission.findMany({
+    where,
+    include: {
+      employee: {
+        select: {
+          fullName: true,
+          employeeNo: true,
+          currentPosition: { select: { title: true } },
+          currentDepartment: { select: { name: true } },
+        },
+      },
+      reviewers: {
+        include: {
+          reviewer: {
+            select: {
+              fullName: true,
+              currentPosition: { select: { title: true } },
+              currentDepartment: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+    orderBy: [{ submittedAt: "desc" }],
   });
+
+  return {
+    items: submissions.map((s) => ({
+      id: s.id,
+      employeeId: s.employeeId,
+      employeeName: s.employee.fullName,
+      employeeNo: s.employee.employeeNo,
+      employeeDepartment: s.employee.currentDepartment?.name || "PSPK",
+      employeePosition: s.employee.currentPosition?.title || "Staf Riset",
+      source: s.source,
+      periodMonth: s.periodMonth,
+      periodYear: s.periodYear,
+      periodStart: s.periodStart ? utcDateToIsoString(s.periodStart) : null,
+      periodEnd: s.periodEnd ? utcDateToIsoString(s.periodEnd) : null,
+      title: s.title,
+      spreadsheetUrl: s.spreadsheetUrl ?? "",
+      totalHours: Number(s.totalHours),
+      totalMinutes: s.totalMinutes,
+      revisionCount: s.revisionCount,
+      description: s.description,
+      status: s.status,
+      submittedAt: s.submittedAt.toISOString(),
+      approvedAt: s.approvedAt ? s.approvedAt.toISOString() : null,
+      payrollPeriodId: s.payrollPeriodId,
+      reviewers: s.reviewers.map((r) => ({
+        id: r.id,
+        reviewerId: r.reviewerId,
+        reviewerName: r.reviewer.fullName,
+        reviewerPosition: r.reviewer.currentPosition?.title || "Lead Divisi",
+        reviewerDepartment: r.reviewer.currentDepartment?.name || "PSPK",
+        status: r.status,
+        notes: r.notes,
+        actionAt: r.actionAt ? r.actionAt.toISOString() : null,
+      })),
+    })),
+  };
+}
+
+/**
+ * Mengambil daftar pegawai HOURLY aktif yang belum memiliki pengajuan aktif pada periode tertentu.
+ */
+export async function getMissingTimesheets(
+  actorCtx: AuthContext,
+  period: { payrollYear: number; payrollMonth: number },
+) {
+  assertCan(actorCtx, "hris.timesheet.read:all");
+
+  const hourlyEmployees = await prisma.employee.findMany({
+    where: {
+      status: "ACTIVE",
+      contracts: {
+        some: { status: "ACTIVE", wageType: "HOURLY" },
+      },
+    },
+    select: {
+      id: true,
+      fullName: true,
+      employeeNo: true,
+      currentDepartment: { select: { name: true } },
+    },
+    orderBy: { fullName: "asc" },
+  });
+
+  if (hourlyEmployees.length === 0) return [];
+
+  const activeSubs = await prisma.timesheetSubmission.findMany({
+    where: {
+      employeeId: { in: hourlyEmployees.map((e) => e.id) },
+      periodYear: period.payrollYear,
+      periodMonth: period.payrollMonth,
+      status: { in: ["PENDING", "IN_REVIEW", "REVISION_REQUESTED", "APPROVED"] },
+    },
+    select: { employeeId: true },
+  });
+
+  const submittedSet = new Set(activeSubs.map((s) => s.employeeId));
+  return hourlyEmployees
+    .filter((e) => !submittedSet.has(e.id))
+    .map((e) => ({
+      employeeId: e.id,
+      employeeName: e.fullName,
+      employeeNo: e.employeeNo,
+      departmentName: e.currentDepartment?.name || "PSPK",
+    }));
 }
 
 export interface PayrollTimesheetBlocker {

@@ -112,6 +112,9 @@ export default async function AppProtectedLayout({ children }: { children: React
         where: {
           reviewerId: userProfile.employee.id,
           status: { in: ["PENDING", "IN_REVIEW"] },
+          submission: {
+            status: { in: ["PENDING", "IN_REVIEW"] },
+          },
         },
       });
     }

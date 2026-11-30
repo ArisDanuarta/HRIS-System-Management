@@ -118,14 +118,14 @@
   - Model: `TimesheetEntry`, `TimesheetEntryAttachment`, `TimesheetReviewEvent`.
   - Perubahan `TimesheetSubmission` (`+ source`, `+ periodStart`, `+ periodEnd`, `+ totalMinutes`, `+ revisionCount`, `spreadsheetUrl?`), `TimesheetReviewer` (gabung `reviewedAt` → `actionAt`), `Payslip` (`+ timesheetSubmissionId`, `+ hoursAdjusted`, `+ originalTotalHours`, `+ hoursAdjustmentNote`, relasi `timesheetSubmission`).
 
-- [ ] **Step 1: Perbarui `packages/db/prisma/schema/hris.prisma` sesuai rancangan §5.1–§5.3 + relasi `Payslip.timesheetSubmission`**
-- [ ] **Step 2: Buat migrasi Prisma (`--create-only`) lalu tambahkan constraint SQL manual & backfill pada file `migration.sql`:**
+- [x] **Step 1: Perbarui `packages/db/prisma/schema/hris.prisma` sesuai rancangan §5.1–§5.3 + relasi `Payslip.timesheetSubmission`**
+- [x] **Step 2: Buat migrasi Prisma (`--create-only`) lalu tambahkan constraint SQL manual & backfill pada file `migration.sql`:**
   - Partial unique index `timesheet_submissions_one_active_per_period` (`WHERE source = 'ENTRY' AND status IN ('PENDING','IN_REVIEW','REVISION_REQUESTED','APPROVED')`).
   - `CHECK` constraint `timesheet_entries_duration_chk` & `timesheet_entries_range_chk`.
   - Backfill: `UPDATE hris.timesheet_submissions SET source = 'SPREADSHEET'` untuk row lama; `UPDATE hris.timesheet_reviewers SET action_at = COALESCE(action_at, reviewed_at)` sebelum drop `reviewed_at`.
-- [ ] **Step 3: Jalankan migrasi & generate Prisma Client**
-  - Run: `pnpm db:migrate && pnpm db:generate`
-- [ ] **Step 4: Perbarui `packages/db/src/index.ts` dan `packages/db/src/modules.ts`, lalu uji `pnpm --filter @pspk/db test && pnpm --filter @pspk/db typecheck`**
+- [x] **Step 3: Jalankan migrasi & generate Prisma Client**
+  - Run: `pnpm db:migrate && pnpm db:generate` (diterapkan via `pnpm db:deploy && pnpm db:generate`)
+- [x] **Step 4: Perbarui `packages/db/src/index.ts` dan `packages/db/src/modules.ts`, lalu uji `pnpm --filter @pspk/db test && pnpm --filter @pspk/db typecheck`**
 
 ### Task 1.2: Guard Bersama & Service Validasi Entri Harian
 
@@ -140,14 +140,14 @@
   - `requireTimesheetContext(options: { permission: PermissionKey; requireHourly?: boolean }): Promise<TimesheetActorContext>`
   - `validateEntryBusinessRules(params)` (cek `BR-02` s/d `BR-09`: tanggal tidak masa depan, `endMinute > startMinute`, tidak overlap, total harian ≤ 1440 menit, deskripsi 5–2000 char, `isLate` + `lateReason` jika > `backdateDays`, tidak terkunci, serta pengecualian `REVISION_REQUESTED` pada `BR-09`).
 
-- [ ] **Step 1: Tulis unit test `timesheet-entry.service.test.ts` (RED)**
+- [x] **Step 1: Tulis unit test `timesheet-entry.service.test.ts` (RED)**
   - Uji penolakan jika modul nonaktif, tidak punya izin, atau bukan kontrak `HOURLY`.
   - Uji penolakan overlap rentang waktu (`09:00–11:00` vs `10:30–12:00`), batas > 1440 menit/hari, tanggal masa depan.
   - Uji penolakan entry terlambat (> `backdateDays`) tanpa `lateReason`, dan penerimaan dengan `lateReason` (`isLate = true`).
   - Uji izin membuat/mengubah entri saat periode berstatus `REVISION_REQUESTED`, serta penolakan saat `PENDING` / `APPROVED`.
-- [ ] **Step 2: Jalankan test untuk verifikasi RED**
-- [ ] **Step 3: Implementasikan `timesheet-guard.ts` & `timesheet-entry.service.ts`**
-- [ ] **Step 4: Jalankan test & typecheck (GREEN)**
+- [x] **Step 2: Jalankan test untuk verifikasi RED**
+- [x] **Step 3: Implementasikan `timesheet-guard.ts` & `timesheet-entry.service.ts`**
+- [x] **Step 4: Jalankan test & typecheck (GREEN)**
 
 ### Task 1.3: Server Actions & Queries Entri Harian + Endpoint Lampiran Multipart
 
@@ -171,10 +171,10 @@
   - `POST /api/timesheet/attachments`: validasi `requireTimesheetContext`, cek entry milik actor & belum terkunci (`BR-08`), cek batas `maxAttachmentsPerEntry` & `maxAttachmentMb`, validasi **magic bytes** file (JPG/PNG/WebP/PDF/XLSX/DOCX/CSV), simpan ke `timesheet-evidence/{employeeId}/{entryId}/{uuid}_{safeFileName}`.
   - `DELETE /api/timesheet/attachments?id=...`: hapus file dari storage & DB.
 
-- [ ] **Step 1: Tulis test untuk idempotency `clientId`, validasi magic bytes, dan otorisasi `timesheet-evidence/`**
-- [ ] **Step 2: Jalankan test (RED)**
-- [ ] **Step 3: Implementasikan action, query, upload route, dan update `/api/documents/[...path]`**
-- [ ] **Step 4: Jalankan test & typecheck (GREEN)**
+- [x] **Step 1: Tulis test untuk idempotency `clientId`, validasi magic bytes, dan otorisasi `timesheet-evidence/`**
+- [x] **Step 2: Jalankan test (RED)**
+- [x] **Step 3: Implementasikan action, query, upload route, dan update `/api/documents/[...path]`**
+- [x] **Step 4: Jalankan test & typecheck (GREEN)**
 
 ### Task 1.4: UI Mobile-First `/timesheet` (Tab *Hari Ini* & *Riwayat*)
 
@@ -192,9 +192,9 @@
 - Consumes: `getTimesheetPeriod`, `getTimesheetDaySummaries`, `getTimesheetEntriesByDate`, `getTimesheetPeriodPreview`, `createTimesheetEntryAction`, `updateTimesheetEntryAction`, `deleteTimesheetEntryAction`, `POST /api/timesheet/attachments`.
 - Memenuhi seluruh standar §9.4: responsif 5 breakpoint (`360, 390, 768, 1024, 1440 px`), target sentuh ≥ 44×44 px, kompresi gambar klien maks 1600 px, `useOptimistic`, toast *"Urungkan"* 5 detik saat hapus, validasi inline saat blur, `aria-live` total jam, `prefers-reduced-motion`, dan empty/loading/error state.
 
-- [ ] **Step 1: Baca skill `.agents/skills/` yang relevan dan catat keputusan desain**
-- [ ] **Step 2: Bangun komponen `entry/*` dan `history/*` serta integrasikan ke `timesheet-view.tsx` (Tab `Hari Ini` | `Riwayat` | `Pengajuan`)**
-- [ ] **Step 3: Verifikasi Tahap 1**
+- [x] **Step 1: Baca skill `.agents/skills/` yang relevan dan catat keputusan desain**
+- [x] **Step 2: Bangun komponen `entry/*` dan `history/*` serta integrasikan ke `timesheet-view.tsx` (Tab `Hari Ini` | `Riwayat` | `Pengajuan`)**
+- [x] **Step 3: Verifikasi Tahap 1**
   - Run: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`
   - Uji tampilan mobile/desktop & Lighthouse mobile sesuai §9.4-F, lalu laporkan ke pengguna dan tunggu persetujuan ke Tahap 2.
 
