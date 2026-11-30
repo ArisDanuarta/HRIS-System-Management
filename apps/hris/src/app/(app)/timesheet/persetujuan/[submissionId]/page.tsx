@@ -1,7 +1,7 @@
 import React from "react";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
 import { getTimesheetSubmissionDetail } from "@/server/queries/timesheet.queries";
@@ -30,8 +30,7 @@ export default async function TimesheetSubmissionReviewRoute(props: {
     redirect("/dashboard");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const ctx = getAuthContext(userProfile);
+  const ctx = await getAuthContext(session.user.id);
 
   if (!ctx?.employeeId) {
     redirect("/dashboard");

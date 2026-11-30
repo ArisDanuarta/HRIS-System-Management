@@ -280,9 +280,12 @@ export function SubmissionDetailDrawer({
                   </h3>
 
                   <div className="space-y-2">
-                    {(detail.entries.length > 0 ? detail.entries : snapshotEntries).map((entry) => {
+                    {(detail.entries.length > 0
+                      ? detail.entries
+                      : snapshotEntries.map((s) => ({ ...s, attachments: undefined }))
+                    ).map((entry) => {
                       const dayNotes = latestDayNotes.get(entry.workDate) ?? [];
-                      const isFullEntry = "attachments" in entry;
+                      const attachments = entry.attachments ?? [];
                       return (
                         <div
                           key={entry.id}
@@ -314,20 +317,30 @@ export function SubmissionDetailDrawer({
                             {entry.description}
                           </p>
 
-                          {isFullEntry && entry.attachments.length > 0 && (
+                          {attachments.length > 0 && (
                             <div className="flex flex-wrap gap-1.5 pt-1">
-                              {entry.attachments.map((att) => (
-                                <a
-                                  key={att.id}
-                                  href={att.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-medium text-[#102E50] hover:bg-slate-100"
-                                >
-                                  <Paperclip className="w-3 h-3" />
-                                  <span>{att.fileName || "Bukti Kerja"}</span>
-                                </a>
-                              ))}
+                              {attachments.map((att) =>
+                                att.url ? (
+                                  <a
+                                    key={att.id}
+                                    href={att.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-medium text-[#102E50] hover:bg-slate-100"
+                                  >
+                                    <Paperclip className="w-3 h-3" />
+                                    <span>{att.fileName || "Bukti Kerja"}</span>
+                                  </a>
+                                ) : (
+                                  <span
+                                    key={att.id}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-500"
+                                  >
+                                    <Paperclip className="w-3 h-3" />
+                                    <span>{att.fileName || "Bukti Kerja"}</span>
+                                  </span>
+                                ),
+                              )}
                             </div>
                           )}
 

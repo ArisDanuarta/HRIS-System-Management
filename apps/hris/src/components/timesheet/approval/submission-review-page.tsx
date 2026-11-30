@@ -18,7 +18,7 @@ import {
   Lock,
   UserCheck,
 } from "lucide-react";
-import { formatCurrency } from "@pspk/shared";
+import { formatRupiah } from "@pspk/shared";
 import type { TimesheetSubmissionDetail } from "@/server/queries/timesheet.queries";
 import {
   startTimesheetReviewAction,
@@ -261,7 +261,7 @@ export function SubmissionReviewPage({
                 <div className="px-4 py-2.5 rounded-xl bg-[#102E50]/5 border border-[#102E50]/15">
                   <p className="text-[11px] text-slate-500 font-medium">Estimasi Upah Jam</p>
                   <p className="text-lg font-bold text-[#102E50]">
-                    {formatCurrency(estimatedGross)}
+                    {formatRupiah(estimatedGross)}
                   </p>
                 </div>
               )}
@@ -428,18 +428,28 @@ export function SubmissionReviewPage({
 
                             {entry.attachments.length > 0 && (
                               <div className="flex flex-wrap gap-1.5 pt-1">
-                                {entry.attachments.map((att) => (
-                                  <a
-                                    key={att.id}
-                                    href={att.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-[#102E50] hover:bg-slate-100"
-                                  >
-                                    <Paperclip className="w-3 h-3" />
-                                    <span>{att.fileName || "Lampiran"}</span>
-                                  </a>
-                                ))}
+                                {entry.attachments.map((att) =>
+                                  att.url ? (
+                                    <a
+                                      key={att.id}
+                                      href={att.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-[#102E50] hover:bg-slate-100"
+                                    >
+                                      <Paperclip className="w-3 h-3" />
+                                      <span>{att.fileName || "Lampiran"}</span>
+                                    </a>
+                                  ) : (
+                                    <span
+                                      key={att.id}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-500"
+                                    >
+                                      <Paperclip className="w-3 h-3" />
+                                      <span>{att.fileName || "Lampiran"}</span>
+                                    </span>
+                                  ),
+                                )}
                               </div>
                             )}
                           </div>

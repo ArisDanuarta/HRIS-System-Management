@@ -1481,7 +1481,7 @@ export async function loadTimesheetPeriodPreviewAction(payrollYear: number, payr
       permission: "hris.timesheet.read:own",
     });
 
-    const config = await getTimesheetConfig();
+    const config = await getTimesheetConfig(prisma);
     const period = getTimesheetPeriod(payrollYear, payrollMonth, config.cutoffDay);
     const preview = await getTimesheetPeriodPreview(actor.employeeId, period);
     return { ok: true as const, data: preview };
