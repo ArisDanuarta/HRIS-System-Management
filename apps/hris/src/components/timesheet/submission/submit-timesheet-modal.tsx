@@ -305,7 +305,7 @@ export function SubmitTimesheetModal({
                   {preview.lateEntriesCount > 0 && (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-800">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      {preview.lateEntriesCount} entri berstatus terlambat
+                      {preview.lateEntriesCount} catatan melewati batas pengisian
                     </span>
                   )}
                 </div>
@@ -336,7 +336,7 @@ export function SubmitTimesheetModal({
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-bold text-slate-700 inline-flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-[#102E50]" />
-                <span>Pilih Atasan / Lead Penilai ({selectedReviewerIds.length} dipilih)</span>
+                <span>Pilih Pimpinan Penilai ({selectedReviewerIds.length} dipilih)</span>
               </label>
               <span className="text-[11px] text-slate-500">
                 Semua penilai wajib menyetujui (paralel)

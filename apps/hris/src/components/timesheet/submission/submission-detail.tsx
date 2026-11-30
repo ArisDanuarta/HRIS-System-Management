@@ -129,7 +129,7 @@ export function SubmissionDetailDrawer({
         <div className="p-5 space-y-5">
           {loading && (
             <div className="py-10 text-center text-xs text-slate-500">
-              Memuat rincian catatan harian dan riwayat review...
+              Memuat rincian catatan harian dan riwayat persetujuan...
             </div>
           )}
 
@@ -174,7 +174,8 @@ export function SubmissionDetailDrawer({
                   <div className="text-xs text-orange-900">
                     <p className="font-bold">Revisi diminta oleh atasan</p>
                     <p className="text-orange-800">
-                      Perbarui catatan harian Anda lalu ajukan ulang agar review kembali berjalan.
+                      Perbarui catatan harian Anda lalu ajukan ulang agar peninjauan dapat
+                      dilanjutkan.
                     </p>
                   </div>
                   <button
@@ -275,8 +276,8 @@ export function SubmissionDetailDrawer({
                     <Calendar className="w-3.5 h-3.5" />
                     <span>
                       {detail.entries.length > 0
-                        ? `Rincian Catatan Harian (${detail.entries.length} entri)`
-                        : `Arsip Snapshot Catatan (${snapshotEntries.length} entri)`}
+                        ? `Rincian Catatan Harian (${detail.entries.length} catatan)`
+                        : `Arsip Riwayat Catatan (${snapshotEntries.length} catatan)`}
                     </span>
                   </h3>
 

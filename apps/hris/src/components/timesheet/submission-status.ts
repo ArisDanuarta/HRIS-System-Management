@@ -97,11 +97,11 @@ export const EVENT_ACTION_LABELS: Record<TimesheetEventAction, string> = {
   SUBMITTED: "Mengajukan Timesheet",
   RESUBMITTED: "Mengajukan Ulang Setelah Revisi",
   WITHDRAWN: "Menarik Kembali Pengajuan",
-  REVIEW_STARTED: "Memulai Review",
+  REVIEW_STARTED: "Memulai Peninjauan",
   APPROVED: "Menyetujui Timesheet",
   REVISION_REQUESTED: "Meminta Revisi Timesheet",
   REJECTED: "Menolak Timesheet",
-  HR_ADJUSTED: "Menyesuaikan Jam Payroll",
+  HR_ADJUSTED: "Menyesuaikan Jam Penggajian",
 };
 
 export function formatMinutesToHoursText(totalMinutes: number | null | undefined, fallbackHours?: number): string {

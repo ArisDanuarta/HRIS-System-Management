@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Timesheet Saya - HRIS PSPK",
-  description: "Pencatatan jam kerja harian dan pengajuan timesheet karyawan freelance PSPK",
+  description: "Pencatatan jam kerja harian dan pengajuan timesheet pegawai kontrak per jam PSPK",
 };
 
 export default async function TimesheetPage(props: {
@@ -53,7 +53,7 @@ export default async function TimesheetPage(props: {
   ]);
 
   if (!ctx || !ctx.employeeId || !userProfile?.employee) {
-    return <UnlinkedEmployeeNotice roleName="Karyawan / Freelance" />;
+    return <UnlinkedEmployeeNotice roleName="Pegawai" />;
   }
 
   // Ambil kontrak aktif pegawai untuk mengetahui wageType & hourlyRate

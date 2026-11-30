@@ -274,7 +274,7 @@ export function EmployeeAttendanceTab({
             </span>
             <span className="text-[10px] text-slate-500 block truncate">
               {data.stats.timesheetTotalHours > 0
-                ? "Disetujui manajer"
+                ? "Disetujui pimpinan"
                 : `${data.stats.recordedDays} hari tercatat`}
             </span>
           </div>

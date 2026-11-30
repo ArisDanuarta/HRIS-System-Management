@@ -390,8 +390,8 @@ export function SettingsPreferencesTab({
                 Konfigurasi Timesheet Pegawai Per Jam (PKWT)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Mengatur tanggal cutoff bulanan, batas isi mundur tanpa alasan, standar zona waktu
-                kantor, dan batas lampiran bukti kerja.
+                Mengatur tanggal batas periode bulanan (cutoff), batas pengisian mundur tanpa
+                keterangan, standar zona waktu kantor, dan batas lampiran bukti kerja.
               </p>
             </div>
           </div>
@@ -426,7 +426,7 @@ export function SettingsPreferencesTab({
                 htmlFor="ts-backdate-days"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Batas Isi Mundur Tanpa Alasan (Hari)
+                Batas Pengisian Mundur Tanpa Keterangan (Hari)
               </label>
               <input
                 id="ts-backdate-days"
@@ -440,8 +440,8 @@ export function SettingsPreferencesTab({
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-[#102E50] focus:outline-none focus:ring-2 focus:ring-[#102E50] focus:border-transparent transition disabled:bg-slate-50 disabled:text-slate-500"
               />
               <p className="text-[11px] text-slate-400 mt-1">
-                Default: <span className="font-semibold text-slate-600">2 hari</span> (H-2). Lebih
-                lama wajib alasan & ditandai terlambat.
+                Standar: <span className="font-semibold text-slate-600">2 hari</span> (H-2).
+                Pengisian lebih lama wajib menyertakan alasan dan ditandai terlambat.
               </p>
             </div>
 
@@ -450,7 +450,7 @@ export function SettingsPreferencesTab({
                 htmlFor="ts-max-attachments"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Maksimal Lampiran per Entri
+                Batas Lampiran per Catatan Kerja
               </label>
               <input
                 id="ts-max-attachments"

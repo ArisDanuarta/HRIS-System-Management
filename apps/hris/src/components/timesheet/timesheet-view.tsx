@@ -122,7 +122,7 @@ export function TimesheetView({
             </h1>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#102E50]/10 text-[#102E50] border border-[#102E50]/20 inline-flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#F2AF3E]" />
-              {wageType === "HOURLY" ? "PKWT Per Jam (Freelance)" : "Portal Jam Kerja"}
+              {wageType === "HOURLY" ? "Kontrak Per Jam" : "Catatan Jam Kerja"}
             </span>
           </div>
           <p className="text-xs text-slate-500">
