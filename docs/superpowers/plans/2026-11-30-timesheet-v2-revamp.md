@@ -279,14 +279,14 @@
 - `updatePayslipTimesheet`:
   - Wajib `hoursAdjustmentNote` jika berbeda dari `timesheetSubmission.totalHours`; simpan `originalTotalHours`, `hoursAdjusted = true`, `hoursAdjustmentNote`, dan tulis `TimesheetReviewEvent (HR_ADJUSTED)`.
 
-- [ ] **Step 1: Tambahkan test kasus v2 di `apps/hris/src/server/services/payroll.service.test.ts` (RED)**
+- [x] **Step 1: Tambahkan test kasus v2 di `apps/hris/src/server/services/payroll.service.test.ts` (RED)**
   - Kalkulasi periode campuran `ENTRY` (`totalMinutes = 5130` = `85.5` jam) dan `SPREADSHEET` lama.
   - `PayrollKind.THR` tidak terblokir oleh timesheet.
   - Record `REJECTED` lama tidak menutupi record `APPROVED` baru pada validasi blocker.
   - Penyesuaian manual HR (`hoursAdjusted = true`) bertahan saat *"Hitung Ulang"* (`calculatePeriodPayroll`).
-- [ ] **Step 2: Jalankan test (RED)**
-- [ ] **Step 3: Implementasikan perubahan pada `timesheet.queries.ts`, `payroll.service.ts`, `payroll.actions.ts`, `payroll.queries.ts`, `payslip.queries.ts`**
-- [ ] **Step 4: Jalankan seluruh test payroll (GREEN)**
+- [x] **Step 2: Jalankan test (RED)**
+- [x] **Step 3: Implementasikan perubahan pada `timesheet.queries.ts`, `payroll.service.ts`, `payroll.actions.ts`, `payroll.queries.ts`, `payslip.queries.ts`**
+- [x] **Step 4: Jalankan seluruh test payroll (GREEN)**
 
 ### Task 3.2: UI Payroll, Slip Gaji, Ekspor Excel, & Tab Presensi 360
 
@@ -300,9 +300,9 @@
 - Modify: `apps/hris/src/components/karyawan/tabs/employee-attendance-tab.tsx`
 - Test: `apps/hris/src/lib/payroll-export.test.ts`
 
-- [ ] **Step 1: Tambahkan test di `payroll-export.test.ts` untuk memastikan sheet rincian harian timesheet terbentuk untuk pegawai `ENTRY`**
-- [ ] **Step 2: Implementasikan pembaruan UI payroll, slip gaji, ekspor Excel, dan tab Presensi 360**
-- [ ] **Step 3: Verifikasi Tahap 3**
+- [x] **Step 1: Tambahkan test di `payroll-export.test.ts` untuk memastikan sheet rincian harian timesheet terbentuk untuk pegawai `ENTRY`**
+- [x] **Step 2: Implementasikan pembaruan UI payroll, slip gaji, ekspor Excel, dan tab Presensi 360**
+- [x] **Step 3: Verifikasi Tahap 3**
   - Run: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`
   - Laporkan hasil ke pengguna dan tunggu persetujuan ke Tahap 4.
 

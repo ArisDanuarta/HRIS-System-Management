@@ -35,7 +35,7 @@ export function DailyHoursChart({ points }: DailyHoursChartProps) {
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-xs bg-[#F2AF3E]" />
-            Ada entri terlambat
+            Ada catatan melewati batas waktu
           </span>
         </div>
       </div>

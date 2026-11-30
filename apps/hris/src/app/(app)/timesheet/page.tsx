@@ -97,14 +97,14 @@ export default async function TimesheetPage(props: {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
               <AlertCircle className="w-3.5 h-3.5 text-slate-500" />
-              <span>Khusus Tenaga Riset / PKWT Per Jam</span>
+              <span>Khusus Pegawai Kontrak Per Jam</span>
             </div>
             <h1 className="text-xl font-bold font-serif text-slate-900">
-              Portal Timesheet Freelance
+              Pencatatan Timesheet Pegawai Per Jam
             </h1>
             <p className="text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
-              Pengumpulan jam kerja via Google Spreadsheet hanya berlaku bagi staf freelance dan
-              pegawai kontrak PKWT per jam. Akun Anda saat ini tercatat dengan skema{" "}
+              Pencatatan timesheet jam kerja berlaku khusus bagi pegawai dengan skema kontrak per
+              jam. Akun Anda saat ini tercatat dengan skema{" "}
               <strong className="text-slate-800">Gaji Bulanan Tetap</strong>.
             </p>
           </div>

@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Persetujuan Timesheet - HRIS PSPK",
-  description: "Persetujuan lembar kerja jam kerja karyawan freelance PSPK",
+  description: "Peninjauan dan persetujuan catatan jam kerja pegawai PSPK",
 };
 
 export default async function TimesheetApprovalPage(props: {
@@ -54,7 +54,7 @@ export default async function TimesheetApprovalPage(props: {
   ]);
 
   if (!ctx || !ctx.employeeId || !userProfile?.employee) {
-    return <UnlinkedEmployeeNotice roleName="Atasan / Lead Reviewer" />;
+    return <UnlinkedEmployeeNotice roleName="Pimpinan / Penilai" />;
   }
 
   // Otorisasi: Pastikan memiliki hak review tim atau baca seluruh organisasi

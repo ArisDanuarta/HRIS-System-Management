@@ -139,7 +139,7 @@ export function PeriodProgress({
           {lateEntriesCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
               <AlertTriangle className="w-3 h-3" />
-              <span>{lateEntriesCount} entri terlambat</span>
+              <span>{lateEntriesCount} catatan melewati batas pengisian</span>
             </span>
           )}
         </div>

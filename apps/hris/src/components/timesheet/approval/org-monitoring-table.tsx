@@ -224,7 +224,9 @@ export function OrgMonitoringTable({
                       item.status !== "WITHDRAWN" &&
                       pendingBlockers.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
-                          <span className="text-slate-500 font-semibold">Penahan proses:</span>
+                          <span className="text-slate-500 font-semibold">
+                            Menunggu persetujuan dari:
+                          </span>
                           {pendingBlockers.map((r) => (
                             <span
                               key={r.id}
@@ -232,12 +234,12 @@ export function OrgMonitoringTable({
                             >
                               {r.reviewerName} (
                               {r.status === "REVISION_REQUESTED"
-                                ? "Minta Revisi"
+                                ? "Meminta Revisi"
                                 : r.status === "REJECTED"
-                                  ? "Tolak"
+                                  ? "Ditolak"
                                   : r.status === "IN_REVIEW"
                                     ? "Sedang Ditinjau"
-                                    : "Belum Review"}
+                                    : "Belum Ditinjau"}
                               )
                             </span>
                           ))}

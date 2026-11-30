@@ -416,9 +416,9 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 onClick={handleCalculate}
                 title={
                   isTimesheetBlocked
-                    ? "Kalkulasi ditahan: Masih terdapat timesheet freelance yang belum di-ACC oleh atasan"
+                    ? "Kalkulasi ditangguhkan: masih terdapat timesheet pegawai per jam yang belum disetujui pimpinan"
                     : period.status === "DRAFT"
-                      ? "Kalkulasi Payroll Massal"
+                      ? "Kalkulasi Penggajian Massal"
                       : "Hitung Ulang"
                 }
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#102E50] hover:bg-[#1a4473] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
@@ -444,8 +444,8 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 onClick={handleApprove}
                 title={
                   isTimesheetBlocked
-                    ? "Persetujuan ditahan: Seluruh timesheet freelance wajib di-ACC terlebih dahulu"
-                    : "Setujui Payroll (Approve)"
+                    ? "Persetujuan ditangguhkan: seluruh timesheet pegawai per jam wajib disetujui terlebih dahulu"
+                    : "Setujui Penggajian"
                 }
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -462,8 +462,8 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 onClick={handlePublish}
                 title={
                   isTimesheetBlocked
-                    ? "Publikasi ditahan: Seluruh timesheet freelance wajib di-ACC terlebih dahulu"
-                    : "Publikasikan Slip Gaji (Publish)"
+                    ? "Publikasi ditangguhkan: seluruh timesheet pegawai per jam wajib disetujui terlebih dahulu"
+                    : "Publikasikan Slip Gaji"
                 }
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -480,8 +480,8 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 onClick={handleLock}
                 title={
                   isTimesheetBlocked
-                    ? "Penguncian ditahan: Seluruh timesheet freelance wajib di-ACC terlebih dahulu"
-                    : "Kunci Periode Permanen (Lock)"
+                    ? "Penguncian ditangguhkan: seluruh timesheet pegawai per jam wajib disetujui terlebih dahulu"
+                    : "Kunci Periode Permanen"
                 }
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -508,7 +508,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
             {isTimesheetBlocked && (
               <span className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold shadow-2xs">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                <span>Alur Ditahan (Menunggu ACC Timesheet)</span>
+                <span>Menunggu Persetujuan Timesheet</span>
               </span>
             )}
 
@@ -811,7 +811,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                   <span>Timesheet Jam</span>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Sinkronisasi lembar waktu freelance yang telah disetujui.
+                  Sinkronisasi jam kerja pegawai per jam yang telah disetujui.
                 </p>
               </div>
             </div>
@@ -830,7 +830,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                   <Play className="w-4 h-4 text-[#F2AF3E] fill-[#F2AF3E] transition-transform group-hover:scale-110" />
                 )}
                 <span>
-                  {isPending ? "Sedang Mengkalkulasi Gaji Seluruh Pegawai..." : "Mulai Kalkulasi Payroll Massal"}
+                  {isPending ? "Sedang Menghitung Gaji Seluruh Pegawai..." : "Mulai Kalkulasi Payroll Massal"}
                 </span>
               </button>
             </div>
@@ -838,7 +838,10 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
             {isTimesheetBlocked && (
               <p className="text-xs text-amber-700 font-semibold mt-3 flex items-center justify-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Kalkulasi ditahan: Harap selesaikan persetujuan lembar waktu freelance di atas terlebih dahulu.</span>
+                <span>
+                  Kalkulasi ditangguhkan: harap selesaikan persetujuan timesheet pegawai per jam di
+                  atas terlebih dahulu.
+                </span>
               </p>
             )}
           </div>
@@ -1305,7 +1308,8 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <span>
-                <strong>Data Timesheet Aman:</strong> Lembar waktu freelance per jam yang telah disetujui (ACC) oleh atasan proyek tetap tersimpan utuh dan tidak akan hilang.
+                <strong>Data Timesheet Aman:</strong> Catatan jam kerja pegawai per jam yang telah
+                disetujui pimpinan tetap tersimpan utuh dan tidak akan hilang.
               </span>
             </div>
 

@@ -4390,3 +4390,21 @@ pnpm build         # Next.js standalone build
 3. **Verifikasi Tahap 2:**
    - Menambahkan 10 unit/integration test pada `apps/hris/src/server/actions/timesheet-workflow.actions.test.ts`.
    - Lolos penuh: `pnpm typecheck` (9/9 package), `pnpm lint` (0 error), `pnpm test` (80 file uji, 616 tes lulus 100%), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses).
+
+
+---
+
+## Implementasi Timesheet v2 — Tahap 3: Integrasi Payroll, Slip Gaji, Ekspor Excel, Tab Presensi 360, & Penyelarasan Tata Bahasa UI (30 November 2026 — Selesai)
+
+1. **Aturan Tata Bahasa UI Profesional (`AGENTS.md` & Rencana Implementasi):**
+   - Menambahkan aturan wajib tata bahasa Indonesia baku dunia kerja pada [AGENTS.md](file:///Users/imadearisdanuarta/Documents/KERJAAN/system_hris-system_management/hris_system_management/AGENTS.md) §0.2 dan [2026-11-30-timesheet-v2-revamp.md](file:///Users/imadearisdanuarta/Documents/KERJAAN/system_hris-system_management/hris_system_management/docs/superpowers/plans/2026-11-30-timesheet-v2-revamp.md), menghindari istilah slang/teknis internal di layar pengguna (`"ACC"`, `"blocker"`, `"legacy"`, `"snapshot"`, `"timeline"`).
+2. **Validasi Penggajian Deterministik, Kalkulasi v2, & Penyesuaian HR (`apps/hris`):**
+   - `apps/hris/src/server/queries/timesheet.queries.ts` (`getTimesheetValidationForPayroll`): melewati cek timesheet untuk `PayrollKind.THR`, mengurutkan deterministik (`submittedAt: "desc"`), memprioritaskan `APPROVED` vs pengajuan aktif (`PENDING`, `IN_REVIEW`, `REVISION_REQUESTED`), serta menambahkan `submissionStatus` pada blocker.
+   - `apps/hris/src/server/services/payroll.service.ts` & `payroll.actions.ts`: `calculatePeriodPayroll` mendukung campuran `ENTRY` (`totalMinutes / 60 * hourlyRate`) dan `SPREADSHEET` lama, menyimpan `timesheetSubmissionId`, mempertahankan penyesuaian `hoursAdjusted = true` saat hitung ulang; `revertPayrollPeriod` menghapus slip dan melepas `payrollPeriodId` di `TimesheetSubmission`; `updatePayslipTimesheet` mewajibkan alasan minimal 5 karakter saat berbeda dari jam disetujui, mendukung `resetToTimesheet`, dan menulis `TimesheetReviewEvent (HR_ADJUSTED)`.
+   - `apps/hris/src/server/queries/payroll.queries.ts`, `payslip.queries.ts`, & `attendance.queries.ts`: menyertakan rincian harian `ENTRY`, status penyesuaian HR (`hoursAdjusted`, `hoursAdjustmentNote`, `originalTotalHours`), dan menghitung `timesheetTotalHours` pada profil 360 dari `TimesheetEntry` pengajuan `APPROVED`.
+3. **UI Penggajian, Slip Gaji, Ekspor Excel, & Audit Bahasa UI Tahap 0–3:**
+   - `apps/hris/src/lib/payroll-export.ts`: menambahkan sheet opsional **Rincian Jam Harian** pada ekspor `.xlsx` bila periode memiliki pengajuan `ENTRY` yang disetujui.
+   - `apps/hris/src/components/payroll/` (`payroll-detail-view.tsx`, `timesheet-input-modal.tsx`, `payslip-detail-modal.tsx`), `apps/hris/src/components/slip-gaji/payslip-printable-modal.tsx`, dan `employee-attendance-tab.tsx`: menghapus nilai fallback statis `30000`, menampilkan penanda/alasan penyesuaian HR serta ringkasan harian untuk `ENTRY`, menautkan pengajuan tertahan ke `/timesheet/persetujuan/[id]`, dan menyelaraskan tata bahasa profesional di seluruh halaman Tahap 0–3 (`settings-preferences-tab.tsx`, `timesheet/page.tsx`, `timesheet-view.tsx`, `entry-list.tsx`, `attachment-input.tsx`, `period-progress.tsx`, `submission/*`, `approval/*`, `payroll/*`).
+4. **Verifikasi Tahap 3:**
+   - Menambahkan tes pada `payroll.service.test.ts` (5 tes v2 baru), `timesheet-payroll-validation.test.ts` (2 tes), `payroll-export.test.ts` (1 tes sheet harian), dan memperbarui `payroll-revert.test.ts`.
+   - Lolos penuh: `pnpm typecheck` (9/9 package), `pnpm lint` (0 error), `pnpm test` (81 file uji, 624 tes lulus 100%), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses).

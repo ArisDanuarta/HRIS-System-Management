@@ -6,6 +6,7 @@ const {
   mockPayslipDeleteMany,
   mockPayslipUpdateMany,
   mockTimesheetSubmissionFindMany,
+  mockTimesheetSubmissionUpdateMany,
   mockGetTimesheetValidation,
 } = vi.hoisted(() => ({
   mockPayrollPeriodFindUnique: vi.fn(),
@@ -13,6 +14,7 @@ const {
   mockPayslipDeleteMany: vi.fn(),
   mockPayslipUpdateMany: vi.fn(),
   mockTimesheetSubmissionFindMany: vi.fn(),
+  mockTimesheetSubmissionUpdateMany: vi.fn(),
   mockGetTimesheetValidation: vi.fn(),
 }));
 
@@ -32,6 +34,7 @@ vi.mock("@pspk/db", () => {
     },
     timesheetSubmission: {
       findMany: (...args: unknown[]) => mockTimesheetSubmissionFindMany(...args),
+      updateMany: (...args: unknown[]) => mockTimesheetSubmissionUpdateMany(...args),
     },
   };
 
@@ -64,6 +67,7 @@ describe("payroll.service - revertPayrollPeriod", () => {
       status: "CALCULATED",
     });
     mockPayslipDeleteMany.mockResolvedValue({ count: 20 });
+    mockTimesheetSubmissionUpdateMany.mockResolvedValue({ count: 2 });
     mockPayrollPeriodUpdate.mockResolvedValue({
       id: "period-nov-2026",
       status: "DRAFT",

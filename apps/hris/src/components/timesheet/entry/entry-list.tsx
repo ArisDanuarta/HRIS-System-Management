@@ -127,7 +127,7 @@ export function EntryList({
       }
       onChanged();
     } catch {
-      setActionError("Gagal menyalin entri dari kemarin.");
+      setActionError("Gagal menyalin catatan kerja dari kemarin.");
     } finally {
       setCopying(false);
     }
@@ -198,7 +198,7 @@ export function EntryList({
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-1.5">
           <p className="text-sm font-semibold text-slate-700">Belum ada catatan hari ini</p>
           <p className="text-xs text-slate-500">
-            Mulai dengan mencatat entri pertama Anda di formulir di atas.
+            Mulai dengan mencatat pekerjaan pertama Anda pada formulir di atas.
           </p>
         </div>
       ) : (

@@ -74,7 +74,7 @@ export function AttachmentInput({
     const filesArray = Array.from(fileList);
     if (filesArray.length > remainingSlots) {
       setLocalError(
-        `Maksimal ${maxAttachments} lampiran per entri. Sisa slot tersedia: ${remainingSlots}.`,
+        `Maksimal ${maxAttachments} lampiran per catatan. Sisa slot tersedia: ${remainingSlots}.`,
       );
       return;
     }
@@ -145,7 +145,7 @@ export function AttachmentInput({
       return;
     }
     if (remainingSlots <= 0) {
-      setLocalError(`Maksimal ${maxAttachments} lampiran per entri.`);
+      setLocalError(`Maksimal ${maxAttachments} lampiran per catatan.`);
       return;
     }
     onAddPendingLink({

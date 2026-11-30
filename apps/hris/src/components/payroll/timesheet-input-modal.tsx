@@ -236,10 +236,10 @@ export function TimesheetInputModal({
             <div className="bg-blue-50/70 border border-blue-200/70 rounded-xl p-3 text-xs text-blue-900 flex items-start gap-2.5">
               <FileSpreadsheet className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
               <div className="leading-relaxed">
-                <span className="font-semibold text-blue-950">Aturan Pengumpulan Timesheet: </span>
-                Staf PKWT mencatat jam harian di template timesheet, meminta review & ttd persetujuan
-                (acc) dari Lead Divisi/Project, lalu mengumpulkan ke HR pada{" "}
-                <strong>tanggal 20</strong> setiap bulannya.
+                <span className="font-semibold text-blue-950">Ketentuan Timesheet Bulanan: </span>
+                Pegawai kontrak per jam mencatat jam kerja harian pada portal HRIS, mengajukan
+                persetujuan kepada pimpinan penilai, dan dikumpulkan sesuai tanggal batas periode
+                yang berlaku.
               </div>
             </div>
 

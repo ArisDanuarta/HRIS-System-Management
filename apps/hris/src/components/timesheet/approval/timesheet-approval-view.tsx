@@ -78,7 +78,7 @@ export function TimesheetApprovalView({
                 }`}
               >
                 <Users className="w-3.5 h-3.5 text-[#F2AF3E]" />
-                <span>Antrean Review Saya</span>
+                <span>Daftar Tugas Saya</span>
               </button>
             )}
             <button
@@ -103,24 +103,24 @@ export function TimesheetApprovalView({
         <>
           {/* Stats Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* 1. Antrean Butuh Review */}
+            {/* 1. Menunggu Persetujuan */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
               <div className="flex items-center justify-between text-slate-500 mb-2">
-                <span className="text-xs font-semibold text-amber-800">Menunggu Review</span>
+                <span className="text-xs font-semibold text-amber-800">Menunggu Persetujuan</span>
                 <div className="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 border border-amber-100">
                   <Clock className="w-4 h-4" />
                 </div>
               </div>
               <div className="text-2xl font-bold text-slate-900">{stats.needsReviewCount}</div>
               <div className="text-[11px] text-slate-500 mt-1">
-                {stats.totalHoursPending} jam kerja menanti ACC
+                {stats.totalHoursPending} jam kerja menunggu keputusan
               </div>
             </div>
 
-            {/* 2. Disetujui (ACC) */}
+            {/* 2. Telah Disetujui */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
               <div className="flex items-center justify-between text-slate-500 mb-2">
-                <span className="text-xs font-semibold text-emerald-800">Sudah Anda ACC</span>
+                <span className="text-xs font-semibold text-emerald-800">Telah Anda Setujui</span>
                 <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 border border-emerald-100">
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
@@ -140,19 +140,19 @@ export function TimesheetApprovalView({
                 </div>
               </div>
               <div className="text-2xl font-bold text-slate-900">{stats.rejectedCount}</div>
-              <div className="text-[11px] text-slate-500 mt-1">Perlu perbaikan dari staf</div>
+              <div className="text-[11px] text-slate-500 mt-1">Perlu perbaikan dari pegawai</div>
             </div>
 
-            {/* 4. Total Ditugaskan */}
+            {/* 4. Total Penugasan */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
               <div className="flex items-center justify-between text-slate-500 mb-2">
-                <span className="text-xs font-semibold text-slate-700">Total Tugas Review</span>
+                <span className="text-xs font-semibold text-slate-700">Total Penugasan</span>
                 <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 border border-slate-200">
                   <Users className="w-4 h-4" />
                 </div>
               </div>
               <div className="text-2xl font-bold text-slate-900">{stats.totalAssigned}</div>
-              <div className="text-[11px] text-slate-500 mt-1">Pengajuan yang ditugaskan</div>
+              <div className="text-[11px] text-slate-500 mt-1">Total pengajuan untuk Anda</div>
             </div>
           </div>
 

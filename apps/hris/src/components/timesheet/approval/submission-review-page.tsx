@@ -328,7 +328,7 @@ export function SubmissionReviewPage({
             <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-[#102E50]">
-                  Arsip Google Spreadsheet (Legacy)
+                  Arsip Dokumen Spreadsheet (Pengajuan Lama)
                 </h3>
                 <p className="text-xs text-slate-500">
                   Pengajuan ini dikirim menggunakan tautan spreadsheet sebelum sistem catatan
@@ -374,7 +374,7 @@ export function SubmissionReviewPage({
                           {formatMinutesToHoursText(day.totalMinutes)}
                         </span>
                         <span className="text-[11px] font-medium text-slate-500">
-                          ({day.entries.length} entri)
+                          ({day.entries.length} catatan)
                         </span>
                         {day.hasLate && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
@@ -486,7 +486,7 @@ export function SubmissionReviewPage({
           {myReviewer && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#102E50]">Panel Keputusan Penilai</h3>
+                <h3 className="text-sm font-bold text-[#102E50]">Keputusan Persetujuan</h3>
                 {myReviewer.status === "PENDING" && canTakeAction && (
                   <button
                     type="button"
@@ -495,7 +495,7 @@ export function SubmissionReviewPage({
                     className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5" />
-                    <span>Tandai Sedang Ditinjau</span>
+                    <span>Mulai Peninjauan</span>
                   </button>
                 )}
               </div>
@@ -581,7 +581,7 @@ export function SubmissionReviewPage({
                       className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Setujui (ACC)</span>
+                      <span>Setujui</span>
                     </button>
 
                     <button
@@ -614,7 +614,7 @@ export function SubmissionReviewPage({
         <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
           <div className="flex items-center gap-2">
             <History className="w-4 h-4 text-[#102E50]" />
-            <h3 className="text-sm font-bold text-[#102E50]">Timeline Aktivitas</h3>
+            <h3 className="text-sm font-bold text-[#102E50]">Riwayat Aktivitas</h3>
           </div>
 
           {detail.events.length === 0 ? (

@@ -110,7 +110,7 @@ export function TimesheetApprovalTable({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            Butuh Review
+            Menunggu Keputusan
           </button>
           <button
             type="button"
@@ -121,7 +121,7 @@ export function TimesheetApprovalTable({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            Sudah Disetujui (ACC)
+            Telah Disetujui
           </button>
           <button
             type="button"
@@ -132,7 +132,7 @@ export function TimesheetApprovalTable({
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            Ditolak
+            Ditolak / Revisi
           </button>
           <button
             type="button"
@@ -170,7 +170,7 @@ export function TimesheetApprovalTable({
                 <th className="py-3 px-4">Periode</th>
                 <th className="py-3 px-4">Judul & Sumber</th>
                 <th className="py-3 px-4 text-center">Total Jam</th>
-                <th className="py-3 px-4">Status Review Anda</th>
+                <th className="py-3 px-4">Keputusan Anda</th>
                 <th className="py-3 px-4">Status Rekan Penilai</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
@@ -183,7 +183,7 @@ export function TimesheetApprovalTable({
                     <p className="font-semibold text-slate-600">Tidak ada pengajuan timesheet</p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       {filterTab === "NEEDS_REVIEW"
-                        ? "Tidak ada antrean timesheet yang memerlukan review Anda saat ini."
+                        ? "Belum ada pengajuan timesheet yang memerlukan persetujuan Anda saat ini."
                         : "Tidak ada data yang cocok dengan kriteria pencarian Anda."}
                     </p>
                   </td>
@@ -250,24 +250,24 @@ export function TimesheetApprovalTable({
                         </span>
                       </td>
 
-                      {/* Status Review Anda */}
+                      {/* Keputusan Anda */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         {myStatus === "APPROVED" && (
                           <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full font-bold text-[11px]">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            Disetujui (ACC)
+                            Disetujui
                           </span>
                         )}
                         {myStatus === "IN_REVIEW" && (
                           <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded-full font-bold text-[11px]">
                             <Eye className="w-3.5 h-3.5 text-blue-600" />
-                            Sedang Dicek
+                            Sedang Ditinjau
                           </span>
                         )}
                         {myStatus === "PENDING" && (
                           <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full font-bold text-[11px]">
                             <Clock className="w-3.5 h-3.5 text-amber-600" />
-                            Belum Diperiksa
+                            Menunggu Peninjauan
                           </span>
                         )}
                         {myStatus === "REVISION_REQUESTED" && (
@@ -298,13 +298,13 @@ export function TimesheetApprovalTable({
                                 {r.status === "APPROVED" && (
                                   <span
                                     className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
-                                    title="ACC"
+                                    title="Disetujui"
                                   />
                                 )}
                                 {r.status === "IN_REVIEW" && (
                                   <span
                                     className="w-2 h-2 rounded-full bg-blue-500 shrink-0"
-                                    title="Sedang dicek"
+                                    title="Sedang ditinjau"
                                   />
                                 )}
                                 {r.status === "PENDING" && (
@@ -345,8 +345,8 @@ export function TimesheetApprovalTable({
                           <Check className="w-3.5 h-3.5" />
                           <span>
                             {myStatus === "PENDING" || myStatus === "IN_REVIEW"
-                              ? "Review"
-                              : "Lihat"}
+                              ? "Tinjau"
+                              : "Detail"}
                           </span>
                         </Link>
                       </td>
