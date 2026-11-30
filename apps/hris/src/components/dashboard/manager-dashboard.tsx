@@ -93,7 +93,7 @@ export function ManagerDashboard({ data, managerName }: ManagerDashboardProps) {
         decisionNote: "Disetujui oleh atasan langsung",
       });
       if (res.success) {
-        setFeedback({ type: "success", text: `Permohonan cuti ${empName} berhasil disetujui!` });
+        setFeedback({ type: "success", text: `Permohonan cuti ${empName} berhasil disetujui.` });
       } else {
         setFeedback({ type: "error", text: res.message });
       }
@@ -164,7 +164,7 @@ export function ManagerDashboard({ data, managerName }: ManagerDashboardProps) {
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 pb-12 animate-in fade-in duration-200">
       <DashboardHeader
         eyebrow="Portal Manajer"
-        title="Dashboard Tim"
+        title="Beranda Tim"
         description={`Halo, ${managerName}. Tinjau persetujuan dan kehadiran tim Anda.`}
         actions={
           <>
@@ -218,7 +218,7 @@ export function ManagerDashboard({ data, managerName }: ManagerDashboardProps) {
           tone={data.pendingLeavesCount > 0 ? "amber" : "navy"}
           value={data.pendingLeavesCount}
           unit="pengajuan"
-          hint={data.pendingLeavesCount > 0 ? "Perlu respon Anda" : "Semua bersih"}
+          hint={data.pendingLeavesCount > 0 ? "Perlu respons Anda" : "Semua bersih"}
           href="/cuti/persetujuan"
         />
         <Stat
@@ -227,7 +227,7 @@ export function ManagerDashboard({ data, managerName }: ManagerDashboardProps) {
           tone={data.pendingTimesheetsCount > 0 ? "amber" : "navy"}
           value={timesheetCount}
           unit="freelance"
-          hint={data.pendingTimesheetsCount > 0 ? "Perlu ACC Anda" : "Semua bersih"}
+          hint={data.pendingTimesheetsCount > 0 ? "Perlu persetujuan Anda" : "Semua bersih"}
           href="/timesheet/persetujuan"
         />
       </StatStrip>
@@ -282,7 +282,7 @@ export function ManagerDashboard({ data, managerName }: ManagerDashboardProps) {
                             •
                           </span>
                           <span className="text-slate-500">
-                            {formatDate(req.startDate)} s/d {formatDate(req.endDate)}
+                            {formatDate(req.startDate)} s.d. {formatDate(req.endDate)}
                           </span>
                         </div>
                         {req.reason && (
@@ -330,14 +330,14 @@ export function ManagerDashboard({ data, managerName }: ManagerDashboardProps) {
 
           {data.pendingTimesheetsCount > 0 && (
             <Panel
-              title="Timesheet freelance menunggu ACC"
+              title="Timesheet menunggu persetujuan"
               icon={Timer}
-              badge={<Pill tone="amber">Menahan payroll</Pill>}
-              action={{ href: "/timesheet/persetujuan", label: "Buka & beri ACC" }}
+              badge={<Pill tone="amber">Menahan penggajian</Pill>}
+              action={{ href: "/timesheet/persetujuan", label: "Tinjau & setujui" }}
               padded={false}
             >
               <p className="border-b border-slate-100 bg-amber-50/60 px-5 py-3 text-xs leading-relaxed text-amber-900">
-                Payroll periode berjalan tertahan sampai seluruh atasan memberi persetujuan.
+                Penggajian periode berjalan tertahan sampai seluruh atasan memberi persetujuan.
               </p>
               <ul className="divide-y divide-slate-100">
                 {data.pendingTimesheetReviews.map((item) => (
@@ -504,7 +504,7 @@ export function ManagerDashboard({ data, managerName }: ManagerDashboardProps) {
                   rows={3}
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="Contoh: Deadline laporan riset pekan ini belum selesai…"
+                  placeholder="Contoh: Tenggat laporan riset pekan ini belum selesai…"
                   className="w-full rounded-lg border border-slate-200 p-3 text-sm focus:border-[#102e50] focus:outline-none focus:ring-2 focus:ring-[#102e50]/20"
                 />
                 <span className="text-[11px] text-slate-400">Minimal 3 karakter</span>

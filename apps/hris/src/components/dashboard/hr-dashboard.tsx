@@ -107,8 +107,7 @@ export function HrDashboard({
                 </span>
               </p>
               <p className="mt-0.5 text-[11px] text-slate-300">
-                Kelola hak akses RBAC, pengguna, inventaris aset, dan audit trail di System
-                Management.
+                Kelola akun pengguna, hak akses, aset, dan catatan audit di System Management.
               </p>
             </div>
           </div>
@@ -126,7 +125,7 @@ export function HrDashboard({
 
       <DashboardHeader
         eyebrow={`Portal HRIS · ${new Date().getFullYear()}`}
-        title="Dashboard HR"
+        title="Beranda HR"
         description="Ringkasan kepegawaian, presensi, dan hal yang perlu ditindak hari ini."
         actions={
           <>
@@ -310,7 +309,7 @@ export function HrDashboard({
                       {total === 0 ? (
                         <div
                           className="h-0.5 w-full rounded bg-slate-200"
-                          title="Tidak ada data"
+                          title="Belum ada data presensi"
                         />
                       ) : (
                         <>

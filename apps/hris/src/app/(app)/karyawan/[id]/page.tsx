@@ -281,7 +281,15 @@ export default async function EmployeeDetailPage({
           <div className="flex items-center gap-2.5 min-w-0">
             <UserX className="w-4 h-4 text-amber-700 shrink-0" />
             <span className="text-xs font-semibold text-amber-800 break-words">
-              Pegawai ini berstatus <strong>{employee.status}</strong> — akun login telah dinonaktifkan. Riwayat tetap tersimpan.
+              Pegawai ini berstatus{" "}
+              <strong>
+                {employee.status === "RESIGNED"
+                  ? "Mengundurkan Diri"
+                  : employee.status === "TERMINATED"
+                    ? "Nonaktif / Selesai"
+                    : employee.status}
+              </strong>
+              , sehingga akun portal telah dinonaktifkan. Riwayat tetap tersimpan.
             </span>
           </div>
           {isHrOrAdmin && (
@@ -755,7 +763,7 @@ export default async function EmployeeDetailPage({
                   Data Pribadi Sensitif & Payroll Perbankan
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Dilindungi enkripsi AES-256-GCM. Pembukaan data tercatat di audit trail.
+                  Dilindungi enkripsi AES-256-GCM. Pembukaan data tercatat di catatan audit.
                 </p>
               </div>
 

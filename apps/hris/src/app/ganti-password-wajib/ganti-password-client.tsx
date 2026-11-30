@@ -102,7 +102,7 @@ export function GantiPasswordWajibClient({
       });
 
       if (res.success) {
-        setSuccessMessage(res.message || "Kata sandi berhasil diperbarui!");
+        setSuccessMessage(res.message || "Kata sandi berhasil diperbarui.");
         setTimeout(() => {
           router.push("/dashboard");
           router.refresh();
@@ -399,11 +399,11 @@ export function GantiPasswordWajibClient({
                 {isPending ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin text-[#F2AF3E]" />
-                    <span>Menyimpan Kata Sandi...</span>
+                    <span>Menyimpan Kata Sandi…</span>
                   </>
                 ) : (
                   <>
-                    <span>Simpan Kata Sandi &amp; Buka Dashboard</span>
+                    <span>Simpan Kata Sandi &amp; Buka Beranda</span>
                     <ArrowRight className="w-4 h-4 text-[#F2AF3E]" />
                   </>
                 )}

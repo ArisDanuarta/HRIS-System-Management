@@ -86,7 +86,7 @@ export function StaffDashboard({ data, employeeName }: StaffDashboardProps) {
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 pb-12 animate-in fade-in duration-200">
       <DashboardHeader
-        eyebrow="Portal Karyawan"
+        eyebrow="Portal Pegawai"
         title={`Halo, ${employeeName}`}
         description="Presensi hari ini, kuota cuti, dan informasi kepegawaian Anda."
         actions={
@@ -132,7 +132,7 @@ export function StaffDashboard({ data, employeeName }: StaffDashboardProps) {
           tone={data.pendingLeavesCount > 0 ? "amber" : "navy"}
           value={data.pendingLeavesCount}
           unit="permohonan"
-          hint={data.pendingLeavesCount > 0 ? "Menunggu respon atasan" : "Tidak ada antrean"}
+          hint={data.pendingLeavesCount > 0 ? "Menunggu respons atasan" : "Tidak ada antrean"}
           href="/cuti"
         />
         {data.latestPayslip ? (
@@ -160,7 +160,7 @@ export function StaffDashboard({ data, employeeName }: StaffDashboardProps) {
             tone="slate"
             size="md"
             value="Belum ada"
-            hint="Menunggu publikasi resmi"
+            hint="Belum ada slip gaji yang diterbitkan"
             href="/slip-gaji"
           />
         )}
@@ -227,7 +227,7 @@ export function StaffDashboard({ data, employeeName }: StaffDashboardProps) {
                             </span>
                           </p>
                           <p className="mt-0.5 text-xs text-slate-500">
-                            {formatDate(leave.startDate)} s/d {formatDate(leave.endDate)}
+                            {formatDate(leave.startDate)} s.d. {formatDate(leave.endDate)}
                           </p>
                         </div>
                       </div>

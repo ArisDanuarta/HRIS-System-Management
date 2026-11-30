@@ -211,7 +211,9 @@ export function LoginPage({
         }
       } catch (err: unknown) {
         const msg =
-          err instanceof Error ? err.message : "Terjadi kesalahan saat memproses autentikasi.";
+          err instanceof Error
+            ? err.message
+            : "Gagal masuk ke sistem. Periksa koneksi internet Anda, lalu coba lagi.";
         setErrorMessage(msg);
         setFormState("error");
       }
@@ -309,7 +311,7 @@ export function LoginPage({
               className={`relative z-10 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200 ${
                 isHris ? "text-white" : "text-[#43474e] hover:text-[#102e50]"
               }`}
-              title="Pindah ke Login Portal HRIS"
+              title="Masuk ke Portal HRIS"
             >
               <span
                 className={`h-1.5 w-1.5 shrink-0 rounded-full bg-[#f2af3e] transition-all duration-300 ${
@@ -328,7 +330,7 @@ export function LoginPage({
               className={`relative z-10 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200 ${
                 !isHris ? "text-white" : "text-[#43474e] hover:text-[#102e50]"
               }`}
-              title="Pindah ke Login System Management"
+              title="Masuk ke System Management"
             >
               <span
                 className={`h-1.5 w-1.5 shrink-0 rounded-full bg-[#8fd0ee] transition-all duration-300 ${

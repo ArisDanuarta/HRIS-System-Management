@@ -44,7 +44,7 @@ function parseUserAgent(uaString: string | null) {
   }
 
   // Browser Detection
-  let browser = "Web Browser";
+  let browser = "Peramban Web";
   if (/edg/i.test(uaString)) {
     browser = "Microsoft Edge";
   } else if (/chrome|crios/i.test(uaString) && !/opr|opera/i.test(uaString)) {
@@ -71,9 +71,8 @@ export function SessionHistoryTab({ sessions }: SessionHistoryTabProps) {
           <p className="text-blue-900">
             Daftar di bawah mencatat seluruh perangkat atau peramban yang sedang terhubung ke akun
             Anda. Jika Anda mencurigai adanya perangkat yang tidak dikenali, segera ganti kata sandi
-            Anda di tab <span className="font-semibold text-[#102e50]">Keamanan & Kata Sandi</span>.
-            Sistem akan secara otomatis memutuskan (*revoke*) semua sesi lain dan hanya menyisakan
-            sesi yang sedang Anda gunakan saat ini.
+            Anda di tab <span className="font-semibold text-[#102e50]">Keamanan &amp; Kata Sandi</span>.
+            Semua sesi di perangkat lain akan keluar otomatis, dan hanya sesi ini yang tetap aktif.
           </p>
         </div>
       </div>
@@ -87,10 +86,10 @@ export function SessionHistoryTab({ sessions }: SessionHistoryTabProps) {
             </div>
             <div>
               <h3 className="text-base font-bold text-[#102e50] font-heading leading-tight">
-                Perangkat & Sesi Terkoneksi
+                Perangkat &amp; Sesi Terkoneksi
               </h3>
               <p className="text-xs text-[#74777f] mt-0.5">
-                Total {sessions.length} sesi aktif terdata pada server otentikasi
+                Total {sessions.length} sesi yang sedang aktif pada server autentikasi
               </p>
             </div>
           </div>

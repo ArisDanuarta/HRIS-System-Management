@@ -58,10 +58,10 @@ export function CredentialsModal({ data, onClose }: CredentialsModalProps) {
           <div className="w-full p-4 rounded-xl bg-slate-50 border border-slate-200/90 text-left flex flex-col gap-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
               <span className="text-[11px] font-bold uppercase text-slate-500 tracking-wider">
-                Informasi Login Pegawai
+                Informasi Akses Portal Pegawai
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#102E50]/10 text-[#102E50]">
-                {data.roleName || "Staff"}
+                {data.roleName || "Staf"}
               </span>
             </div>
 
@@ -117,7 +117,7 @@ export function CredentialsModal({ data, onClose }: CredentialsModalProps) {
                     <strong>{data.personalEmail}</strong>
                   </>
                 ) : (
-                  "Pegawai wajib mengganti kata sandi ini saat pertama kali login ke sistem."
+                  "Pegawai wajib mengganti kata sandi ini saat pertama kali masuk ke portal."
                 )}
               </span>
             </div>

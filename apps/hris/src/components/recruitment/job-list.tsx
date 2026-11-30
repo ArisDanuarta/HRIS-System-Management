@@ -215,7 +215,7 @@ export function JobList({
               disabled={isPending}
               className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#A8281C] text-white text-xs font-semibold cursor-pointer"
             >
-              {isPending ? "Memproses..." : "Ya, Lanjutkan"}
+              {isPending ? "Memproses…" : "Lanjutkan"}
             </button>
           </div>
         </div>

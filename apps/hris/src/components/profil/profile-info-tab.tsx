@@ -53,12 +53,12 @@ function calculateTenure(hireDateStr: string | null): string {
 function getEmploymentTypeLabel(type?: string): string {
   switch (type?.toUpperCase()) {
     case "PERMANENT":
-      return "Karyawan Tetap (PKWTT)";
+      return "Pegawai Tetap (PKWTT)";
     case "CONTRACT":
     case "FIXED_TERM":
-      return "Karyawan Kontrak (PKWT)";
+      return "Pegawai Kontrak (PKWT)";
     case "INTERN":
-      return "Magang (Internship)";
+      return "Magang";
     case "PROBATION":
       return "Masa Percobaan";
     case "CONSULTANT":
@@ -66,7 +66,7 @@ function getEmploymentTypeLabel(type?: string): string {
     case "PART_TIME_PROJECT":
       return "Proyek / Paruh Waktu";
     default:
-      return type || "Karyawan";
+      return type || "Pegawai";
   }
 }
 
@@ -366,7 +366,7 @@ export function ProfileInfoTab({ profile }: ProfileInfoTabProps) {
                 Identitas Akun & Hak Akses Sistem
               </h3>
               <p className="text-xs text-[#74777f] mt-0.5">
-                Kredensial otentikasi terpusat dan wewenang pengguna pada platform PSPK
+                Informasi akun masuk dan hak akses Anda di PSPK
               </p>
             </div>
           </div>

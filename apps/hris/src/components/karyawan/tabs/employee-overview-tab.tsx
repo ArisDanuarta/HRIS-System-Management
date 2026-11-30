@@ -278,7 +278,7 @@ export function EmployeeOverviewTab({
             onClick={() => setShowChecklistDetails(!showChecklistDetails)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#102E50] bg-slate-100 hover:bg-slate-200/80 transition-colors cursor-pointer self-start sm:self-auto shrink-0"
           >
-            <span>{showChecklistDetails ? "Sembunyikan Rincian" : "Lihat Checklist"}</span>
+            <span>{showChecklistDetails ? "Sembunyikan Rincian" : "Lihat Daftar Kelengkapan"}</span>
             {showChecklistDetails ? (
               <ChevronUp className="w-3.5 h-3.5" />
             ) : (
@@ -490,7 +490,7 @@ export function EmployeeOverviewTab({
               Biodata & Keluarga
             </span>
             <span className="text-[11px] text-slate-400 truncate">
-              Alamat, riwayat studi & karir
+              Alamat, riwayat studi & karier
             </span>
           </div>
         </Link>

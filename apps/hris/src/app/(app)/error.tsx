@@ -22,8 +22,8 @@ export default function AppError({
         reset={reset}
         inShell={true}
         homeUrl="/dashboard"
-        title="Terjadi Kesalahan pada Aplikasi HRIS"
-        message="Aplikasi mengalami kendala teknis saat memuat data. Anda dapat mencoba memuat ulang halaman ini atau kembali ke beranda."
+        title="Halaman Gagal Dimuat"
+        message="Muat ulang halaman ini atau kembali ke beranda."
       />
     </div>
   );

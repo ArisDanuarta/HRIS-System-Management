@@ -665,7 +665,7 @@ export function EmployeeBiodataTab({ employee }: EmployeeBiodataTabProps) {
                       <td className="py-2.5 px-3 font-medium text-slate-700">{exp.jobTitle}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span>{formatDate(exp.startDate)}</span>
-                        <span className="text-slate-400 mx-1">s/d</span>
+                        <span className="text-slate-400 mx-1">s.d.</span>
                         {exp.endDate ? (
                           <span>{formatDate(exp.endDate)}</span>
                         ) : (

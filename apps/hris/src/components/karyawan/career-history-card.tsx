@@ -145,7 +145,7 @@ export function CareerHistoryCard({
                         {startStr}
                       </span>
                       <span className="text-slate-400 text-xs">
-                        {isCurrent ? "—" : "s/d"}
+                        {isCurrent ? "—" : "s.d."}
                       </span>
                       {isCurrent ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">

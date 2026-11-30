@@ -29,7 +29,7 @@ const STEPS: StepConfig[] = [
   {
     num: 2,
     title: "Riwayat & Keluarga",
-    subtitle: "Keluarga, KK, ijazah & karir",
+    subtitle: "Keluarga, KK, ijazah & karier",
     icon: GraduationCap,
   },
   {

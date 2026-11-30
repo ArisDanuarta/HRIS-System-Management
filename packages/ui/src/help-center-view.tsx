@@ -97,7 +97,7 @@ export function HelpCenterView({
                   <strong className="text-[#102e50]">sdm@pspk.id</strong>.
                 </li>
                 <li>
-                  Sebutkan Nama Lengkap dan Nomor Induk Pegawai (NIP/Employee No) Anda untuk proses verifikasi identitas.
+                  Sebutkan Nama Lengkap dan Nomor Induk Pegawai (NIP) Anda untuk proses verifikasi identitas.
                 </li>
                 <li>
                   IT Administrator akan mengatur ulang kata sandi sementara yang aman. Kata sandi baru minimal memiliki panjang 6 karakter.
@@ -136,7 +136,7 @@ export function HelpCenterView({
           category: "leave",
           question: "Berapa kuota cuti tahunan dan bagaimana jika saldo tidak mencukupi?",
           answer:
-            "Setiap karyawan tetap berhak atas 12 hari cuti tahunan per tahun kalender (Januari - Desember). Jika kuota cuti tahunan habis atau permohonan bersangkutan memerlukan izin khusus (misal cuti sakit, melahirkan, atau cuti tanpa gaji), silakan ajukan dengan menyertakan dokumen pendukung atau koordinasikan langsung dengan Divisi SDM.",
+            "Setiap pegawai tetap berhak atas 12 hari cuti tahunan per tahun kalender (Januari - Desember). Jika kuota cuti tahunan habis atau permohonan bersangkutan memerlukan izin khusus (misal cuti sakit, melahirkan, atau cuti tanpa gaji), silakan ajukan dengan menyertakan dokumen pendukung atau koordinasikan langsung dengan Divisi SDM.",
           tags: ["saldo", "kuota", "hari", "sakit", "izin", "sdm"],
         },
         {
@@ -152,7 +152,7 @@ export function HelpCenterView({
           category: "helpdesk",
           question: "Ke mana saya harus menghubungi jika menemukan kendala teknis pada sistem?",
           answer:
-            "Untuk kendala teknis aplikasi, kesalahan sistem (bug), atau kendala akses akun, kirimkan tangkapan layar (screenshot) dan penjelasan singkat ke email Helpdesk IT PSPK di it@pspk.id. Tim IT akan merespon dalam waktu maksimal 2 jam pada hari dan jam kerja operasional.",
+            "Untuk kendala teknis aplikasi, kesalahan sistem (bug), atau kendala akses akun, kirimkan tangkapan layar (screenshot) dan penjelasan singkat ke email Helpdesk IT PSPK di it@pspk.id. Tim IT akan merespons dalam waktu maksimal 2 jam pada hari dan jam kerja operasional.",
           tags: ["helpdesk", "kontak", "email", "it", "kendala", "error", "bantuan"],
         },
       ];
@@ -461,7 +461,7 @@ export function HelpCenterView({
                 }}
                 className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition-colors"
               >
-                Reset Pencarian
+                Atur Ulang Pencarian
               </button>
             </div>
           ) : (

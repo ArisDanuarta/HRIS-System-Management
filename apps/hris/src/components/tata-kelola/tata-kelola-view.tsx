@@ -162,7 +162,7 @@ export function TataKelolaView({
         },
         {
           id: "jenis-cuti" as TataKelolaTab,
-          label: "Master Jenis Cuti",
+          label: "Daftar Jenis Cuti",
           icon: CalendarClock,
           badge: String(leaveTypes.length),
         },
@@ -181,7 +181,7 @@ export function TataKelolaView({
       ],
     },
     {
-      title: "Penggajian (Payroll)",
+      title: "Penggajian",
       items: [
         {
           id: "payroll-komponen" as TataKelolaTab,
@@ -219,7 +219,7 @@ export function TataKelolaView({
 
         <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200 self-start sm:self-auto">
           <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>{canManage ? "Mode Kelola Master Penuh" : "Akses Hanya Baca"}</span>
+          <span>{canManage ? "Mode Kelola Penuh" : "Akses Hanya Baca"}</span>
         </div>
       </div>
 
@@ -229,15 +229,15 @@ export function TataKelolaView({
           <div className="flex items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold text-[#102E50] font-heading tracking-tight flex items-center gap-2.5">
               <SlidersHorizontal className="w-6 h-6 text-[#102E50]" />
-              <span>Tata Kelola & Master HR</span>
+              <span>Tata Kelola & Pengaturan HR</span>
             </h1>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#feba48]/20 text-[#805600] border border-[#feba48]/30">
               Admin HR
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-3xl leading-relaxed">
-            Pusat pengaturan data master HR: struktur organisasi divisi, status kepegawaian, jam kerja
-            operasional, regulasi cuti tahunan, master komponen gaji, serta rekening resmi penggajian.
+            Pusat pengaturan data pokok HR: struktur organisasi divisi, status kepegawaian, jam kerja
+            operasional, regulasi cuti tahunan, komponen gaji, serta rekening resmi penggajian.
           </p>
         </div>
       </div>
@@ -301,7 +301,7 @@ export function TataKelolaView({
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
-              Master Penggajian
+              Pengaturan Penggajian
             </span>
             <span className="text-sm sm:text-base font-bold text-slate-900 truncate block">
               {salaryComponents.length} Komponen
@@ -334,7 +334,7 @@ export function TataKelolaView({
             </optgroup>
             <optgroup label="── WAKTU & ATURAN CUTI ──">
               <option value="jadwal-kerja">⏰ Jam Kerja Kantor</option>
-              <option value="jenis-cuti">📋 Master Jenis Cuti ({leaveTypes.length})</option>
+              <option value="jenis-cuti">📋 Daftar Jenis Cuti ({leaveTypes.length})</option>
               <option value="hari-libur">📅 Hari Libur & Cuti Bersama ({holidays.length})</option>
               <option value="saldo-cuti">👥 Saldo Cuti Pegawai ({employeeBalances.length})</option>
             </optgroup>
@@ -435,7 +435,7 @@ export function TataKelolaView({
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-200/80 pb-4">
                 <h2 className="text-base font-bold text-slate-900 font-serif">
-                  Master Status Kepegawaian & Perjanjian Kontrak
+                  Daftar Status Kepegawaian & Perjanjian Kontrak
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Konfigurasi jenis perjanjian kerja (PKWTT, PKWT, Freelance, Magang), metode pengupahan

@@ -56,7 +56,7 @@ export default function manifest(): MetadataRoute.Manifest {
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
       },
       {
-        name: "Beranda Dashboard",
+        name: "Beranda HRIS",
         short_name: "Beranda",
         description: "Ringkasan kepegawaian dan aktivitas harian",
         url: "/dashboard",

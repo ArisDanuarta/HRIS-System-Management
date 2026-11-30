@@ -505,7 +505,7 @@ export function EmployeeTable({
                 disabled={isDeleting}
                 className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#A8281C] text-white hover:bg-[#851e14] transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50"
               >
-                {isDeleting ? "Memproses..." : "Ya, Nonaktifkan Pegawai"}
+                {isDeleting ? "Memproses…" : "Nonaktifkan Pegawai"}
               </button>
             </div>
           </div>
@@ -556,7 +556,7 @@ export function EmployeeTable({
                 disabled={isReactivating}
                 className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50"
               >
-                {isReactivating ? "Memproses..." : "Ya, Aktifkan Kembali Pegawai"}
+                {isReactivating ? "Memproses…" : "Aktifkan Kembali Pegawai"}
               </button>
             </div>
           </div>

@@ -390,7 +390,7 @@ export function Step5ReviewConfirm() {
               <div className="py-1.5 flex items-center justify-between">
                 <span className="text-slate-500">Periode Perjanjian:</span>
                 <span className="font-semibold text-slate-800">
-                  {formData.contractStartDate ? formatDate(formData.contractStartDate) : "—"} s/d{" "}
+                  {formData.contractStartDate ? formatDate(formData.contractStartDate) : "—"} s.d.{" "}
                   {formData.contractEndDate ? formatDate(formData.contractEndDate) : "Selesai"}
                 </span>
               </div>

@@ -414,7 +414,7 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
             </div>
             <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
               Berkas <strong>.xlsx</strong> multi-sheet rapi (bukan .csv). Berisi kolom berformat
-              rapi, contoh konkret skema gaji bulanan & per jam, serta daftar master divisi dan
+              rapi, contoh konkret skema gaji bulanan & per jam, serta daftar divisi dan
               ikatan kerja yang aktif saat ini.
             </p>
           </div>
@@ -679,7 +679,7 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
                   </td>
                   <td className="py-2 px-3">Nama atau Kode Ikatan Kerja</td>
                   <td className="py-2 px-3 font-mono">Pegawai Tetap / PKWT Riset</td>
-                  <td className="py-2 px-3">Dicocokkan ke master data Ikatan Kerja HR</td>
+                  <td className="py-2 px-3">Dicocokkan ke daftar Ikatan Kerja HR</td>
                 </tr>
                 <tr>
                   <td className="py-2 px-3 font-semibold text-slate-800">Gaji Pokok / Tarif</td>
@@ -741,7 +741,7 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
 
             <div className="pt-2 border-t border-slate-100">
               <span className="font-bold text-xs text-[#102E50] block mb-2">
-                Daftar Master Tipe Ikatan Kerja Aktif:
+                Daftar Tipe Ikatan Kerja Aktif:
               </span>
               <div className="flex flex-wrap gap-2">
                 {employmentTypes.map((et) => (

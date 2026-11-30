@@ -53,19 +53,19 @@ export function AppTopbar({
     if (pathname.startsWith("/karyawan/ikatan-kerja")) return "Tipe Ikatan Kerja";
     if (pathname.startsWith("/karyawan/organisasi")) return "Struktur Organisasi";
     if (pathname.startsWith("/karyawan")) {
-      return currentRole === "manager" ? "Tim Saya" : "Manajemen Karyawan";
+      return currentRole === "manager" ? "Tim Saya" : "Direktori Pegawai";
     }
     if (pathname.startsWith("/cuti/persetujuan")) return "Permohonan Cuti";
     if (pathname.startsWith("/absensi/rekap")) {
-      return currentRole === "manager" ? "Absensi Tim" : "Absensi Karyawan";
+      return currentRole === "manager" ? "Presensi Tim" : "Presensi Pegawai";
     }
     if (pathname.startsWith("/cuti")) return "Cuti Saya";
-    if (pathname.startsWith("/absensi")) return "Absensi Saya";
+    if (pathname.startsWith("/absensi")) return "Presensi Saya";
     if (pathname.startsWith("/timesheet/persetujuan")) {
-      return currentRole === "manager" ? "Persetujuan Timesheet" : "Timesheet Freelance";
+      return "Persetujuan Timesheet";
     }
     if (pathname.startsWith("/timesheet")) return "Timesheet Saya";
-    if (pathname.startsWith("/payroll")) return "Penggajian (Payroll)";
+    if (pathname.startsWith("/payroll")) return "Penggajian";
     if (pathname.startsWith("/slip-gaji")) return "Slip Gaji";
     if (pathname.startsWith("/kinerja")) {
       return currentRole === "staff"
@@ -145,7 +145,7 @@ export function AppTopbar({
             <button
               type="button"
               onClick={() => onRoleChange("staff")}
-              title="Pratinjau modul & menu Staf Karyawan"
+              title="Pratinjau menu & halaman Staf"
               className={`px-2.5 py-1 text-xs font-bold rounded-md transition-all cursor-pointer ${
                 currentRole === "staff"
                   ? "bg-[#102e50] text-white shadow-xs"

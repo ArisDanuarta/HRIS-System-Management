@@ -961,7 +961,7 @@ export function EmployeeFormProvider({
 
     setErrors(allErrors);
     if (allErrors.length > 0) {
-      setServerError(allErrors[0]?.message || "Harap lengkapi field yang bertanda bintang.");
+      setServerError(allErrors[0]?.message || "Harap lengkapi kolom yang bertanda bintang.");
       return false;
     }
     setServerError(null);

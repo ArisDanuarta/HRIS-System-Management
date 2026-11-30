@@ -21,7 +21,7 @@ export function LoginPageClient() {
           return {
             error:
               res.error.message ||
-              "Email atau password salah. Pastikan alamat surel instansi @pspk.id dan kata sandi diketik dengan benar.",
+              "Email atau kata sandi salah. Pastikan alamat email @pspk.id dan kata sandi diketik dengan benar.",
           };
         }
 

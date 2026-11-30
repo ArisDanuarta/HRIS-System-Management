@@ -120,7 +120,7 @@ const MANDATORY_DOCUMENTS = [
   { key: "NPWP", label: "Nomor Pokok Wajib Pajak", description: "Dokumen perpajakan nasional" },
   { key: "FAMILY_CARD", label: "Kartu Keluarga (KK)", description: "Susunan anggota keluarga" },
   { key: "DIPLOMA", label: "Ijazah & Transkrip", description: "Kelulusan pendidikan formal" },
-  { key: "CV", label: "CV & Resume Lengkap", description: "Rekam jejak karir pegawai" },
+  { key: "CV", label: "CV & Resume Lengkap", description: "Rekam jejak karier pegawai" },
   { key: "BANK_BOOK", label: "Buku Rekening Bank", description: "Buku tabungan bank payroll" },
   { key: "CONTRACT", label: "Kontrak Kerja (PKWT/SK)", description: "Surat perjanjian kerja fisik" },
 ];
@@ -357,7 +357,7 @@ export function EmployeeDocumentsCard({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-bold text-xs sm:text-sm text-[#102E50] font-heading">
-                  Checklist Kelengkapan 7 Dokumen Wajib
+                  Daftar Kelengkapan 7 Dokumen Wajib
                 </h3>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
@@ -380,7 +380,7 @@ export function EmployeeDocumentsCard({
             onClick={() => setShowChecklist(!showChecklist)}
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-[#102E50] cursor-pointer self-start sm:self-auto shrink-0"
           >
-            <span>{showChecklist ? "Sembunyikan Checklist" : "Tampilkan Checklist"}</span>
+            <span>{showChecklist ? "Sembunyikan Daftar" : "Tampilkan Daftar"}</span>
             {showChecklist ? (
               <ChevronUp className="w-3.5 h-3.5" />
             ) : (
@@ -942,7 +942,7 @@ export function EmployeeDocumentsCard({
                 onClick={handleDeleteConfirm}
                 className="px-5 py-2 rounded-xl bg-red-700 text-white text-xs font-bold hover:bg-red-800 transition-all shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-50"
               >
-                {isPending ? "Menghapus..." : "Ya, Hapus Dokumen"}
+                {isPending ? "Menghapus…" : "Hapus Dokumen"}
               </button>
             </div>
           </div>

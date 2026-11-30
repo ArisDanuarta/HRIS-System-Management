@@ -109,7 +109,7 @@ export function AttendanceLeaveSubnav({
           <Link
             key={tab.id}
             href={tab.href}
-            title={tab.isShortcut ? "Buka Pengaturan Master & Kuota Cuti di Tata Kelola HR" : undefined}
+            title={tab.isShortcut ? "Atur Jenis & Kuota Cuti di Tata Kelola HR" : undefined}
             className={`group inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs rounded-xl transition-all whitespace-nowrap shrink-0 ${
               isActive
                 ? "bg-[#102e50] text-white font-bold shadow-xs"

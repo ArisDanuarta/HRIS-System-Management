@@ -269,7 +269,7 @@ export function AppSidebar({
         />
         <NavItem
           href="/absensi"
-          label="Absensi Saya"
+          label="Presensi Saya"
           icon={<Fingerprint className="w-5 h-5 shrink-0" />}
           isActive={isNavActive("/absensi")}
           isCollapsed={isCollapsed}
@@ -445,7 +445,7 @@ export function AppSidebar({
               />
               <NavItem
                 href="/karyawan"
-                label="Manajemen Karyawan"
+                label="Direktori Pegawai"
                 icon={<Users className="w-5 h-5 shrink-0" />}
                 isActive={isNavActive("/karyawan")}
                 isCollapsed={isCollapsed}
@@ -484,7 +484,7 @@ export function AppSidebar({
               )}
               <NavItem
                 href="/absensi/rekap"
-                label="Absensi Karyawan"
+                label="Presensi Pegawai"
                 icon={<CalendarCheck className="w-5 h-5 shrink-0" />}
                 isActive={isNavActive("/absensi/rekap") || pathname.startsWith("/cuti/persetujuan")}
                 isCollapsed={isCollapsed}
@@ -498,7 +498,7 @@ export function AppSidebar({
               />
               <NavItem
                 href="/payroll"
-                label="Penggajian (Payroll)"
+                label="Penggajian"
                 icon={<Receipt className="w-5 h-5 shrink-0" />}
                 isActive={isNavActive("/payroll")}
                 isCollapsed={isCollapsed}
@@ -506,7 +506,7 @@ export function AppSidebar({
               {showTimesheet && (
                 <NavItem
                   href="/timesheet/persetujuan"
-                  label="Timesheet Freelance"
+                  label="Persetujuan Timesheet"
                   icon={<Clock className="w-5 h-5 shrink-0" />}
                   isActive={isNavActive("/timesheet/persetujuan")}
                   isCollapsed={isCollapsed}
@@ -530,7 +530,7 @@ export function AppSidebar({
               )}
               <NavItem
                 href="/komunikasi/baru"
-                label="Broadcast Email"
+                label="Pengumuman Email"
                 icon={<Mail className="w-5 h-5 shrink-0" />}
                 isActive={pathname.startsWith("/komunikasi")}
                 isCollapsed={isCollapsed}
@@ -557,7 +557,7 @@ export function AppSidebar({
                   Manajemen Tim
                 </span>
                 <span className="bg-[#feba48]/20 text-[#ffddb0] text-[10px] px-1.5 py-0.5 rounded font-bold">
-                  LEAD
+                  MANAJER
                 </span>
               </div>
             )}
@@ -626,7 +626,7 @@ export function AppSidebar({
               />
               <NavItem
                 href="/absensi/rekap"
-                label="Absensi Tim"
+                label="Presensi Tim"
                 icon={<CalendarClock className="w-5 h-5 shrink-0" />}
                 isActive={pathname.startsWith("/absensi/rekap")}
                 isCollapsed={isCollapsed}

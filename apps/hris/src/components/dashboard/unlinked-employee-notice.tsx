@@ -16,15 +16,15 @@ export function UnlinkedEmployeeNotice({ roleName }: UnlinkedEmployeeNoticeProps
       <div className="flex flex-col gap-1.5">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100/70 text-[#805600] text-xs font-bold w-fit mx-auto">
           <ShieldCheck className="w-3.5 h-3.5" />
-          <span>Mode Pratinjau Role: {roleName}</span>
+          <span>Mode Pratinjau Peran: {roleName}</span>
         </div>
         <h2 className="text-xl sm:text-2xl font-bold text-[#102e50] font-heading mt-2">
           Akun Belum Tertaut ke Data Pegawai
         </h2>
         <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-          Dashboard <strong>{roleName}</strong> membutuhkan identitas profil karyawan untuk
-          menampilkan presensi pribadi, saldo cuti, atau daftar tim bawahan. Saat ini akun Super
-          Admin ini belum ditautkan ke data pegawai.
+          Beranda <strong>{roleName}</strong> membutuhkan profil pegawai untuk menampilkan presensi
+          pribadi, saldo cuti, atau daftar tim bawahan. Saat ini akun Super Admin belum ditautkan ke
+          data pegawai.
         </p>
       </div>
 
@@ -34,7 +34,7 @@ export function UnlinkedEmployeeNotice({ roleName }: UnlinkedEmployeeNoticeProps
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#102e50] text-white text-xs font-semibold hover:bg-[#0c233d] transition-all shadow-xs cursor-pointer"
         >
           <Users className="w-4 h-4 text-[#ffddb0]" />
-          <span>Buka Direktori Karyawan</span>
+          <span>Buka Direktori Pegawai</span>
           <ArrowRight className="w-4 h-4" />
         </Link>
       </div>

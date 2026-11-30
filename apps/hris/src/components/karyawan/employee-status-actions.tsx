@@ -155,7 +155,7 @@ export function EmployeeStatusActions({
                 disabled={isLoading}
                 className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#A8281C] text-white hover:bg-[#851e14] transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50"
               >
-                {isLoading ? "Memproses..." : "Ya, Nonaktifkan Pegawai"}
+                {isLoading ? "Memproses…" : "Nonaktifkan Pegawai"}
               </button>
             </div>
           </div>
@@ -205,7 +205,7 @@ export function EmployeeStatusActions({
                 disabled={isLoading}
                 className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50"
               >
-                {isLoading ? "Memproses..." : "Ya, Aktifkan Kembali Pegawai"}
+                {isLoading ? "Memproses…" : "Aktifkan Kembali Pegawai"}
               </button>
             </div>
           </div>

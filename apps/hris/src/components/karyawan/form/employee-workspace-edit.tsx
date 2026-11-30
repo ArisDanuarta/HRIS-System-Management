@@ -193,7 +193,7 @@ export function EmployeeWorkspaceEdit() {
               >
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Email Kerja Login:</span>
+                    <span className="text-slate-500">Email Kerja Portal:</span>
                     <span className="font-semibold text-slate-900 font-mono">
                       {formData.workEmail}
                     </span>

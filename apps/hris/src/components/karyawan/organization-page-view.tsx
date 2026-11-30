@@ -65,7 +65,7 @@ export function OrganizationPageView({
           }`}
         >
           <Briefcase className="w-4 h-4 shrink-0" />
-          <span>Tipe Ikatan Kerja (Master)</span>
+          <span>Daftar Tipe Ikatan Kerja</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800 font-mono font-bold">
             {employmentTypes.length} Tipe
           </span>

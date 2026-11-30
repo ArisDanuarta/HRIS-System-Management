@@ -43,7 +43,7 @@ export default function OfflinePage() {
       }
 
       setRetryStatus("error");
-      setErrorMessage("Server belum siap menerima koneksi. Coba beberapa saat lagi.");
+      setErrorMessage("Sistem belum dapat dijangkau. Tunggu sebentar, lalu coba lagi.");
       setIsRetrying(false);
     } catch {
       setRetryStatus("error");
@@ -72,8 +72,8 @@ export default function OfflinePage() {
           className="backdrop-blur-sm z-50 animate-in fade-in duration-200"
           label={
             retryStatus === "success"
-              ? "Terhubung kembali! Mengalihkan ke beranda..."
-              : "Memeriksa koneksi internet dan server PSPK..."
+              ? "Terhubung kembali. Mengalihkan ke beranda…"
+              : "Memeriksa koneksi internet dan server PSPK…"
           }
         />
       )}
@@ -97,7 +97,7 @@ export default function OfflinePage() {
           Koneksi Internet Terputus
         </h1>
         <p className="text-xs sm:text-sm text-slate-600 mb-6 leading-relaxed">
-          HRIS PSPK saat ini tidak dapat terhubung ke server. Fitur presensi harian dan pengajuan cuti membutuhkan koneksi internet aktif demi keakuratan data lembaga.
+          HRIS PSPK saat ini tidak dapat terhubung ke server. Fitur presensi dan pengajuan cuti memerlukan koneksi internet aktif agar data Anda tersimpan dengan benar.
         </p>
 
         {/* Action Buttons */}
@@ -109,7 +109,7 @@ export default function OfflinePage() {
             className="w-full flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#102e50] text-white text-xs sm:text-sm font-semibold hover:bg-[#0c233d] transition-all shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <RotateCcw className={`w-4 h-4 ${isRetrying ? "animate-spin" : ""}`} />
-            <span>{isRetrying ? "Memeriksa Koneksi..." : "Coba Muat Ulang"}</span>
+            <span>{isRetrying ? "Memeriksa Koneksi…" : "Coba Muat Ulang"}</span>
           </button>
           <button
             type="button"
@@ -133,7 +133,7 @@ export default function OfflinePage() {
         {retryStatus === "success" && (
           <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-center gap-2 w-full animate-in fade-in duration-200">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Terhubung kembali! Mengalihkan ke beranda...</span>
+            <span>Terhubung kembali. Mengalihkan ke beranda…</span>
           </div>
         )}
 

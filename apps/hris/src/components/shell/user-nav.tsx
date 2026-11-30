@@ -93,7 +93,7 @@ export function UserNav({ user, canAccessSysmgmt = false, sysmgmtUrl }: UserNavP
               {user.name}
             </span>
             <span className="bg-[#dee9fc] text-[#102e50] text-[10px] px-1.5 py-0.5 rounded font-bold leading-none">
-              {user.roleName || "Staff"}
+              {user.roleName || "Staf"}
             </span>
           </div>
           <span className="text-[11px] text-[#74777f] leading-tight truncate max-w-[160px]">
@@ -118,7 +118,7 @@ export function UserNav({ user, canAccessSysmgmt = false, sysmgmtUrl }: UserNavP
             <div className="flex items-center gap-1.5 mt-2">
               <ShieldCheck className="w-3.5 h-3.5 text-[#f2af3e]" />
               <span className="text-[10px] font-semibold text-[#805600] uppercase tracking-wider">
-                {user.roleName || "Staff PSPK"}
+                {user.roleName || "Staf PSPK"}
               </span>
             </div>
           </div>
@@ -176,7 +176,7 @@ export function UserNav({ user, canAccessSysmgmt = false, sysmgmtUrl }: UserNavP
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-[#ba1a1a] hover:bg-[#ffdad6]/60 transition-colors font-semibold cursor-pointer disabled:opacity-60"
             >
               <LogOut className="w-4 h-4 text-[#ba1a1a]" />
-              <span>{isLoggingOut ? "Keluar..." : "Keluar dari Sistem"}</span>
+              <span>{isLoggingOut ? "Keluar…" : "Keluar dari Sistem"}</span>
             </button>
           </div>
         </div>
