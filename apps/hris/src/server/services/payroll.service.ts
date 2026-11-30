@@ -34,8 +34,13 @@ export async function calculatePeriodPayroll(
     throw new Error("Periode penggajian telah dikunci (LOCKED) dan tidak dapat dihitung ulang.");
   }
 
-  // 1. Validasi Blocker Timesheet Freelance (PKWT Per Jam)
-  const timesheetValidation = await getTimesheetValidationForPayroll(period.year, period.month);
+  // 1. Validasi Kelengkapan Timesheet Pegawai Per Jam (khusus Payroll Reguler)
+  const periodKind = period.kind ?? "REGULAR";
+  const timesheetValidation = await getTimesheetValidationForPayroll(
+    period.year,
+    period.month,
+    periodKind,
+  );
   if (!options?.allowUnapprovedTimesheet && !timesheetValidation.canProceed) {
     const missingList = timesheetValidation.blockers
       .filter((b) => b.reason === "MISSING_TIMESHEET")
@@ -45,12 +50,12 @@ export async function calculatePeriodPayroll(
       .filter((b) => b.reason === "PENDING_APPROVAL")
       .map(
         (b) =>
-          `${b.employeeName} (${b.employeeNo}) [Menunggu ACC: ${b.pendingReviewers.join(", ")}]`,
+          `${b.employeeName} (${b.employeeNo}) [Menunggu Persetujuan: ${b.pendingReviewers.join(", ")}]`,
       );
 
     const details = [...missingList, ...pendingList].join("; ");
     throw new Error(
-      `Kalkulasi payroll ditangguhkan: Terdapat ${timesheetValidation.blockers.length} pegawai freelance yang timesheet-nya belum di-ACC oleh atasan. Rincian: ${details}. Pastikan seluruh atasan telah menyetujui timesheet sebelum melakukan kalkulasi.`,
+      `Kalkulasi penggajian ditangguhkan: terdapat ${timesheetValidation.blockers.length} pegawai per jam yang timesheet-nya belum disetujui atasan (${details}). Pastikan seluruh timesheet telah disetujui sebelum kalkulasi dijalankan.`,
     );
   }
 
@@ -92,28 +97,38 @@ export async function calculatePeriodPayroll(
 
   // Jalankan dalam Prisma Transaction
   await prisma.$transaction(async (tx) => {
-    // Ambil data timesheet yang mungkin sudah diinput sebelumnya untuk periode ini
+    // Ambil data timesheet yang mungkin sudah diinput atau disesuaikan HR sebelumnya pada periode ini
     const existingPayslips = await tx.payslip.findMany({
       where: { periodId: period.id },
       select: {
         employeeId: true,
         totalHours: true,
+        originalTotalHours: true,
+        hoursAdjusted: true,
+        hoursAdjustmentNote: true,
         hourlyRate: true,
         timesheetKey: true,
+        timesheetSubmissionId: true,
         wageType: true,
       },
     });
     const existingTimesheetMap = new Map(existingPayslips.map((p) => [p.employeeId, p]));
 
-    // Ambil timesheet resmi berstatus APPROVED untuk bulan & tahun periode ini
+    // Ambil timesheet resmi berstatus APPROVED untuk bulan & tahun periode ini (urut terbaru)
     const approvedTimesheets = await tx.timesheetSubmission.findMany({
       where: {
         periodYear: period.year,
         periodMonth: period.month,
         status: "APPROVED",
       },
+      orderBy: [{ submittedAt: "desc" }],
     });
-    const approvedTimesheetMap = new Map(approvedTimesheets.map((ts) => [ts.employeeId, ts]));
+    const approvedTimesheetMap = new Map<string, (typeof approvedTimesheets)[number]>();
+    for (const ts of approvedTimesheets) {
+      if (!approvedTimesheetMap.has(ts.employeeId)) {
+        approvedTimesheetMap.set(ts.employeeId, ts);
+      }
+    }
 
     // Bersihkan slip lama pada periode ini
     await tx.payslip.deleteMany({
@@ -172,11 +187,34 @@ export async function calculatePeriodPayroll(
       const existingTimesheet = existingTimesheetMap.get(emp.id);
       const approvedTs = approvedTimesheetMap.get(emp.id);
 
-      const totalHours = approvedTs
-        ? Number(approvedTs.totalHours)
-        : existingTimesheet?.totalHours
+      const approvedHoursFromTs = approvedTs
+        ? approvedTs.source === "ENTRY" && approvedTs.totalMinutes != null
+          ? Number((approvedTs.totalMinutes / 60).toFixed(2))
+          : Number(approvedTs.totalHours)
+        : null;
+
+      const preserveAdjusted = existingTimesheet?.hoursAdjusted === true;
+
+      const totalHours = preserveAdjusted
+        ? existingTimesheet.totalHours != null
           ? Number(existingTimesheet.totalHours)
-          : 0;
+          : (approvedHoursFromTs ?? 0)
+        : approvedHoursFromTs != null
+          ? approvedHoursFromTs
+          : existingTimesheet?.totalHours
+            ? Number(existingTimesheet.totalHours)
+            : 0;
+
+      const originalTotalHours = preserveAdjusted
+        ? existingTimesheet.originalTotalHours != null
+          ? Number(existingTimesheet.originalTotalHours)
+          : approvedHoursFromTs
+        : approvedHoursFromTs;
+
+      const hoursAdjusted = preserveAdjusted;
+      const hoursAdjustmentNote = preserveAdjusted
+        ? (existingTimesheet.hoursAdjustmentNote ?? null)
+        : null;
 
       const effectiveHourlyRate =
         contractHourlyRate > 0
@@ -186,8 +224,13 @@ export async function calculatePeriodPayroll(
             : 0;
 
       const timesheetKey = approvedTs
-        ? approvedTs.spreadsheetUrl
+        ? approvedTs.source === "SPREADSHEET"
+          ? (approvedTs.spreadsheetUrl || null)
+          : null
         : (existingTimesheet?.timesheetKey ?? null);
+
+      const timesheetSubmissionId =
+        approvedTs?.id ?? existingTimesheet?.timesheetSubmissionId ?? null;
 
       // Tautkan timesheet ke ID payroll period jika ada
       if (approvedTs) {
@@ -214,7 +257,10 @@ export async function calculatePeriodPayroll(
           );
         }
 
-        const hourlyPay = Math.round(totalHours * effectiveHourlyRate);
+        const hourlyPay =
+          !preserveAdjusted && approvedTs?.source === "ENTRY" && approvedTs.totalMinutes != null
+            ? Math.round((approvedTs.totalMinutes / 60) * effectiveHourlyRate)
+            : Math.round(totalHours * effectiveHourlyRate);
         baseForCalculation = hourlyPay;
 
         if (hourlyPay > 0) {
@@ -452,8 +498,12 @@ export async function calculatePeriodPayroll(
           netAmount,
           wageType,
           totalHours: wageType === "HOURLY" ? totalHours : null,
+          originalTotalHours: wageType === "HOURLY" ? originalTotalHours : null,
+          hoursAdjusted: wageType === "HOURLY" ? hoursAdjusted : false,
+          hoursAdjustmentNote: wageType === "HOURLY" ? hoursAdjustmentNote : null,
           hourlyRate: wageType === "HOURLY" ? effectiveHourlyRate : null,
           timesheetKey,
+          timesheetSubmissionId: wageType === "HOURLY" ? timesheetSubmissionId : null,
           taxableGross,
           pph21Amount: pph21,
           terCategory,
@@ -502,8 +552,12 @@ export async function approvePeriodPayroll(periodId: string) {
     throw new Error("Hanya periode berstatus CALCULATED yang dapat disetujui (APPROVED).");
   }
 
-  // Validasi Blocker Timesheet Freelance: Seluruh timesheet wajib disetujui atasan
-  const timesheetValidation = await getTimesheetValidationForPayroll(period.year, period.month);
+  // Validasi Kelengkapan Timesheet Pegawai Per Jam (khusus Payroll Reguler)
+  const timesheetValidation = await getTimesheetValidationForPayroll(
+    period.year,
+    period.month,
+    period.kind ?? "REGULAR",
+  );
   if (!timesheetValidation.canProceed) {
     const missingList = timesheetValidation.blockers
       .filter((b) => b.reason === "MISSING_TIMESHEET")
@@ -513,12 +567,12 @@ export async function approvePeriodPayroll(periodId: string) {
       .filter((b) => b.reason === "PENDING_APPROVAL")
       .map(
         (b) =>
-          `${b.employeeName} (${b.employeeNo}) [Menunggu ACC: ${b.pendingReviewers.join(", ")}]`,
+          `${b.employeeName} (${b.employeeNo}) [Menunggu Persetujuan: ${b.pendingReviewers.join(", ")}]`,
       );
 
     const details = [...missingList, ...pendingList].join("; ");
     throw new Error(
-      `Persetujuan payroll ditolak: Terdapat ${timesheetValidation.blockers.length} pegawai freelance yang timesheet-nya belum selesai di-ACC oleh atasan proyek. Rincian: ${details}. Seluruh timesheet wajib disetujui sebelum periode disetujui HR.`,
+      `Persetujuan penggajian ditangguhkan: terdapat ${timesheetValidation.blockers.length} pegawai per jam yang timesheet-nya belum disetujui pimpinan (${details}). Seluruh timesheet wajib disetujui sebelum periode disetujui HR.`,
     );
   }
 
@@ -549,8 +603,12 @@ export async function publishPeriodPayroll(periodId: string) {
     throw new Error("Hanya periode yang sudah disetujui (APPROVED) yang dapat dipublikasikan.");
   }
 
-  // Validasi Blocker Timesheet Freelance: Pastikan tidak ada timesheet yang belum selesai
-  const timesheetValidation = await getTimesheetValidationForPayroll(period.year, period.month);
+  // Validasi Kelengkapan Timesheet Pegawai Per Jam (khusus Payroll Reguler)
+  const timesheetValidation = await getTimesheetValidationForPayroll(
+    period.year,
+    period.month,
+    period.kind ?? "REGULAR",
+  );
   if (!timesheetValidation.canProceed) {
     const missingList = timesheetValidation.blockers
       .filter((b) => b.reason === "MISSING_TIMESHEET")
@@ -560,12 +618,12 @@ export async function publishPeriodPayroll(periodId: string) {
       .filter((b) => b.reason === "PENDING_APPROVAL")
       .map(
         (b) =>
-          `${b.employeeName} (${b.employeeNo}) [Menunggu ACC: ${b.pendingReviewers.join(", ")}]`,
+          `${b.employeeName} (${b.employeeNo}) [Menunggu Persetujuan: ${b.pendingReviewers.join(", ")}]`,
       );
 
     const details = [...missingList, ...pendingList].join("; ");
     throw new Error(
-      `Publikasi slip gaji ditolak: Terdapat ${timesheetValidation.blockers.length} pegawai freelance yang timesheet-nya belum di-ACC oleh atasan. Rincian: ${details}. Slip gaji tidak dapat dipublikasikan sampai seluruh timesheet diverifikasi lengkap.`,
+      `Publikasi slip gaji ditangguhkan: terdapat ${timesheetValidation.blockers.length} pegawai per jam yang timesheet-nya belum disetujui pimpinan (${details}). Slip gaji tidak dapat dipublikasikan sebelum seluruh timesheet diverifikasi lengkap.`,
     );
   }
 
@@ -598,10 +656,14 @@ export async function lockPeriodPayroll(periodId: string) {
     throw new Error("Hanya periode berstatus PUBLISHED yang dapat dikunci (LOCKED).");
   }
 
-  const timesheetValidation = await getTimesheetValidationForPayroll(period.year, period.month);
+  const timesheetValidation = await getTimesheetValidationForPayroll(
+    period.year,
+    period.month,
+    period.kind ?? "REGULAR",
+  );
   if (!timesheetValidation.canProceed) {
     throw new Error(
-      "Periode tidak dapat dikunci karena masih terdapat data timesheet freelance yang belum tuntas di-ACC.",
+      "Periode tidak dapat dikunci karena masih terdapat data timesheet pegawai per jam yang belum disetujui.",
     );
   }
 
@@ -642,6 +704,10 @@ export async function revertPayrollPeriod(periodId: string) {
   await prisma.$transaction([
     prisma.payslip.deleteMany({
       where: { periodId: period.id },
+    }),
+    prisma.timesheetSubmission.updateMany({
+      where: { payrollPeriodId: period.id },
+      data: { payrollPeriodId: null },
     }),
     prisma.payrollPeriod.update({
       where: { id: period.id },
@@ -754,6 +820,9 @@ export interface UpdatePayslipTimesheetInput {
   totalHours: number;
   hourlyRate?: number;
   timesheetKey?: string | null;
+  hoursAdjustmentNote?: string | null;
+  resetToTimesheet?: boolean;
+  actorEmployeeId?: string | null;
   actor: {
     userId: string;
     email: string;
@@ -798,6 +867,59 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     throw new Error("Total jam kerja tidak boleh bernilai negatif.");
   }
 
+  const linkedTimesheet = await prisma.timesheetSubmission.findFirst({
+    where: payslip.timesheetSubmissionId
+      ? { id: payslip.timesheetSubmissionId }
+      : {
+          employeeId: payslip.employeeId,
+          periodYear: payslip.period.year,
+          periodMonth: payslip.period.month,
+          status: "APPROVED",
+        },
+    orderBy: [{ submittedAt: "desc" }],
+    select: {
+      id: true,
+      source: true,
+      totalHours: true,
+      totalMinutes: true,
+    },
+  });
+
+  const approvedHoursFromTs = linkedTimesheet
+    ? linkedTimesheet.source === "ENTRY" && linkedTimesheet.totalMinutes != null
+      ? Number((linkedTimesheet.totalMinutes / 60).toFixed(2))
+      : Number(linkedTimesheet.totalHours)
+    : null;
+
+  let targetTotalHours = input.totalHours;
+  let hoursAdjusted = Boolean(payslip.hoursAdjusted);
+  let hoursAdjustmentNote: string | null = input.hoursAdjustmentNote?.trim() || null;
+  const originalTotalHours = approvedHoursFromTs;
+  let shouldLogHrAdjusted = false;
+
+  if (input.resetToTimesheet && linkedTimesheet && approvedHoursFromTs != null) {
+    targetTotalHours = approvedHoursFromTs;
+    hoursAdjusted = false;
+    hoursAdjustmentNote = null;
+    shouldLogHrAdjusted = true;
+  } else if (linkedTimesheet && approvedHoursFromTs != null) {
+    const isDifferentFromApproved = Math.abs(targetTotalHours - approvedHoursFromTs) > 0.001;
+    if (isDifferentFromApproved) {
+      if (!hoursAdjustmentNote || hoursAdjustmentNote.length < 5) {
+        throw new Error(
+          "Alasan penyesuaian jam kerja wajib diisi (minimal 5 karakter) karena berbeda dari jam timesheet yang disetujui.",
+        );
+      }
+      hoursAdjusted = true;
+      shouldLogHrAdjusted = true;
+    } else {
+      hoursAdjusted = false;
+      hoursAdjustmentNote = null;
+    }
+  } else if (hoursAdjustmentNote) {
+    hoursAdjusted = true;
+  }
+
   const activeContract = payslip.employee.contracts[0];
   const effectiveHourlyRate =
     input.hourlyRate && input.hourlyRate > 0
@@ -812,7 +934,12 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     throw new Error("Tarif upah per jam belum ditentukan pada kontrak pegawai.");
   }
 
-  const hourlyPay = Math.round(input.totalHours * effectiveHourlyRate);
+  const hourlyPay =
+    !hoursAdjusted &&
+    linkedTimesheet?.source === "ENTRY" &&
+    linkedTimesheet.totalMinutes != null
+      ? Math.round((linkedTimesheet.totalMinutes / 60) * effectiveHourlyRate)
+      : Math.round(targetTotalHours * effectiveHourlyRate);
 
   // Ambil master komponen untuk menghitung ulang komponen khusus pegawai
   const masterComponents = await prisma.salaryComponent.findMany({
@@ -834,7 +961,7 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
   if (hourlyPay > 0) {
     linesData.push({
       componentId: null,
-      label: `Upah Jam Kerja Timesheet (${input.totalHours} jam @ Rp ${effectiveHourlyRate.toLocaleString("id-ID")})`,
+      label: `Upah Jam Kerja Timesheet (${targetTotalHours} jam @ Rp ${effectiveHourlyRate.toLocaleString("id-ID")})`,
       type: "EARNING",
       amount: hourlyPay,
     });
@@ -1019,7 +1146,11 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
       where: { id: payslip.id },
       data: {
         wageType: "HOURLY",
-        totalHours: input.totalHours,
+        totalHours: targetTotalHours,
+        originalTotalHours,
+        hoursAdjusted,
+        hoursAdjustmentNote,
+        timesheetSubmissionId: linkedTimesheet?.id ?? payslip.timesheetSubmissionId,
         hourlyRate: effectiveHourlyRate,
         timesheetKey: finalTimesheetKey,
         grossAmount,
@@ -1043,6 +1174,26 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
       },
     });
 
+    if (shouldLogHrAdjusted && linkedTimesheet) {
+      await tx.timesheetReviewEvent.create({
+        data: {
+          submissionId: linkedTimesheet.id,
+          actorId: input.actorEmployeeId || input.actor.userId,
+          action: "HR_ADJUSTED",
+          notes: input.resetToTimesheet
+            ? "Jam kerja payroll dikembalikan sesuai hasil persetujuan timesheet."
+            : hoursAdjustmentNote,
+          meta: {
+            payslipId: payslip.id,
+            beforeHours: payslip.totalHours ? Number(payslip.totalHours) : null,
+            afterHours: targetTotalHours,
+            approvedHours: approvedHoursFromTs,
+            resetToTimesheet: Boolean(input.resetToTimesheet),
+          },
+        },
+      });
+    }
+
     // Tulis Audit Log
     await writeAudit({
       actorUserId: input.actor.userId,
@@ -1061,7 +1212,9 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
         timesheetKey: payslip.timesheetKey,
       },
       after: {
-        totalHours: input.totalHours,
+        totalHours: targetTotalHours,
+        hoursAdjusted,
+        hoursAdjustmentNote,
         hourlyRate: effectiveHourlyRate,
         grossAmount,
         netAmount,

@@ -855,6 +855,117 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
   wsSummary.getColumn(7).width = 4;
 
   // =========================================================================
+  // SHEET 4 (OPSIONAL): RINCIAN JAM HARIAN TIMESHEET ENTRY
+  // =========================================================================
+  if (period.kind === "REGULAR" && prisma.timesheetSubmission?.findMany) {
+    const entrySubmissions = await prisma.timesheetSubmission.findMany({
+      where: {
+        source: "ENTRY",
+        status: "APPROVED",
+        OR: [
+          { payrollPeriodId: period.id },
+          { periodYear: period.year, periodMonth: period.month },
+        ],
+      },
+      include: {
+        employee: {
+          select: { employeeNo: true, fullName: true },
+        },
+        entries: {
+          orderBy: [{ workDate: "asc" }, { startMinute: "asc" }],
+        },
+      },
+      orderBy: [{ employee: { employeeNo: "asc" } }],
+    });
+
+    if (entrySubmissions.length > 0) {
+      const wsDaily = wb.addWorksheet("Rincian Jam Harian", {
+        views: [{ state: "frozen", ySplit: 4 }],
+      });
+
+      wsDaily.mergeCells("A1:G1");
+      const dTitle = wsDaily.getCell("A1");
+      dTitle.value = `${institutionName.toUpperCase()} — RINCIAN JAM HARIAN TIMESHEET`;
+      dTitle.font = { name: "Calibri", size: 13, bold: true, color: { argb: "FFFFFFFF" } };
+      dTitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: PSPK_NAVY } };
+      dTitle.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+      wsDaily.getRow(1).height = 28;
+
+      wsDaily.mergeCells("A2:G2");
+      const dSub = wsDaily.getCell("A2");
+      dSub.value = `Periode: ${periodTitle} | Dicetak: ${currentDateFormatted}`;
+      dSub.font = { name: "Calibri", size: 9.5, italic: true, color: { argb: "FF334155" } };
+      dSub.fill = { type: "pattern", pattern: "solid", fgColor: { argb: SUMMARY_BG } };
+      dSub.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+      wsDaily.getRow(2).height = 20;
+
+      const dailyHeaders = [
+        "No",
+        "NIP",
+        "Nama Pegawai",
+        "Tanggal Kerja",
+        "Proyek / Kategori",
+        "Durasi (Jam)",
+        "Uraian Pekerjaan",
+      ];
+      const headerRow = wsDaily.getRow(4);
+      headerRow.height = 24;
+      dailyHeaders.forEach((h, idx) => {
+        const cell = headerRow.getCell(idx + 1);
+        cell.value = h;
+        cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: NAVY_SUBHEADER } };
+        cell.border = headerBorder;
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: idx === 0 || idx === 5 ? "center" : "left",
+        };
+      });
+
+      let rowNum = 5;
+      let seq = 1;
+      for (const ts of entrySubmissions) {
+        for (const entry of ts.entries) {
+          const row = wsDaily.getRow(rowNum);
+          const bg = seq % 2 === 0 ? ZEBRA_ROW : "FFFFFFFF";
+          const values = [
+            seq,
+            ts.employee.employeeNo,
+            ts.employee.fullName,
+            entry.workDate.toISOString().slice(0, 10),
+            entry.projectTag || "-",
+            Number((entry.durationMinutes / 60).toFixed(2)),
+            entry.description,
+          ];
+          values.forEach((val, idx) => {
+            const c = row.getCell(idx + 1);
+            c.value = val;
+            c.font = { name: "Calibri", size: 9.5, color: { argb: "FF0F172A" } };
+            c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };
+            c.border = thinBorder;
+            c.alignment = {
+              vertical: "middle",
+              horizontal: idx === 0 ? "center" : idx === 5 ? "right" : "left",
+              wrapText: idx === 6,
+            };
+            if (idx === 5) c.numFmt = "0.00";
+          });
+          seq++;
+          rowNum++;
+        }
+      }
+
+      wsDaily.getColumn(1).width = 6;
+      wsDaily.getColumn(2).width = 18;
+      wsDaily.getColumn(3).width = 26;
+      wsDaily.getColumn(4).width = 15;
+      wsDaily.getColumn(5).width = 22;
+      wsDaily.getColumn(6).width = 14;
+      wsDaily.getColumn(7).width = 48;
+    }
+  }
+
+  // =========================================================================
   // EXPORT WORKBOOK KE BUFFER & BASE64
   // =========================================================================
   const rawBuffer = await wb.xlsx.writeBuffer();

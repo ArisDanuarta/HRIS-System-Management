@@ -740,12 +740,14 @@ export async function updatePayslipTimesheetAction(formData: FormData) {
     const payslipId = formData.get("payslipId") as string;
     const totalHoursRaw = formData.get("totalHours") as string;
     const hourlyRateRaw = formData.get("hourlyRate") as string | null;
+    const hoursAdjustmentNoteRaw = formData.get("hoursAdjustmentNote") as string | null;
+    const resetToTimesheet = formData.get("resetToTimesheet") === "true";
 
-    if (!payslipId || !totalHoursRaw) {
+    if (!payslipId || (!resetToTimesheet && !totalHoursRaw)) {
       return { ok: false as const, error: "ID slip dan total jam kerja wajib diisi." };
     }
 
-    const totalHours = Number(totalHoursRaw);
+    const totalHours = resetToTimesheet ? 0 : Number(totalHoursRaw);
     if (isNaN(totalHours) || totalHours < 0) {
       return { ok: false as const, error: "Total jam kerja harus berupa angka valid (>= 0)." };
     }
@@ -793,6 +795,9 @@ export async function updatePayslipTimesheetAction(formData: FormData) {
       totalHours,
       hourlyRate,
       timesheetKey,
+      hoursAdjustmentNote: hoursAdjustmentNoteRaw,
+      resetToTimesheet,
+      actorEmployeeId: actor.authCtx.employeeId,
       actor: {
         userId: actor.userId,
         email: actor.email,

@@ -673,15 +673,29 @@ export interface PayrollTimesheetBlocker {
   employeeNo: string;
   submissionId?: string;
   submissionTitle?: string;
+  submissionStatus?: TimesheetStatus;
   totalHours?: number;
   reason: "MISSING_TIMESHEET" | "PENDING_APPROVAL";
-  pendingReviewers: string[]; // Daftar nama atasan yang belum ACC
+  pendingReviewers: string[]; // Daftar nama penilai yang belum menyetujui
 }
 
 /**
  * Validasi timesheet freelance sebelum kalkulasi payroll periode tertentu
  */
-export async function getTimesheetValidationForPayroll(year: number, month: number) {
+export async function getTimesheetValidationForPayroll(
+  year: number,
+  month: number,
+  kind: "REGULAR" | "THR" = "REGULAR",
+) {
+  if (kind !== "REGULAR") {
+    return {
+      canProceed: true,
+      totalHourlyEmployees: 0,
+      approvedTimesheetsCount: 0,
+      blockers: [],
+    };
+  }
+
   // 1. Ambil seluruh pegawai aktif yang memiliki kontrak aktif bertipe wageType: HOURLY
   const hourlyEmployees = await prisma.employee.findMany({
     where: {
@@ -715,13 +729,14 @@ export async function getTimesheetValidationForPayroll(year: number, month: numb
     };
   }
 
-  // 2. Ambil seluruh pengajuan timesheet untuk periode bulan & tahun ini
+  // 2. Ambil seluruh pengajuan timesheet untuk periode bulan & tahun ini terurut deterministik (terbaru lebih dulu)
   const submissions = await prisma.timesheetSubmission.findMany({
     where: {
       periodYear: year,
       periodMonth: month,
       employeeId: { in: hourlyEmployees.map((e) => e.id) },
     },
+    orderBy: [{ submittedAt: "desc" }],
     include: {
       reviewers: {
         include: {
@@ -733,27 +748,35 @@ export async function getTimesheetValidationForPayroll(year: number, month: numb
     },
   });
 
-  const submissionMap = new Map<string, (typeof submissions)[0]>();
+  // Kelompokkan per pegawai & pilih pengajuan paling relevan secara deterministik:
+  // Prioritas: APPROVED terbaru -> aktif (PENDING / IN_REVIEW / REVISION_REQUESTED) terbaru -> REJECTED terbaru
+  const groupedByEmployee = new Map<string, typeof submissions>();
   for (const s of submissions) {
-    submissionMap.set(s.employeeId, s);
+    const arr = groupedByEmployee.get(s.employeeId) ?? [];
+    arr.push(s);
+    groupedByEmployee.set(s.employeeId, arr);
   }
 
   const blockers: PayrollTimesheetBlocker[] = [];
   let approvedCount = 0;
 
   for (const emp of hourlyEmployees) {
-    const sub = submissionMap.get(emp.id);
+    const list = groupedByEmployee.get(emp.id) ?? [];
+    const approvedSub = list.find((s) => s.status === "APPROVED");
+    if (approvedSub) {
+      approvedCount++;
+      continue;
+    }
 
-    if (!sub) {
-      blockers.push({
-        employeeId: emp.id,
-        employeeName: emp.fullName,
-        employeeNo: emp.employeeNo,
-        reason: "MISSING_TIMESHEET",
-        pendingReviewers: [],
-      });
-    } else if (sub.status !== "APPROVED") {
-      const pendingNames = sub.reviewers
+    const activeSub = list.find(
+      (s) =>
+        s.status === "PENDING" ||
+        s.status === "IN_REVIEW" ||
+        s.status === "REVISION_REQUESTED",
+    );
+
+    if (activeSub) {
+      const pendingNames = activeSub.reviewers
         .filter((r) => r.status !== "APPROVED")
         .map((r) => r.reviewer.fullName);
 
@@ -761,15 +784,27 @@ export async function getTimesheetValidationForPayroll(year: number, month: numb
         employeeId: emp.id,
         employeeName: emp.fullName,
         employeeNo: emp.employeeNo,
-        submissionId: sub.id,
-        submissionTitle: sub.title,
-        totalHours: Number(sub.totalHours),
+        submissionId: activeSub.id,
+        submissionTitle: activeSub.title,
+        submissionStatus: activeSub.status,
+        totalHours: Number(activeSub.totalHours),
         reason: "PENDING_APPROVAL",
         pendingReviewers: pendingNames,
       });
-    } else {
-      approvedCount++;
+      continue;
     }
+
+    const rejectedSub = list.find((s) => s.status === "REJECTED");
+    blockers.push({
+      employeeId: emp.id,
+      employeeName: emp.fullName,
+      employeeNo: emp.employeeNo,
+      submissionId: rejectedSub?.id,
+      submissionTitle: rejectedSub?.title,
+      submissionStatus: rejectedSub?.status,
+      reason: "MISSING_TIMESHEET",
+      pendingReviewers: [],
+    });
   }
 
   return {

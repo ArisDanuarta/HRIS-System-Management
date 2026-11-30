@@ -377,7 +377,8 @@ export async function getEmployeeMonthlyAttendanceOverview(
     rawAttendances,
     rawHolidays,
     rawLeaves,
-    rawTimesheets,
+    rawApprovedEntries,
+    rawLegacySpreadsheets,
     leaveBalances,
     workSchedule,
   ] = await Promise.all([
@@ -412,12 +413,26 @@ export async function getEmployeeMonthlyAttendanceOverview(
       },
       orderBy: { startDate: "asc" },
     }),
+    prisma.timesheetEntry.findMany({
+      where: {
+        employeeId,
+        workDate: {
+          gte: startDate,
+          lte: endDate,
+        },
+        submission: {
+          status: "APPROVED",
+        },
+      },
+      select: { durationMinutes: true },
+    }),
     prisma.timesheetSubmission.findMany({
       where: {
         employeeId,
         periodYear: safeYear,
         periodMonth: safeMonth,
         status: "APPROVED",
+        source: "SPREADSHEET",
       },
       select: { totalHours: true },
     }),
@@ -494,9 +509,16 @@ export async function getEmployeeMonthlyAttendanceOverview(
     };
   });
 
-  const timesheetTotalHours = rawTimesheets.reduce(
+  const approvedEntryMinutes = rawApprovedEntries.reduce(
+    (acc, entry) => acc + entry.durationMinutes,
+    0,
+  );
+  const legacySpreadsheetHours = rawLegacySpreadsheets.reduce(
     (acc, ts) => acc + Number(ts.totalHours),
     0,
+  );
+  const timesheetTotalHours = Number(
+    (approvedEntryMinutes / 60 + legacySpreadsheetHours).toFixed(2),
   );
 
   const totalEffectiveAttended = presentCount + lateCount + wfhCount;

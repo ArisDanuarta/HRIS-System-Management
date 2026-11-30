@@ -49,6 +49,16 @@ export interface MyPayslipDetail {
   terRate?: number | null;
   wageType: string;
   totalHours: number | null;
+  originalTotalHours?: number | null;
+  hoursAdjusted?: boolean;
+  hoursAdjustmentNote?: string | null;
+  timesheetSource?: "SPREADSHEET" | "ENTRY" | null;
+  timesheetDailySummaries?: {
+    workDate: string;
+    durationMinutes: number;
+    projectTag: string | null;
+    description: string;
+  }[];
   hourlyRate: number | null;
   employee: {
     id: string;
@@ -244,6 +254,44 @@ export async function getMyPayslipDetail(
 
   const setting = await getPayrollSettings().catch(() => null);
 
+  let timesheetSource: "SPREADSHEET" | "ENTRY" | null = null;
+  let timesheetDailySummaries: MyPayslipDetail["timesheetDailySummaries"] = [];
+
+  if (p.wageType === "HOURLY" && p.period.kind === "REGULAR") {
+    const linkedTs = await prisma.timesheetSubmission.findFirst({
+      where: p.timesheetSubmissionId
+        ? { id: p.timesheetSubmissionId }
+        : {
+            employeeId: p.employeeId,
+            periodYear: p.period.year,
+            periodMonth: p.period.month,
+            status: "APPROVED",
+          },
+      orderBy: [{ submittedAt: "desc" }],
+      select: {
+        source: true,
+        entries: {
+          select: {
+            workDate: true,
+            durationMinutes: true,
+            projectTag: true,
+            description: true,
+          },
+          orderBy: [{ workDate: "asc" }, { startMinute: "asc" }],
+        },
+      },
+    });
+    if (linkedTs) {
+      timesheetSource = linkedTs.source;
+      timesheetDailySummaries = linkedTs.entries.map((e) => ({
+        workDate: e.workDate.toISOString().slice(0, 10),
+        durationMinutes: e.durationMinutes,
+        projectTag: e.projectTag,
+        description: e.description,
+      }));
+    }
+  }
+
   // Masking nomor rekening: tampilkan hanya 4 digit terakhir
   let bankAccountMasked = "-";
   if (p.employee.bankAccountEnc) {
@@ -292,6 +340,11 @@ export async function getMyPayslipDetail(
     terRate: p.terRate ? Number(p.terRate) : null,
     wageType: p.wageType,
     totalHours: p.totalHours ? Number(p.totalHours) : null,
+    originalTotalHours: p.originalTotalHours ? Number(p.originalTotalHours) : null,
+    hoursAdjusted: p.hoursAdjusted,
+    hoursAdjustmentNote: p.hoursAdjustmentNote,
+    timesheetSource,
+    timesheetDailySummaries,
     hourlyRate: p.hourlyRate ? Number(p.hourlyRate) : null,
     employee: {
       id: p.employee.id,

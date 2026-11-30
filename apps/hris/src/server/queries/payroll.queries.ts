@@ -146,7 +146,7 @@ export async function getPayrollPeriodById(periodId: string) {
   );
   const totalNet = period.payslips.reduce((acc, curr) => acc + Number(curr.netAmount), 0);
 
-  // Ambil data approval timesheet yang terhubung dengan periode ini
+  // Ambil data persetujuan timesheet yang terhubung dengan periode ini
   const approvedTimesheets = await prisma.timesheetSubmission.findMany({
     where: {
       OR: [
@@ -158,6 +158,7 @@ export async function getPayrollPeriodById(periodId: string) {
         },
       ],
     },
+    orderBy: [{ submittedAt: "desc" }],
     include: {
       reviewers: {
         where: { status: "APPROVED" },
@@ -165,9 +166,23 @@ export async function getPayrollPeriodById(periodId: string) {
           reviewer: { select: { fullName: true } },
         },
       },
+      entries: {
+        select: {
+          workDate: true,
+          durationMinutes: true,
+          projectTag: true,
+          description: true,
+        },
+        orderBy: [{ workDate: "asc" }, { startMinute: "asc" }],
+      },
     },
   });
-  const tsMap = new Map(approvedTimesheets.map((ts) => [ts.employeeId, ts]));
+  const tsMap = new Map<string, (typeof approvedTimesheets)[number]>();
+  for (const ts of approvedTimesheets) {
+    if (!tsMap.has(ts.employeeId)) {
+      tsMap.set(ts.employeeId, ts);
+    }
+  }
 
   const formattedPayslips = period.payslips.map((p) => {
     const matchedTs = tsMap.get(p.employeeId);
@@ -175,9 +190,18 @@ export async function getPayrollPeriodById(periodId: string) {
       ? {
           id: matchedTs.id,
           status: matchedTs.status,
+          source: matchedTs.source,
+          spreadsheetUrl: matchedTs.spreadsheetUrl,
+          totalMinutes: matchedTs.totalMinutes,
           approvedAt: matchedTs.approvedAt ? matchedTs.approvedAt.toISOString() : null,
           reviewers: matchedTs.reviewers.map((r) => r.reviewer.fullName),
           title: matchedTs.title,
+          entries: matchedTs.entries.map((e) => ({
+            workDate: e.workDate.toISOString().slice(0, 10),
+            durationMinutes: e.durationMinutes,
+            projectTag: e.projectTag,
+            description: e.description,
+          })),
         }
       : null;
 
@@ -199,6 +223,10 @@ export async function getPayrollPeriodById(periodId: string) {
       terRate: p.terRate ? Number(p.terRate) : null,
       wageType: p.wageType,
       totalHours: p.totalHours ? Number(p.totalHours) : null,
+      originalTotalHours: p.originalTotalHours ? Number(p.originalTotalHours) : null,
+      hoursAdjusted: p.hoursAdjusted,
+      hoursAdjustmentNote: p.hoursAdjustmentNote,
+      timesheetSubmissionId: p.timesheetSubmissionId,
       hourlyRate: p.hourlyRate ? Number(p.hourlyRate) : null,
       timesheetKey: p.timesheetKey,
       timesheetApproval,
@@ -235,7 +263,11 @@ export async function getPayrollPeriodById(periodId: string) {
     };
   });
 
-  const timesheetValidation = await getTimesheetValidationForPayroll(period.year, period.month);
+  const timesheetValidation = await getTimesheetValidationForPayroll(
+    period.year,
+    period.month,
+    period.kind,
+  );
 
   return {
     id: period.id,
@@ -373,23 +405,35 @@ export async function getPayslipById(payslipId: string) {
   if (!p) return null;
 
   const approvedTs = await prisma.timesheetSubmission.findFirst({
-    where: {
-      employeeId: p.employeeId,
-      OR: [
-        { payrollPeriodId: p.periodId },
-        {
-          periodYear: p.period.year,
-          periodMonth: p.period.month,
-          status: "APPROVED",
+    where: p.timesheetSubmissionId
+      ? { id: p.timesheetSubmissionId }
+      : {
+          employeeId: p.employeeId,
+          OR: [
+            { payrollPeriodId: p.periodId },
+            {
+              periodYear: p.period.year,
+              periodMonth: p.period.month,
+              status: "APPROVED",
+            },
+          ],
         },
-      ],
-    },
+    orderBy: [{ submittedAt: "desc" }],
     include: {
       reviewers: {
         where: { status: "APPROVED" },
         include: {
           reviewer: { select: { fullName: true } },
         },
+      },
+      entries: {
+        select: {
+          workDate: true,
+          durationMinutes: true,
+          projectTag: true,
+          description: true,
+        },
+        orderBy: [{ workDate: "asc" }, { startMinute: "asc" }],
       },
     },
   });
@@ -398,9 +442,18 @@ export async function getPayslipById(payslipId: string) {
     ? {
         id: approvedTs.id,
         status: approvedTs.status,
+        source: approvedTs.source,
+        spreadsheetUrl: approvedTs.spreadsheetUrl,
+        totalMinutes: approvedTs.totalMinutes,
         approvedAt: approvedTs.approvedAt ? approvedTs.approvedAt.toISOString() : null,
         reviewers: approvedTs.reviewers.map((r) => r.reviewer.fullName),
         title: approvedTs.title,
+        entries: approvedTs.entries.map((e) => ({
+          workDate: e.workDate.toISOString().slice(0, 10),
+          durationMinutes: e.durationMinutes,
+          projectTag: e.projectTag,
+          description: e.description,
+        })),
       }
     : null;
 
@@ -418,6 +471,10 @@ export async function getPayslipById(payslipId: string) {
     netAmount: Number(p.netAmount),
     wageType: p.wageType,
     totalHours: p.totalHours ? Number(p.totalHours) : null,
+    originalTotalHours: p.originalTotalHours ? Number(p.originalTotalHours) : null,
+    hoursAdjusted: p.hoursAdjusted,
+    hoursAdjustmentNote: p.hoursAdjustmentNote,
+    timesheetSubmissionId: p.timesheetSubmissionId,
     hourlyRate: p.hourlyRate ? Number(p.hourlyRate) : null,
     timesheetKey: p.timesheetKey,
     timesheetApproval,

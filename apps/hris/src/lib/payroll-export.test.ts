@@ -25,6 +25,9 @@ vi.mock("@pspk/db", () => ({
     payrollSetting: {
       findFirst: vi.fn(),
     },
+    timesheetSubmission: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
   },
 }));
 
@@ -177,6 +180,56 @@ describe("generatePayrollExcelExport", () => {
     // Verifikasi Sheet 3: Ringkasan Eksekutif
     const wsSummary = wb.getWorksheet("Ringkasan Eksekutif");
     expect(wsSummary).toBeDefined();
+  });
+
+  it("harus menyertakan sheet Rincian Jam Harian jika ada pegawai dengan timesheet ENTRY", async () => {
+    vi.mocked(prisma.payrollSetting.findFirst).mockResolvedValue({
+      institutionName: "PSPK",
+    } as never);
+    vi.mocked(prisma.payrollPeriod.findUnique).mockResolvedValue({
+      id: "period-entry",
+      year: 2026,
+      month: 11,
+      kind: "REGULAR",
+      status: "APPROVED",
+      cutoffDate: null,
+      lockedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      payslips: [],
+    } as never);
+    vi.mocked(prisma.timesheetSubmission.findMany).mockResolvedValue([
+      {
+        id: "ts-1",
+        employee: { employeeNo: "PSPK-099", fullName: "Rina Catatan Harian" },
+        title: "Timesheet November 2026",
+        totalMinutes: 510,
+        entries: [
+          {
+            workDate: new Date("2026-11-10T00:00:00Z"),
+            durationMinutes: 270,
+            projectTag: "Riset PAUD",
+            description: "Analisis data survei daerah",
+          },
+          {
+            workDate: new Date("2026-11-11T00:00:00Z"),
+            durationMinutes: 240,
+            projectTag: null,
+            description: "Rapat koordinasi tim",
+          },
+        ],
+      },
+    ] as never);
+
+    const res = await generatePayrollExcelExport("period-entry");
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(res.base64, "base64") as unknown as ExcelJS.Buffer);
+
+    const wsDaily = wb.getWorksheet("Rincian Jam Harian");
+    expect(wsDaily).toBeDefined();
+    expect(wsDaily!.getRow(5).getCell(2).value).toBe("PSPK-099");
+    expect(wsDaily!.getRow(5).getCell(3).value).toBe("Rina Catatan Harian");
+    expect(wsDaily!.getRow(5).getCell(6).value).toBe(4.5);
   });
 
   it("harus throw error jika periode tidak ditemukan", async () => {
