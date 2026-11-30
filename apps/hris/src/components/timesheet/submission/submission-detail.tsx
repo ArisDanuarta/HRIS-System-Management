@@ -48,18 +48,19 @@ export function SubmissionDetailDrawer({
 }: SubmissionDetailDrawerProps) {
   const [detail, setDetail] = useState<TimesheetSubmissionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const loading = loadedId !== submissionId;
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
     loadTimesheetSubmissionDetailAction(submissionId).then((res) => {
       if (!active) return;
-      setLoading(false);
+      setLoadedId(submissionId);
       if (res.ok) {
         setDetail(res.data);
+        setError(null);
       } else {
+        setDetail(null);
         setError(res.error);
       }
     });

@@ -54,12 +54,16 @@ export function SubmitTimesheetModal({
   resubmitItem,
 }: SubmitTimesheetModalProps) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
-
   const isResubmit = Boolean(resubmitItem);
   const initialYear = resubmitItem?.periodYear ?? initialPreview.period.payrollYear;
   const initialMonth = resubmitItem?.periodMonth ?? initialPreview.period.payrollMonth;
+  const needsResubmitPreview =
+    isResubmit &&
+    (initialYear !== initialPreview.period.payrollYear ||
+      initialMonth !== initialPreview.period.payrollMonth);
+
+  const [isPending, startTransition] = useTransition();
+  const [isLoadingPreview, setIsLoadingPreview] = useState(needsResubmitPreview);
 
   const [selectedYear, setSelectedYear] = useState(initialYear);
   const [selectedMonth, setSelectedMonth] = useState(initialMonth);
@@ -79,35 +83,30 @@ export function SubmitTimesheetModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-    const yr = resubmitItem?.periodYear ?? initialPreview.period.payrollYear;
-    const mo = resubmitItem?.periodMonth ?? initialPreview.period.payrollMonth;
-    setSelectedYear(yr);
-    setSelectedMonth(mo);
-    setPreview(initialPreview);
-    setTitle(
-      resubmitItem?.title ?? `Timesheet ${MONTH_NAMES_ID[(mo || 1) - 1]} ${yr}`,
-    );
-    setDescription(resubmitItem?.description ?? "");
-    setSelectedReviewerIds(
-      resubmitItem
-        ? resubmitItem.reviewers.map((r) => r.reviewerId)
-        : eligibleReviewers.filter((r) => r.isDirectManager).map((r) => r.id),
-    );
-    setErrorMsg(null);
-    setReviewerSearch("");
-
+    if (!isOpen || !resubmitItem) return;
     if (
-      resubmitItem &&
-      (yr !== initialPreview.period.payrollYear || mo !== initialPreview.period.payrollMonth)
+      selectedYear === initialPreview.period.payrollYear &&
+      selectedMonth === initialPreview.period.payrollMonth
     ) {
-      setIsLoadingPreview(true);
-      loadTimesheetPeriodPreviewAction(yr, mo).then((res) => {
-        setIsLoadingPreview(false);
-        if (res.ok) setPreview(res.data);
-      });
+      return;
     }
-  }, [isOpen, resubmitItem, initialPreview, eligibleReviewers]);
+    let active = true;
+    loadTimesheetPeriodPreviewAction(selectedYear, selectedMonth).then((res) => {
+      if (!active) return;
+      setIsLoadingPreview(false);
+      if (res.ok) setPreview(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    isOpen,
+    resubmitItem,
+    selectedYear,
+    selectedMonth,
+    initialPreview.period.payrollYear,
+    initialPreview.period.payrollMonth,
+  ]);
 
   if (!isOpen) return null;
 

@@ -257,17 +257,20 @@ export function TimesheetView({
       )}
 
       {/* Modal Ajukan / Ajukan Ulang Timesheet v2 */}
-      <SubmitTimesheetModal
-        isOpen={modalOpen}
-        onClose={() => {
-          setModalOpen(false);
-          setResubmitItem(null);
-        }}
-        availablePeriods={availablePeriods}
-        initialPreview={periodPreview}
-        eligibleReviewers={eligibleReviewers}
-        resubmitItem={resubmitItem}
-      />
+      {modalOpen && (
+        <SubmitTimesheetModal
+          key={resubmitItem?.id ?? `new-${periodPreview.period.payrollYear}-${periodPreview.period.payrollMonth}`}
+          isOpen={modalOpen}
+          onClose={() => {
+            setModalOpen(false);
+            setResubmitItem(null);
+          }}
+          availablePeriods={availablePeriods}
+          initialPreview={periodPreview}
+          eligibleReviewers={eligibleReviewers}
+          resubmitItem={resubmitItem}
+        />
+      )}
 
       {/* Modal Edit Entri (Hari Ini & Riwayat) */}
       {editingEntry && (

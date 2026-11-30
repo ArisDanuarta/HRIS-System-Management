@@ -294,6 +294,7 @@ export function SubmissionTable({ submissions, onResubmit }: SubmissionTableProp
       {/* Detail Drawer / Modal */}
       {detailSubmissionId && (
         <SubmissionDetailDrawer
+          key={detailSubmissionId}
           submissionId={detailSubmissionId}
           onClose={() => setDetailSubmissionId(null)}
           onRequestResubmit={(item) => {
