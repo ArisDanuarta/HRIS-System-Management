@@ -1103,6 +1103,7 @@ export async function seedDummyData(prisma: PrismaClient) {
           periodYear: ts.year,
           title: ts.title,
           spreadsheetUrl: `https://docs.google.com/spreadsheets/d/sample-pspk-timesheet-${ts.month}-${ts.year}`,
+          source: "SPREADSHEET",
           totalHours: ts.hours,
           status: ts.status,
           approvedAt: ts.status === "APPROVED" ? new Date(`2026-${nextMonthStr}-02T08:00:00.000Z`) : null,
@@ -1118,7 +1119,7 @@ export async function seedDummyData(prisma: PrismaClient) {
             reviewerId: jodyEmp.id,
             status: ts.status === "APPROVED" ? "APPROVED" : ts.status === "REVISION_REQUESTED" ? "REJECTED" : "PENDING",
             notes: ts.status === "REVISION_REQUESTED" ? "Mohon cantumkan rincian nomor ID responden wawancara pada tab log harian." : "Jam kerja telah terverifikasi dan sesuai deliverables proyek.",
-            reviewedAt: ts.status !== "PENDING" ? new Date(`2026-${nextMonthStr}-02T08:00:00.000Z`) : null,
+            actionAt: ts.status !== "PENDING" ? new Date(`2026-${nextMonthStr}-02T08:00:00.000Z`) : null,
           },
         });
       }

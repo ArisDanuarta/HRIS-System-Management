@@ -119,6 +119,7 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
       const created = await tx.timesheetSubmission.create({
         data: {
           employeeId: actor.employeeId,
+          source: "SPREADSHEET",
           periodMonth: validated.periodMonth,
           periodYear: validated.periodYear,
           title: validated.title,
@@ -435,7 +436,6 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
         data: {
           status: newReviewerStatus,
           notes: validated.notes?.trim() || null,
-          reviewedAt: now,
           actionAt: now,
         },
       });

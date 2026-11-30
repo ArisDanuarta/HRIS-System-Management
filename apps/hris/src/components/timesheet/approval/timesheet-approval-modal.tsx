@@ -30,9 +30,8 @@ export interface ReviewerInfo {
   reviewerName: string;
   reviewerPosition: string;
   reviewerDepartment: string;
-  status: "PENDING" | "IN_REVIEW" | "APPROVED" | "REJECTED";
+  status: "PENDING" | "IN_REVIEW" | "APPROVED" | "REVISION_REQUESTED" | "REJECTED" | "WITHDRAWN";
   notes?: string | null;
-  reviewedAt?: string | null;
   actionAt?: string | null;
 }
 
@@ -49,7 +48,7 @@ export interface TimesheetApprovalItem {
   spreadsheetUrl: string;
   totalHours: number;
   description?: string | null;
-  status: "PENDING" | "IN_REVIEW" | "APPROVED" | "REVISION_REQUESTED" | "REJECTED";
+  status: "PENDING" | "IN_REVIEW" | "APPROVED" | "REVISION_REQUESTED" | "REJECTED" | "WITHDRAWN";
   submittedAt: string;
   approvedAt?: string | null;
   reviewers: ReviewerInfo[];

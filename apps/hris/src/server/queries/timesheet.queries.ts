@@ -8,7 +8,6 @@ export interface TimesheetReviewerSummary {
   reviewerDepartment: string;
   status: ReviewerStatus;
   notes: string | null;
-  reviewedAt: string | null;
   actionAt: string | null;
 }
 
@@ -98,7 +97,7 @@ export async function getTimesheetSubmissionsByEmployee(
     periodMonth: s.periodMonth,
     periodYear: s.periodYear,
     title: s.title,
-    spreadsheetUrl: s.spreadsheetUrl,
+    spreadsheetUrl: s.spreadsheetUrl ?? "",
     totalHours: Number(s.totalHours),
     description: s.description,
     status: s.status,
@@ -113,7 +112,6 @@ export async function getTimesheetSubmissionsByEmployee(
       reviewerDepartment: r.reviewer.currentDepartment?.name || "PSPK",
       status: r.status,
       notes: r.notes,
-      reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
       actionAt: r.actionAt ? r.actionAt.toISOString() : null,
     })),
   }));
@@ -222,7 +220,7 @@ export async function getTimesheetSubmissionsForReviewer(
       periodMonth: s.periodMonth,
       periodYear: s.periodYear,
       title: s.title,
-      spreadsheetUrl: s.spreadsheetUrl,
+      spreadsheetUrl: s.spreadsheetUrl ?? "",
       totalHours: Number(s.totalHours),
       description: s.description,
       status: s.status,
@@ -239,7 +237,6 @@ export async function getTimesheetSubmissionsForReviewer(
         reviewerDepartment: r.reviewer.currentDepartment?.name || "PSPK",
         status: r.status,
         notes: r.notes,
-        reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
         actionAt: r.actionAt ? r.actionAt.toISOString() : null,
       })),
     };
@@ -334,7 +331,6 @@ export async function getTimesheetSubmissionDetail(submissionId: string) {
       reviewerDepartment: r.reviewer.currentDepartment?.name || "PSPK",
       status: r.status,
       notes: r.notes,
-      reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
       actionAt: r.actionAt ? r.actionAt.toISOString() : null,
     })),
   };
