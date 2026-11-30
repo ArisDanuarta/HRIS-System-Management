@@ -114,6 +114,44 @@ export const updateSystemPreferencesSchema = z.object({
     .max(10080, "Masa aktif sesi maksimal 10080 menit (7 hari)"),
 });
 
+/**
+ * Skema Validasi Pengaturan Timesheet Per Jam
+ */
+export const updateTimesheetSettingsSchema = z.object({
+  cutoffDay: z.coerce
+    .number()
+    .int("Tanggal cutoff harus berupa bilangan bulat")
+    .min(1, "Tanggal cutoff minimal tanggal 1")
+    .max(28, "Tanggal cutoff maksimal tanggal 28"),
+  backdateDays: z.coerce
+    .number()
+    .int("Batas isi mundur harus berupa bilangan bulat")
+    .min(0, "Batas isi mundur minimal 0 hari")
+    .max(30, "Batas isi mundur maksimal 30 hari"),
+  maxAttachmentsPerEntry: z.coerce
+    .number()
+    .int("Maksimal lampiran harus berupa bilangan bulat")
+    .min(1, "Maksimal lampiran per entri minimal 1")
+    .max(20, "Maksimal lampiran per entri maksimal 20"),
+  maxAttachmentMb: z.coerce
+    .number()
+    .int("Batas ukuran lampiran harus berupa bilangan bulat")
+    .min(1, "Ukuran maksimal lampiran minimal 1 MB")
+    .max(50, "Ukuran maksimal lampiran maksimal 50 MB"),
+  timezone: z
+    .string()
+    .trim()
+    .min(1, "Zona waktu wajib dipilih")
+    .refine((tz) => {
+      try {
+        new Intl.DateTimeFormat("en-CA", { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Zona waktu IANA tidak valid (contoh: Asia/Jakarta)."),
+});
+
 export type CreateDocumentCategoryInput = z.input<typeof createDocumentCategorySchema>;
 export type UpdateDocumentCategoryInput = z.input<typeof updateDocumentCategorySchema>;
 export type CreateAssetTypeInput = z.input<typeof createAssetTypeSchema>;
@@ -121,3 +159,4 @@ export type UpdateAssetTypeInput = z.input<typeof updateAssetTypeSchema>;
 export type CreateAssetLocationInput = z.input<typeof createAssetLocationSchema>;
 export type UpdateAssetLocationInput = z.input<typeof updateAssetLocationSchema>;
 export type UpdateSystemPreferencesInput = z.input<typeof updateSystemPreferencesSchema>;
+export type UpdateTimesheetSettingsInput = z.input<typeof updateTimesheetSettingsSchema>;

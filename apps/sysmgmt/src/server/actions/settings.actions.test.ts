@@ -9,6 +9,7 @@ import {
   createAssetLocationAction,
   deleteAssetLocationAction,
   updateSystemPreferencesAction,
+  updateTimesheetSettingsAction,
 } from "./settings.actions";
 
 // Mock dependencies
@@ -384,6 +385,64 @@ describe("settings.actions.ts", () => {
           action: "UPDATE",
           entityType: "SystemSetting",
           entityId: "SYSTEM_PREFERENCES",
+        }),
+      );
+    });
+  });
+
+  describe("Pengaturan Timesheet Actions", () => {
+    it("harus menolak cutoffDay di luar rentang 1-28", async () => {
+      const res = await updateTimesheetSettingsAction({
+        cutoffDay: 30,
+        backdateDays: 2,
+        maxAttachmentsPerEntry: 5,
+        maxAttachmentMb: 10,
+        timezone: "Asia/Jakarta",
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("28");
+    });
+
+    it("harus menolak timezone IANA yang tidak valid", async () => {
+      const res = await updateTimesheetSettingsAction({
+        cutoffDay: 20,
+        backdateDays: 2,
+        maxAttachmentsPerEntry: 5,
+        maxAttachmentMb: 10,
+        timezone: "Mars/Olympus",
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("Zona waktu");
+    });
+
+    it("harus berhasil memperbarui pengaturan timesheet dan mencatat audit log", async () => {
+      const { prisma, writeAudit } = await import("@pspk/db");
+
+      vi.mocked(prisma.systemSetting.findMany).mockResolvedValueOnce([
+        { key: "timesheet.cutoff_day", value: "20" },
+        { key: "timesheet.backdate_days", value: "2" },
+        { key: "timesheet.max_attachments_per_entry", value: "5" },
+        { key: "timesheet.max_attachment_mb", value: "10" },
+        { key: "timesheet.timezone", value: "Asia/Jakarta" },
+      ] as never);
+
+      const res = await updateTimesheetSettingsAction({
+        cutoffDay: 25,
+        backdateDays: 3,
+        maxAttachmentsPerEntry: 4,
+        maxAttachmentMb: 15,
+        timezone: "Asia/Jakarta",
+      });
+
+      expect(res.ok).toBe(true);
+      expect(res.data?.cutoffDay).toBe(25);
+      expect(writeAudit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "UPDATE",
+          entityType: "SystemSetting",
+          entityId: "TIMESHEET_SETTINGS",
         }),
       );
     });

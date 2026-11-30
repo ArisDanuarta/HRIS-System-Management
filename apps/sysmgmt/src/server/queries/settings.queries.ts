@@ -1,4 +1,4 @@
-import { prisma, AssetCategory } from "@pspk/db";
+import { prisma, AssetCategory, getTimesheetConfig, type TimesheetConfig } from "@pspk/db";
 
 export interface SerializedDocumentCategory {
   id: string;
@@ -190,6 +190,13 @@ export async function getSystemPreferences(): Promise<SystemPreferencesData> {
     console.error("Gagal memuat preferensi sistem, menggunakan nilai standar:", error);
     return defaultPrefs;
   }
+}
+
+/**
+ * Mengambil konfigurasi modul Timesheet dari database.
+ */
+export async function getTimesheetSettings(): Promise<TimesheetConfig> {
+  return getTimesheetConfig(prisma);
 }
 
 /**

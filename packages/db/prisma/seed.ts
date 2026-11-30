@@ -594,6 +594,53 @@ async function main() {
   }
   console.log(`   ✓ ${defaultPreferences.length} konfigurasi preferensi sistem berhasil disiapkan.`);
 
+  // 14. Seed Konfigurasi Modul Timesheet
+  console.log("⏱️ Menyiapkan konfigurasi default modul Timesheet...");
+  const defaultTimesheetSettings = [
+    {
+      key: "timesheet.cutoff_day",
+      value: "20",
+      description: "Tanggal cutoff akhir periode timesheet bulanan (1-28)",
+    },
+    {
+      key: "timesheet.backdate_days",
+      value: "2",
+      description: "Batas hari pengisian mundur tanpa wajib alasan keterlambatan",
+    },
+    {
+      key: "timesheet.max_attachments_per_entry",
+      value: "5",
+      description: "Jumlah maksimal lampiran bukti per entri harian timesheet",
+    },
+    {
+      key: "timesheet.max_attachment_mb",
+      value: "10",
+      description: "Ukuran maksimal per berkas lampiran bukti timesheet (MB)",
+    },
+    {
+      key: "timesheet.timezone",
+      value: "Asia/Jakarta",
+      description: "Zona waktu standar kantor untuk cutoff, payroll, pengingat, dan audit timesheet",
+    },
+  ];
+
+  for (const tsPref of defaultTimesheetSettings) {
+    await prisma.systemSetting.upsert({
+      where: { key: tsPref.key },
+      update: {
+        description: tsPref.description,
+      },
+      create: {
+        key: tsPref.key,
+        value: tsPref.value,
+        category: "TIMESHEET",
+        description: tsPref.description,
+        updatedBy: "system_seed",
+      },
+    });
+  }
+  console.log(`   ✓ ${defaultTimesheetSettings.length} konfigurasi timesheet berhasil disiapkan.`);
+
   if (process.env.SEED_DEMO === "true") {
     console.log("🚀 Variabel SEED_DEMO=true terdeteksi, menjalankan seeding data dummy...");
     await seedDummyData(prisma);

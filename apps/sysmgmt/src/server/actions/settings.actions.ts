@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { prisma, writeAudit } from "@pspk/db";
+import { prisma, writeAudit, TIMESHEET_SETTING_KEYS, DEFAULT_TIMESHEET_CONFIG } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
@@ -20,6 +20,7 @@ import {
   deleteAssetLocationSchema,
   toggleAssetLocationStatusSchema,
   updateSystemPreferencesSchema,
+  updateTimesheetSettingsSchema,
   CreateDocumentCategoryInput,
   UpdateDocumentCategoryInput,
   CreateAssetTypeInput,
@@ -27,6 +28,7 @@ import {
   CreateAssetLocationInput,
   UpdateAssetLocationInput,
   UpdateSystemPreferencesInput,
+  UpdateTimesheetSettingsInput,
 } from "../schemas/settings.schema";
 
 async function getActorInfo() {
@@ -882,6 +884,133 @@ export async function updateSystemPreferencesAction(rawInput: UpdateSystemPrefer
     return {
       ok: false as const,
       error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat memperbarui preferensi.",
+    };
+  }
+}
+
+// ==========================================
+// 5. ACTION PENGATURAN TIMESHEET PER JAM
+// ==========================================
+
+export async function updateTimesheetSettingsAction(rawInput: UpdateTimesheetSettingsInput) {
+  try {
+    const actor = await getActorInfo();
+    const parsed = updateTimesheetSettingsSchema.safeParse(rawInput);
+
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.issues[0]?.message || "Pengaturan timesheet tidak valid.",
+      };
+    }
+
+    const { cutoffDay, backdateDays, maxAttachmentsPerEntry, maxAttachmentMb, timezone } =
+      parsed.data;
+
+    const settingSpecs = [
+      {
+        key: TIMESHEET_SETTING_KEYS.CUTOFF_DAY,
+        value: String(cutoffDay),
+        defaultValue: String(DEFAULT_TIMESHEET_CONFIG.cutoffDay),
+        description: "Tanggal cutoff akhir periode timesheet bulanan (1-28)",
+      },
+      {
+        key: TIMESHEET_SETTING_KEYS.BACKDATE_DAYS,
+        value: String(backdateDays),
+        defaultValue: String(DEFAULT_TIMESHEET_CONFIG.backdateDays),
+        description: "Batas hari pengisian mundur tanpa wajib alasan keterlambatan",
+      },
+      {
+        key: TIMESHEET_SETTING_KEYS.MAX_ATTACHMENTS_PER_ENTRY,
+        value: String(maxAttachmentsPerEntry),
+        defaultValue: String(DEFAULT_TIMESHEET_CONFIG.maxAttachmentsPerEntry),
+        description: "Jumlah maksimal lampiran bukti per entri harian timesheet",
+      },
+      {
+        key: TIMESHEET_SETTING_KEYS.MAX_ATTACHMENT_MB,
+        value: String(maxAttachmentMb),
+        defaultValue: String(DEFAULT_TIMESHEET_CONFIG.maxAttachmentMb),
+        description: "Ukuran maksimal per berkas lampiran bukti timesheet (MB)",
+      },
+      {
+        key: TIMESHEET_SETTING_KEYS.TIMEZONE,
+        value: timezone,
+        defaultValue: DEFAULT_TIMESHEET_CONFIG.timezone,
+        description: "Zona waktu standar kantor untuk cutoff, payroll, pengingat, dan audit timesheet",
+      },
+    ];
+
+    const oldSettings = await prisma.systemSetting.findMany({
+      where: {
+        key: { in: settingSpecs.map((s) => s.key) },
+      },
+    });
+
+    const oldMap = new Map<string, string>();
+    for (const s of oldSettings) {
+      oldMap.set(s.key, s.value);
+    }
+
+    await prisma.$transaction(
+      settingSpecs.map((spec) =>
+        prisma.systemSetting.upsert({
+          where: { key: spec.key },
+          update: { value: spec.value, updatedBy: actor.email },
+          create: {
+            key: spec.key,
+            value: spec.value,
+            category: "TIMESHEET",
+            description: spec.description,
+            updatedBy: actor.email,
+          },
+        }),
+      ),
+    );
+
+    await writeAudit({
+      actorUserId: actor.userId,
+      actorEmail: actor.email,
+      app: "sysmgmt",
+      action: "UPDATE",
+      entityType: "SystemSetting",
+      entityId: "TIMESHEET_SETTINGS",
+      before: {
+        cutoffDay: oldMap.get(TIMESHEET_SETTING_KEYS.CUTOFF_DAY) ?? String(DEFAULT_TIMESHEET_CONFIG.cutoffDay),
+        backdateDays:
+          oldMap.get(TIMESHEET_SETTING_KEYS.BACKDATE_DAYS) ?? String(DEFAULT_TIMESHEET_CONFIG.backdateDays),
+        maxAttachmentsPerEntry:
+          oldMap.get(TIMESHEET_SETTING_KEYS.MAX_ATTACHMENTS_PER_ENTRY) ??
+          String(DEFAULT_TIMESHEET_CONFIG.maxAttachmentsPerEntry),
+        maxAttachmentMb:
+          oldMap.get(TIMESHEET_SETTING_KEYS.MAX_ATTACHMENT_MB) ??
+          String(DEFAULT_TIMESHEET_CONFIG.maxAttachmentMb),
+        timezone: oldMap.get(TIMESHEET_SETTING_KEYS.TIMEZONE) ?? DEFAULT_TIMESHEET_CONFIG.timezone,
+      },
+      after: {
+        cutoffDay: String(cutoffDay),
+        backdateDays: String(backdateDays),
+        maxAttachmentsPerEntry: String(maxAttachmentsPerEntry),
+        maxAttachmentMb: String(maxAttachmentMb),
+        timezone,
+      },
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+    });
+
+    revalidatePath("/pengaturan");
+
+    return {
+      ok: true as const,
+      data: { cutoffDay, backdateDays, maxAttachmentsPerEntry, maxAttachmentMb, timezone },
+    };
+  } catch (error) {
+    console.error("Gagal memperbarui pengaturan timesheet:", error);
+    return {
+      ok: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Terjadi kesalahan sistem saat memperbarui pengaturan timesheet.",
     };
   }
 }

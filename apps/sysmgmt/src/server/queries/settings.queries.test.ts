@@ -4,6 +4,7 @@ import {
   getAssetTypes,
   getAssetLocations,
   getSystemPreferences,
+  getTimesheetSettings,
   getSettingsStats,
 } from "./settings.queries";
 
@@ -207,6 +208,23 @@ describe("settings.queries.ts", () => {
       expect(stats.nonItAssetTypes).toBe(4);
       expect(stats.totalLocations).toBe(5);
       expect(stats.activeLocations).toBe(5);
+    });
+  });
+
+  describe("getTimesheetSettings", () => {
+    it("harus mengembalikan nilai default timesheet saat tabel kosong", async () => {
+      const { prisma } = await import("@pspk/db");
+      vi.mocked(prisma.systemSetting.findMany).mockResolvedValueOnce([]);
+
+      const result = await getTimesheetSettings();
+
+      expect(result).toEqual({
+        cutoffDay: 20,
+        backdateDays: 2,
+        maxAttachmentsPerEntry: 5,
+        maxAttachmentMb: 10,
+        timezone: "Asia/Jakarta",
+      });
     });
   });
 });
