@@ -8,6 +8,7 @@ import {
   getAssetTypes,
   getAssetLocations,
   getSystemPreferences,
+  getTimesheetSettings,
   getSettingsStats,
 } from "@/server/queries/settings.queries";
 import { SettingsView } from "@/components/settings/settings-view";
@@ -54,13 +55,15 @@ export default async function SettingsPage() {
   }
 
   // Ambil seluruh data master & preferensi secara paralel
-  const [categories, assetTypes, assetLocations, preferences, stats] = await Promise.all([
-    getDocumentCategories({ includeInactive: true }),
-    getAssetTypes({ includeInactive: true }),
-    getAssetLocations({ includeInactive: true }),
-    getSystemPreferences(),
-    getSettingsStats(),
-  ]);
+  const [categories, assetTypes, assetLocations, preferences, timesheetSettings, stats] =
+    await Promise.all([
+      getDocumentCategories({ includeInactive: true }),
+      getAssetTypes({ includeInactive: true }),
+      getAssetLocations({ includeInactive: true }),
+      getSystemPreferences(),
+      getTimesheetSettings(),
+      getSettingsStats(),
+    ]);
 
   return (
     <SettingsView
@@ -68,6 +71,7 @@ export default async function SettingsPage() {
       assetTypes={assetTypes}
       assetLocations={assetLocations}
       preferences={preferences}
+      timesheetSettings={timesheetSettings}
       stats={stats}
       canManage={canManage}
     />

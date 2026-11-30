@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import type { TimesheetConfig } from "@pspk/db";
 import {
   SerializedDocumentCategory,
   SerializedAssetType,
@@ -28,6 +29,7 @@ interface SettingsViewProps {
   assetTypes: SerializedAssetType[];
   assetLocations: SerializedAssetLocation[];
   preferences: SystemPreferencesData;
+  timesheetSettings: TimesheetConfig;
   stats: SettingsStats;
   canManage: boolean;
 }
@@ -37,6 +39,7 @@ export function SettingsView({
   assetTypes,
   assetLocations,
   preferences,
+  timesheetSettings,
   stats,
   canManage,
 }: SettingsViewProps) {
@@ -235,7 +238,11 @@ export function SettingsView({
         )}
 
         {activeTab === "preferences" && (
-          <SettingsPreferencesTab preferences={preferences} canManage={canManage} />
+          <SettingsPreferencesTab
+            preferences={preferences}
+            timesheetSettings={timesheetSettings}
+            canManage={canManage}
+          />
         )}
       </div>
     </div>
