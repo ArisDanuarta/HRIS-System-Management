@@ -4,11 +4,22 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
-import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
+import {
+  prisma,
+  getModuleFlags,
+  isModuleActive,
+  getTimesheetConfig,
+  getAvailableTimesheetPeriods,
+  getTimesheetPeriod,
+  getTodayDateStringInTimeZone,
+} from "@pspk/db";
 import { Clock, Fingerprint, LayoutDashboard, AlertCircle } from "lucide-react";
 import {
   getTimesheetSubmissionsByEmployee,
   getEligibleReviewers,
+  getTimesheetDaySummaries,
+  getTimesheetEntriesByDate,
+  getTimesheetPeriodPreview,
 } from "@/server/queries/timesheet.queries";
 import { TimesheetView } from "@/components/timesheet/timesheet-view";
 import { UnlinkedEmployeeNotice } from "@/components/dashboard/unlinked-employee-notice";
@@ -20,7 +31,9 @@ export const metadata = {
   description: "Pengumpulan dan pelaporan lembar waktu Google Spreadsheet karyawan freelance PSPK",
 };
 
-export default async function TimesheetPage() {
+export default async function TimesheetPage(props: {
+  searchParams?: Promise<{ period?: string }>;
+}) {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
 
@@ -133,13 +146,47 @@ export default async function TimesheetPage() {
     );
   }
 
-  const [timesheetData, eligibleReviewers] = await Promise.all([
-    getTimesheetSubmissionsByEmployee(ctx.employeeId),
-    getEligibleReviewers(ctx.employeeId),
-  ]);
+  const searchParams = await props.searchParams;
+  const config = await getTimesheetConfig(prisma);
+  const todayStr = getTodayDateStringInTimeZone(config.timezone);
+  const availablePeriods = getAvailableTimesheetPeriods(todayStr, config.cutoffDay, 6);
+
+  let selectedPeriod = availablePeriods[0]!;
+  if (searchParams?.period) {
+    const match = /^(\d{4})-(\d{1,2})$/.exec(searchParams.period.trim());
+    if (match) {
+      const py = Number(match[1]);
+      const pm = Number(match[2]);
+      if (pm >= 1 && pm <= 12 && py >= 2020 && py <= 2035) {
+        selectedPeriod = getTimesheetPeriod(py, pm, config.cutoffDay);
+        if (
+          !availablePeriods.some(
+            (p) => p.payrollYear === py && p.payrollMonth === pm,
+          )
+        ) {
+          availablePeriods.unshift(selectedPeriod);
+        }
+      }
+    }
+  }
+
+  const [timesheetData, eligibleReviewers, daySummaries, todayEntries, periodPreview] =
+    await Promise.all([
+      getTimesheetSubmissionsByEmployee(ctx.employeeId),
+      getEligibleReviewers(ctx.employeeId),
+      getTimesheetDaySummaries(ctx.employeeId, selectedPeriod.start, selectedPeriod.end),
+      getTimesheetEntriesByDate(ctx.employeeId, todayStr),
+      getTimesheetPeriodPreview(ctx.employeeId, selectedPeriod),
+    ]);
 
   return (
     <TimesheetView
+      todayStr={todayStr}
+      config={config}
+      availablePeriods={availablePeriods}
+      daySummaries={daySummaries}
+      todayEntries={todayEntries}
+      periodPreview={periodPreview}
       submissions={timesheetData.items}
       stats={timesheetData.stats}
       eligibleReviewers={eligibleReviewers}
