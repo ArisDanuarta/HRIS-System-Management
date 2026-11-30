@@ -62,6 +62,7 @@ interface PeriodDetail {
       employeeNo: string;
       submissionId?: string;
       submissionTitle?: string;
+      submissionStatus?: string;
       totalHours?: number;
       reason: "MISSING_TIMESHEET" | "PENDING_APPROVAL";
       pendingReviewers: string[];
@@ -638,8 +639,8 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 <div className="flex items-center gap-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider">
                     {period.timesheetValidation.canProceed
-                      ? "Timesheet Freelance Terverifikasi (ACC Lengkap)"
-                      : "Peringatan Timesheet Freelance (Belum Selesai ACC)"}
+                      ? "Timesheet Pegawai Per Jam Terverifikasi Lengkap"
+                      : "Menunggu Persetujuan Timesheet Pegawai Per Jam"}
                   </h3>
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -649,31 +650,45 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                     }`}
                   >
                     {period.timesheetValidation.approvedTimesheetsCount} /{" "}
-                    {period.timesheetValidation.totalHourlyEmployees} ACC
+                    {period.timesheetValidation.totalHourlyEmployees} Disetujui
                   </span>
                 </div>
                 <p className="text-xs mt-0.5 text-slate-700">
                   {period.timesheetValidation.canProceed
-                    ? `Seluruh ${period.timesheetValidation.totalHourlyEmployees} staf freelance per jam telah disetujui lembar waktunya oleh atasan proyek. Siap untuk kalkulasi payroll.`
-                    : `Terdapat ${period.timesheetValidation.blockers.length} staf freelance yang timesheet-nya belum disetujui oleh atasan proyek. Kalkulasi payroll massal akan ditahan sampai seluruh atasan memberikan ACC.`}
+                    ? `Seluruh ${period.timesheetValidation.totalHourlyEmployees} pegawai kontrak per jam telah memperoleh persetujuan timesheet dari pimpinan terkait. Periode siap dihitung.`
+                    : `Terdapat ${period.timesheetValidation.blockers.length} pegawai per jam yang timesheet-nya belum disetujui. Kalkulasi massal ditangguhkan sampai seluruh persetujuan selesai.`}
                 </p>
 
-                {/* Rincian Blocker jika belum selesai */}
+                {/* Rincian kendala jika belum selesai */}
                 {!period.timesheetValidation.canProceed && (
                   <div className="mt-2.5 space-y-1">
                     {period.timesheetValidation.blockers.map((b) => (
                       <div
                         key={b.employeeId}
-                        className="text-[11px] bg-white/80 border border-amber-200 px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2"
+                        className="text-[11px] bg-white/80 border border-amber-200 px-2.5 py-1.5 rounded-lg flex flex-wrap items-center justify-between gap-2"
                       >
                         <span className="font-semibold text-slate-800">
                           {b.employeeName} ({b.employeeNo})
                         </span>
-                        <span className="text-amber-800">
-                          {b.reason === "MISSING_TIMESHEET"
-                            ? "Belum mengumpulkan timesheet bulan ini"
-                            : `Menunggu ACC: ${b.pendingReviewers.join(", ")}`}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-amber-800">
+                            {b.reason === "MISSING_TIMESHEET"
+                              ? b.submissionStatus === "REJECTED"
+                                ? "Pengajuan sebelumnya ditolak (menunggu pengajuan ulang)"
+                                : "Belum mengajukan timesheet periode ini"
+                              : b.submissionStatus === "REVISION_REQUESTED"
+                                ? "Sedang dalam tahap revisi oleh pegawai"
+                                : `Menunggu persetujuan: ${b.pendingReviewers.join(", ")}`}
+                          </span>
+                          {b.submissionId && (
+                            <Link
+                              href={`/timesheet/persetujuan/${b.submissionId}`}
+                              className="font-bold text-[#102E50] hover:underline shrink-0"
+                            >
+                              Tinjau
+                            </Link>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -936,14 +951,21 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                     </div>
                   </div>
 
-                  {/* Info Freelance jika HOURLY */}
+                  {/* Info Pegawai Per Jam jika HOURLY */}
                   {p.wageType === "HOURLY" && (
                     <div className="bg-amber-50/70 p-2.5 rounded-lg border border-amber-200/70 text-xs flex flex-col gap-1">
                       <div className="flex items-center justify-between text-amber-900 font-medium">
-                        <span>Jam Kerja: {p.totalHours || 0} Jam</span>
-                        <span>@ {formatRupiah(p.hourlyRate || p.contract?.hourlyRate || 30000)}</span>
+                        <span>
+                          Jam Kerja: {p.totalHours || 0} Jam
+                          {p.hoursAdjusted ? " (Disesuaikan HR)" : ""}
+                        </span>
+                        <span>
+                          {p.hourlyRate || p.contract?.hourlyRate
+                            ? `@ ${formatRupiah(p.hourlyRate || p.contract?.hourlyRate || 0)}`
+                            : "Tarif belum diatur"}
+                        </span>
                       </div>
-                      {p.timesheetKey && (
+                      {p.timesheetApproval?.source !== "ENTRY" && p.timesheetKey && (
                         <div className="pt-1 border-t border-amber-200/50 flex items-center gap-2">
                           {p.timesheetKey.startsWith("http://") || p.timesheetKey.startsWith("https://") ? (
                             <a
@@ -1096,10 +1118,18 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                         {p.wageType === "HOURLY" && (
                           <div className="text-[10px] text-amber-800 font-medium flex items-center gap-1.5 mt-0.5 flex-wrap">
                             <span>
-                              {p.totalHours || 0} jam @{" "}
-                              {formatRupiah(p.hourlyRate || p.contract?.hourlyRate || 30000)}
+                              {p.totalHours || 0} jam{" "}
+                              {p.hourlyRate || p.contract?.hourlyRate
+                                ? `@ ${formatRupiah(p.hourlyRate || p.contract?.hourlyRate || 0)}`
+                                : "(Tarif belum diatur)"}
                             </span>
-                            {p.timesheetKey &&
+                            {p.hoursAdjusted && (
+                              <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 border border-orange-200 font-semibold">
+                                Penyesuaian HR
+                              </span>
+                            )}
+                            {p.timesheetApproval?.source !== "ENTRY" &&
+                              p.timesheetKey &&
                               (p.timesheetKey.startsWith("http://") ||
                               p.timesheetKey.startsWith("https://") ? (
                                 <a

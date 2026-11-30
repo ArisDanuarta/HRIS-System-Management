@@ -398,37 +398,83 @@ export function PayslipPrintableModal({ isOpen, onClose, payslip }: PayslipPrint
 
             {/* Timesheet Work Hours Callout (Khusus PKWT Per Jam) */}
             {payslip.wageType === "HOURLY" && (
-              <div className="payslip-timesheet-callout p-3.5 bg-amber-50/90 rounded-xl border border-amber-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div className="flex items-start sm:items-center gap-2.5 text-amber-900">
-                  <div className="w-6 h-6 rounded-lg bg-amber-200/70 text-amber-800 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-                    <Clock className="w-3.5 h-3.5" />
+              <div className="space-y-2.5">
+                <div className="payslip-timesheet-callout p-3.5 bg-amber-50/90 rounded-xl border border-amber-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="flex items-start sm:items-center gap-2.5 text-amber-900">
+                    <div className="w-6 h-6 rounded-lg bg-amber-200/70 text-amber-800 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                      <Clock className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <span className="font-bold text-amber-950 block sm:inline mr-1">
+                        Dasar Perhitungan Jam Kerja:
+                      </span>
+                      <span className="text-amber-900">
+                        Total jam kerja terhitung sebanyak{" "}
+                        <strong className="font-mono text-[#102E50] font-bold">
+                          {payslip.totalHours ?? 0} Jam
+                        </strong>{" "}
+                        × tarif kontrak{" "}
+                        <strong className="font-mono text-[#102E50] font-bold">
+                          {payslip.hourlyRate ? `${formatRupiah(payslip.hourlyRate)}/jam` : "-"}
+                        </strong>
+                      </span>
+                      {payslip.hoursAdjusted && payslip.hoursAdjustmentNote && (
+                        <p className="text-[11px] text-orange-900 mt-1">
+                          Penyesuaian HR: {payslip.hoursAdjustmentNote}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <span className="font-bold text-amber-950 block sm:inline mr-1">
-                      Dasar Perhitungan Timesheet HR:
-                    </span>
-                    <span className="text-amber-900">
-                      Total jam kerja disetujui sebanyak{" "}
-                      <strong className="font-mono text-[#102E50] font-bold">
-                        {payslip.totalHours ?? 0} Jam
-                      </strong>{" "}
-                      × tarif kontrak{" "}
-                      <strong className="font-mono text-[#102E50] font-bold">
-                        {payslip.hourlyRate ? `${formatRupiah(payslip.hourlyRate)}/jam` : "-"}
-                      </strong>
-                    </span>
-                  </div>
+                  {payslip.totalHours && payslip.hourlyRate && (
+                    <div className="text-right shrink-0 bg-white/80 px-2.5 py-1 rounded-md border border-amber-200">
+                      <span className="text-[10px] text-slate-500 block uppercase font-medium">
+                        Subtotal Jam
+                      </span>
+                      <span className="font-mono font-bold text-sm text-[#102E50]">
+                        {formatRupiah(Math.round(payslip.totalHours * payslip.hourlyRate))}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                {payslip.totalHours && payslip.hourlyRate && (
-                  <div className="text-right shrink-0 bg-white/80 px-2.5 py-1 rounded-md border border-amber-200">
-                    <span className="text-[10px] text-slate-500 block uppercase font-medium">
-                      Subtotal Jam
-                    </span>
-                    <span className="font-mono font-bold text-sm text-[#102E50]">
-                      {formatRupiah(payslip.totalHours * payslip.hourlyRate)}
-                    </span>
-                  </div>
-                )}
+
+                {payslip.timesheetSource === "ENTRY" &&
+                  payslip.timesheetDailySummaries &&
+                  payslip.timesheetDailySummaries.length > 0 && (
+                    <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2 text-[11px]">
+                      <p className="font-bold text-[#102E50]">
+                        Ringkasan Catatan Jam Kerja Harian ({payslip.timesheetDailySummaries.length}{" "}
+                        catatan)
+                      </p>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-slate-200 text-slate-500">
+                              <th className="py-1 pr-3 font-semibold">Tanggal</th>
+                              <th className="py-1 pr-3 font-semibold">Proyek</th>
+                              <th className="py-1 pr-3 font-semibold">Uraian Pekerjaan</th>
+                              <th className="py-1 text-right font-semibold">Durasi</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {payslip.timesheetDailySummaries.map((entry, idx) => (
+                              <tr key={`${entry.workDate}-${idx}`}>
+                                <td className="py-1 pr-3 font-mono whitespace-nowrap text-slate-700">
+                                  {entry.workDate}
+                                </td>
+                                <td className="py-1 pr-3 text-slate-600">
+                                  {entry.projectTag || "-"}
+                                </td>
+                                <td className="py-1 pr-3 text-slate-800">{entry.description}</td>
+                                <td className="py-1 text-right font-mono font-semibold text-[#102E50] whitespace-nowrap">
+                                  {(entry.durationMinutes / 60).toFixed(2).replace(/\.00$/, "")} j
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
               </div>
             )}
 

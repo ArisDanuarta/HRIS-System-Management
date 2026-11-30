@@ -20,11 +20,15 @@ import { updatePayslipTimesheetAction } from "@/server/actions/payroll.actions";
 export interface TimesheetModalPayslip {
   id: string;
   totalHours?: number | null;
+  originalTotalHours?: number | null;
+  hoursAdjusted?: boolean;
+  hoursAdjustmentNote?: string | null;
   hourlyRate?: number | null;
   timesheetKey?: string | null;
   timesheetApproval?: {
     id: string;
     status: string;
+    source?: "SPREADSHEET" | "ENTRY";
     approvedAt: string | null;
     reviewers: string[];
     title?: string | null;
@@ -65,14 +69,24 @@ export function TimesheetInputModal({
       ? payslip.hourlyRate
       : payslip.contract?.hourlyRate && payslip.contract.hourlyRate > 0
         ? payslip.contract.hourlyRate
-        : 30000;
+        : 0;
+
+  const approvedReferenceHours =
+    payslip.originalTotalHours !== null && payslip.originalTotalHours !== undefined
+      ? payslip.originalTotalHours
+      : payslip.timesheetApproval
+        ? (payslip.totalHours ?? 0)
+        : null;
 
   const [totalHours, setTotalHours] = useState<string>(
     payslip.totalHours !== null && payslip.totalHours !== undefined
       ? String(payslip.totalHours)
       : "0",
   );
-  const [hourlyRate, setHourlyRate] = useState<string>(String(defaultRate));
+  const [hourlyRate, setHourlyRate] = useState<string>(defaultRate > 0 ? String(defaultRate) : "");
+  const [hoursAdjustmentNote, setHoursAdjustmentNote] = useState<string>(
+    payslip.hoursAdjustmentNote ?? "",
+  );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -83,6 +97,8 @@ export function TimesheetInputModal({
   const parsedHours = Math.max(0, parseFloat(totalHours) || 0);
   const parsedRate = Math.max(0, parseFloat(hourlyRate) || 0);
   const calculatedTotalPay = Math.round(parsedHours * parsedRate);
+  const requiresAdjustmentNote =
+    approvedReferenceHours !== null && Math.abs(parsedHours - approvedReferenceHours) > 0.001;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,7 +111,14 @@ export function TimesheetInputModal({
     }
 
     if (parsedRate <= 0) {
-      setError("Tarif upah per jam harus lebih dari Rp 0.");
+      setError("Tarif upah per jam belum diatur dan harus lebih dari Rp 0.");
+      return;
+    }
+
+    if (requiresAdjustmentNote && hoursAdjustmentNote.trim().length < 5) {
+      setError(
+        "Alasan penyesuaian jam wajib diisi (minimal 5 karakter) karena berbeda dari jam timesheet yang disetujui.",
+      );
       return;
     }
 
@@ -104,10 +127,35 @@ export function TimesheetInputModal({
       formData.append("payslipId", payslip.id);
       formData.append("totalHours", String(parsedHours));
       formData.append("hourlyRate", String(parsedRate));
+      if (hoursAdjustmentNote.trim()) {
+        formData.append("hoursAdjustmentNote", hoursAdjustmentNote.trim());
+      }
       if (selectedFile) {
         formData.append("timesheetFile", selectedFile);
       }
 
+      const res = await updatePayslipTimesheetAction(formData);
+      if (!res.ok) {
+        setError(res.error);
+      } else {
+        setSuccess(res.message);
+        setTimeout(() => {
+          onClose();
+        }, 1200);
+      }
+    });
+  };
+
+  const handleResetToApproved = () => {
+    setError(null);
+    setSuccess(null);
+    startTransition(async () => {
+      const formData = new FormData();
+      formData.append("payslipId", payslip.id);
+      formData.append("resetToTimesheet", "true");
+      if (parsedRate > 0) {
+        formData.append("hourlyRate", String(parsedRate));
+      }
       const res = await updatePayslipTimesheetAction(formData);
       if (!res.ok) {
         setError(res.error);
@@ -231,7 +279,11 @@ export function TimesheetInputModal({
                     Jam
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">Sesuai rekap baris di spreadsheet</p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {approvedReferenceHours !== null
+                    ? `Jam disetujui pimpinan: ${approvedReferenceHours} jam`
+                    : "Total jam kerja yang akan dibayarkan"}
+                </p>
               </div>
 
               {/* Input Tarif Per Jam */}
@@ -246,7 +298,7 @@ export function TimesheetInputModal({
                     min="1000"
                     value={hourlyRate}
                     onChange={(e) => setHourlyRate(e.target.value)}
-                    placeholder="30000"
+                    placeholder="Isi tarif sesuai kontrak"
                     required
                     className="w-full pl-3 pr-12 py-2 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] text-slate-900"
                   />
@@ -254,9 +306,43 @@ export function TimesheetInputModal({
                     / jam
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">Standar kontrak: Rp 30.000 / jam</p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {defaultRate > 0
+                    ? `Tarif kontrak: ${formatRupiah(defaultRate)} / jam`
+                    : "Tarif per jam belum diatur di kontrak pegawai"}
+                </p>
               </div>
             </div>
+
+            {/* Alasan Penyesuaian HR jika jam berbeda atau sebelumnya pernah disesuaikan */}
+            {(requiresAdjustmentNote || payslip.hoursAdjusted) && (
+              <div className="p-3 rounded-xl bg-orange-50/70 border border-orange-200 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-orange-950">
+                    Alasan Penyesuaian Jam oleh HR{" "}
+                    {requiresAdjustmentNote && <span className="text-rose-600">*</span>}
+                  </label>
+                  {payslip.hoursAdjusted && payslip.timesheetApproval && (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={handleResetToApproved}
+                      className="text-[11px] font-bold text-[#102E50] hover:underline cursor-pointer"
+                    >
+                      Kembalikan ke Jam Disetujui ({approvedReferenceHours} jam)
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  rows={2}
+                  value={hoursAdjustmentNote}
+                  onChange={(e) => setHoursAdjustmentNote(e.target.value)}
+                  required={requiresAdjustmentNote}
+                  placeholder="Contoh: Penyesuaian jam perjalanan dinas yang telah disetujui manajemen..."
+                  className="w-full px-3 py-2 text-xs bg-white border border-orange-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]"
+                />
+              </div>
+            )}
 
             {/* Kotak Kalkulasi Upah */}
             <div className="bg-slate-900 text-white rounded-xl p-3.5 shadow-2xs">
@@ -280,7 +366,7 @@ export function TimesheetInputModal({
             {/* Berkas Timesheet Lampiran */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Lampiran Berkas Timesheet yang Telah Di-acc Lead
+                Verifikasi & Lampiran Timesheet
               </label>
 
               {payslip.timesheetKey && (() => {
@@ -294,10 +380,10 @@ export function TimesheetInputModal({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          Terverifikasi & Di-acc Lead
+                          Telah Disetujui Pimpinan
                         </span>
                         <span className="text-xs font-semibold text-emerald-950">
-                          {isExternal ? "Google Spreadsheet" : "Berkas Tersimpan"}
+                          {isExternal ? "Arsip Spreadsheet" : "Berkas Tersimpan"}
                         </span>
                       </div>
 
@@ -376,7 +462,7 @@ export function TimesheetInputModal({
                       ? selectedFile.name
                       : payslip.timesheetKey
                         ? "Unggah berkas baru untuk mengganti lampiran (Opsional)"
-                        : "Pilih atau Seret Berkas Timesheet yang Sudah Di-acc (PDF / Excel)"}
+                        : "Pilih atau seret berkas pendukung timesheet yang telah disetujui (PDF / Excel)"}
                   </span>
                   <span className="text-[11px] text-slate-400">
                     Format: PDF, XLSX, XLS, CSV (Maksimal 15 MB)
