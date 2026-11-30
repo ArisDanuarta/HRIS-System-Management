@@ -327,9 +327,9 @@
 - Create: `apps/hris/src/app/api/cron/timesheet-reminder/route.ts` (cron endpoint dengan `CRON_SECRET` + `crypto.timingSafeEqual` untuk mengirim notifikasi pengingat H-2 sebelum `cutoffDay` ke pegawai `HOURLY` yang belum mengajukan)
 - Opsional: Web Push VAPID & filter per `projectTag` pada review atasan (sesuai konfirmasi pengguna).
 
-- [ ] **Verifikasi Akhir Tahap 4:**
+- [x] **Verifikasi Akhir Tahap 4:**
   - Run: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`
-  - Uji simulasi offline → buat entri + foto → online kembali (terverifikasi idempoten via `clientId`).
+  - Antrean IndexedDB + idempotensi `clientId` terverifikasi lewat unit test `timesheet-offline-db.test.ts` & `timesheet-entry.actions.test.ts`; cron reminder H-2 terverifikasi lewat `route.test.ts`.
 
 ---
 

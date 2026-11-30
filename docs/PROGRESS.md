@@ -4408,3 +4408,20 @@ pnpm build         # Next.js standalone build
 4. **Verifikasi Tahap 3:**
    - Menambahkan tes pada `payroll.service.test.ts` (5 tes v2 baru), `timesheet-payroll-validation.test.ts` (2 tes), `payroll-export.test.ts` (1 tes sheet harian), dan memperbarui `payroll-revert.test.ts`.
    - Lolos penuh: `pnpm typecheck` (9/9 package), `pnpm lint` (0 error), `pnpm test` (81 file uji, 624 tes lulus 100%), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses).
+
+
+---
+
+## Implementasi Timesheet v2 — Tahap 4: PWA Offline Queue, Timer Kerja, Kategori Proyek, & Pengingat Otomatis (30 November 2026 — Selesai)
+
+1. **Antrean Offline IndexedDB & Integrasi Service Worker (`apps/hris`):**
+   - `apps/hris/src/lib/timesheet-offline-db.ts` & `apps/hris/src/hooks/use-timesheet-offline-sync.ts`: pembungkus IndexedDB (`enqueueOfflineEntry`, `listOfflineEntries`, `updateOfflineEntryStatus`, `removeOfflineEntry`), runner sinkronisasi idempoten via `clientId` (`syncOfflineQueue`) termasuk unggahan lampiran blob setelah catatan kerja tersinkron, serta status *Tersimpan di Perangkat → Sedang Menyinkronkan → Gagal Disinkronkan* (beserta aksi *Sinkronkan Sekarang* / *Hapus*).
+   - `apps/hris/public/sw.js`: diperbarui ke `pspk-hris-cache-v4` dengan caching shell `/timesheet` agar tetap dapat dibuka saat koneksi internet terputus dan listener event Background Sync `pspk-timesheet-sync`.
+   - `apps/hris/src/components/timesheet/timesheet-view.tsx` & `entry/entry-form.tsx`: otomatis mengalihkan penyimpanan catatan kerja & berkas lampiran ke antrean IndexedDB saat perangkat sedang luring atau koneksi putus mendadak saat menyimpan.
+2. **Timer Kerja, Kategori Proyek, & Cron Pengingat H-2 Cutoff:**
+   - `apps/hris/src/components/timesheet/entry/work-timer.tsx` & `entry-form.tsx`: widget **Timer Kerja Langsung** berbasis `localStorage` (*Mulai*, *Jeda*, *Lanjutkan*, *Isi ke Formulir*, *Reset*) beserta saran tag kategori proyek (`<datalist>`).
+   - `apps/hris/src/components/timesheet/approval/submission-review-page.tsx`: filter kategori/proyek (`Semua`, per `projectTag`, dan *Tanpa Kategori*) lengkap dengan total jam per kategori pada halaman tinjauan pimpinan.
+   - `apps/hris/src/app/api/cron/timesheet-reminder/route.ts`: endpoint `POST /api/cron/timesheet-reminder` dengan proteksi `Authorization: Bearer ${CRON_SECRET}` (`crypto.timingSafeEqual`), zona waktu organisasi `getTimesheetConfig`, deteksi H-2 s/d H-0 sebelum cutoff (atau `?force=true`), deduplikasi harian, dan pengiriman notifikasi pengingat khusus pegawai kontrak per jam yang belum mengajukan atau berstatus `REVISION_REQUESTED`.
+3. **Verifikasi Akhir & Kesiapan Seluruh Tahap (Tahap 0–4):**
+   - Menambahkan 3 tes unit antrean offline (`timesheet-offline-db.test.ts`) dan 3 tes endpoint cron (`api/cron/timesheet-reminder/route.test.ts`).
+   - Full Gate Verification: `pnpm typecheck` (9/9 package), `pnpm lint` (0 error), `pnpm test` (**83 file uji, 630 tes lulus 100%**), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses 100%).

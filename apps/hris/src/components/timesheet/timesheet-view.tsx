@@ -192,7 +192,7 @@ export function TimesheetView({
                 <>
                   <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
                   <span>
-                    Perangkat Sedang Luring — Catatan kerja baru disimpan di perangkat Anda.
+                    Koneksi Internet Terputus — Catatan kerja baru akan disimpan di perangkat Anda.
                   </span>
                 </>
               ) : queuedEntries.length > 0 ? (

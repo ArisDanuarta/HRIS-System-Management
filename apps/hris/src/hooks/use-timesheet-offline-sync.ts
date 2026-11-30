@@ -120,11 +120,16 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
   }, [onSynced, reloadQueue]);
 
   useEffect(() => {
-    void reloadQueue().then((items) => {
-      if (items.length > 0 && typeof navigator !== "undefined" && navigator.onLine) {
-        void syncNow();
-      }
-    });
+    let active = true;
+    listOfflineEntries()
+      .then((items) => {
+        if (!active) return;
+        setQueuedEntries(items);
+        if (items.length > 0 && typeof navigator !== "undefined" && navigator.onLine) {
+          void syncNow();
+        }
+      })
+      .catch(() => {});
 
     const handleOnline = () => {
       void syncNow();
@@ -141,12 +146,13 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
     }
 
     return () => {
+      active = false;
       window.removeEventListener("online", handleOnline);
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
     };
-  }, [reloadQueue, syncNow]);
+  }, [syncNow]);
 
   const enqueueEntry = useCallback(
     async (item: OfflineTimesheetQueueItem) => {
