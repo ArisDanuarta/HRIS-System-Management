@@ -1299,7 +1299,7 @@ export function WorkCalendarView({
                 return (
                   <>
                     <div>
-                      <p className="text-xs text-slate-500">Karyawan</p>
+                      <p className="text-xs text-slate-500">Pegawai</p>
                       <p className="text-sm font-bold text-[#102e50] mt-0.5">
                         {selectedLeaveDetail.employee.fullName}
                       </p>

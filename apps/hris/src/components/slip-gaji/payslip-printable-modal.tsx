@@ -224,20 +224,20 @@ export function PayslipPrintableModal({ isOpen, onClose, payslip }: PayslipPrint
             {/* Title Banner */}
             <div className="payslip-title-banner text-center py-2.5 px-4 bg-slate-50/90 rounded-xl border border-slate-200/80">
               <h2 className="text-sm sm:text-base font-bold text-[#102E50] font-serif uppercase tracking-wider">
-                Slip Gaji Karyawan - {periodTitle}
+                Slip Gaji Pegawai - {periodTitle}
               </h2>
               <p className="text-xs text-slate-600 font-medium mt-0.5">Jenis: {kindLabel}</p>
             </div>
 
             {/* Employee & Bank Info Grid (Tabular Aligned Layout) */}
             <div className="payslip-info-grid grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 bg-[#f8fafd] p-4 sm:p-5 rounded-xl border border-[#dee9fc]">
-              {/* Left Column: Data Karyawan */}
+              {/* Left Column: Data Pegawai */}
               <div>
                 <table className="w-full text-xs border-collapse">
                   <tbody>
                     <tr>
                       <td className="py-1 text-slate-500 font-medium whitespace-nowrap align-top w-1">
-                        Nama Karyawan
+                        Nama Pegawai
                       </td>
                       <td className="py-1 px-2 text-slate-400 font-normal align-top w-1">:</td>
                       <td className="py-1 font-bold text-[#102E50] align-top break-words">

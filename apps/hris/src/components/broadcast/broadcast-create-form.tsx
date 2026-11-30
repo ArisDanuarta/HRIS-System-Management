@@ -636,10 +636,10 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
         (e) => e.departmentId && selectedDepartmentIds.includes(e.departmentId),
       );
     } else if (targetScope === "CUSTOM") {
-      label = `${selectedEmployeeIds.length} Karyawan Terpilih`;
+      label = `${selectedEmployeeIds.length} Pegawai Terpilih`;
       source = employees.filter((e) => selectedEmployeeIds.includes(e.id));
     } else {
-      label = "Seluruh Karyawan Aktif";
+      label = "Seluruh Pegawai Aktif";
       source = employees;
     }
 
@@ -1075,7 +1075,7 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-xs text-slate-900">
-                        Seluruh Karyawan Aktif
+                        Seluruh Pegawai Aktif
                       </span>
                       {targetScope === "ALL_EMPLOYEES" && (
                         <Check className="w-4 h-4 text-navy-900" />
@@ -2204,7 +2204,7 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
                 <div className="flex justify-between">
                   <span className="text-slate-500">Total Penerima:</span>
                   <span className="font-bold text-emerald-700 text-sm">
-                    {recipientSummary.count} Orang Karyawan
+                    {recipientSummary.count} Orang Pegawai
                   </span>
                 </div>
                 <div className="pt-2 border-t border-slate-200/60">

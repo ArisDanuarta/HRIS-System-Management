@@ -20,7 +20,7 @@ import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Tata Kelola & Master HR - HRIS PSPK",
+  title: "Tata Kelola & Data Pokok HR - HRIS PSPK",
   description:
     "Pusat konfigurasi terpadu struktur divisi, tipe ikatan kerja, regulasi jadwal kerja & cuti, komponen gaji, dan rekening bank resmi lembaga.",
 };

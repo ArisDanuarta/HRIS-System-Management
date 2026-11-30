@@ -20,7 +20,7 @@ COPY --from=pruner /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
 RUN pnpm --filter @pspk/db generate \
- && pnpm --filter @pspk/${APP} exec next build
+ && NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @pspk/${APP} exec next build
 
 # 3) Runtime minimal
 FROM node:${NODE_VERSION}-alpine AS runner

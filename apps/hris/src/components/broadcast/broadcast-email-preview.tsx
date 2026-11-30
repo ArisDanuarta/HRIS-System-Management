@@ -177,7 +177,7 @@ export function BroadcastEmailPreview({
             </div>
 
             <div className="text-sm font-semibold text-[#102E50]">
-              Halo [Nama Karyawan],
+              Halo [Nama Pegawai],
             </div>
 
             <div

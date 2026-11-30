@@ -871,7 +871,7 @@ export function LeaveSettingsView({
                       className="mt-0.5 text-[#102e50] focus:ring-[#102e50]"
                     />
                     <div>
-                      <span className="font-bold text-sky-700">Khusus Karyawan Laki-laki / Pria</span>
+                      <span className="font-bold text-sky-700">Khusus Pegawai Laki-laki / Pria</span>
                       <p className="text-[11px] text-slate-500">
                         Hanya muncul & dapat diajukan oleh staf pria, contoh: Cuti Istri Melahirkan (Paternity Leave).
                       </p>
@@ -1039,7 +1039,7 @@ export function LeaveSettingsView({
                       className="mt-0.5 text-[#102e50] focus:ring-[#102e50]"
                     />
                     <div>
-                      <span className="font-bold text-sky-700">Khusus Karyawan Laki-laki / Pria</span>
+                      <span className="font-bold text-sky-700">Khusus Pegawai Laki-laki / Pria</span>
                       <p className="text-[11px] text-slate-500">
                         Hanya muncul & dapat diajukan oleh staf pria (misal: Cuti Istri Melahirkan).
                       </p>

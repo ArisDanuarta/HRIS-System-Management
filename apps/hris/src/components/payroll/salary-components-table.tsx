@@ -101,7 +101,7 @@ export function SalaryComponentsTable({
               isEmbedded ? "text-base sm:text-lg" : "text-xl"
             } font-bold text-slate-900 font-serif`}
           >
-            Master Komponen Gaji & Tunjangan
+            Komponen Gaji & Tunjangan
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Kelola formula tunjangan (Earnings) dan potongan (Deductions) standar lembaga PSPK.

@@ -174,7 +174,7 @@ export function ExportProfileModal({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-bold text-[#102E50] font-heading truncate">
-                Ekspor Profil Lengkap Karyawan
+                Ekspor Profil Lengkap Pegawai
               </h3>
               <p className="text-xs text-slate-500 truncate">
                 {employeeName} • <span className="font-mono">NIP: {employeeNo}</span>

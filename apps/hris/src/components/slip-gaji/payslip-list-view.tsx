@@ -83,7 +83,7 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#dee9fc]">
         <div className="flex flex-col">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#74777f] mb-1">
-            <span>Portal Karyawan Mandiri</span>
+            <span>Portal Pegawai Mandiri</span>
             <span className="w-1.5 h-1.5 rounded-full bg-[#f2af3e]" />
             <span>Dokumen Finansial</span>
           </div>

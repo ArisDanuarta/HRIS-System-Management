@@ -257,7 +257,7 @@ export function WorkScheduleSettingsView({ initialSchedule }: WorkScheduleSettin
             </div>
 
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              Karyawan yang melakukan check-in antara pukul{" "}
+              Pegawai yang melakukan check-in antara pukul{" "}
               <strong className="text-slate-800 font-mono">{schedule.workStartTime}</strong> sampai{" "}
               <strong className="text-emerald-700 font-mono">{cutoffTime} WIB</strong> tetap diakui{" "}
               <strong className="text-emerald-700">Tepat Waktu (Hadir)</strong> tanpa potongan.

@@ -570,9 +570,9 @@ export function Step5ReviewConfirm() {
                     onChange={(e) => updateField("accountRole", e.target.value)}
                     className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
                   >
-                    <option value="staff">Staff (Akses Mandiri Karyawan)</option>
+                    <option value="staff">Staff (Akses Mandiri Pegawai)</option>
                     <option value="manager">Manager / Atasan Tim (Approval & Bawahan)</option>
-                    <option value="admin_hr">Admin HR (Manajemen Karyawan Lengkap)</option>
+                    <option value="admin_hr">Admin HR (Manajemen Data Pegawai Lengkap)</option>
                     <option value="admin_it">Admin IT (Pengaturan Teknis & Aset)</option>
                   </select>
                 </div>

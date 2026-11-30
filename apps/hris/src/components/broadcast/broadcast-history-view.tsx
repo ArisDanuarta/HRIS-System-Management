@@ -525,7 +525,7 @@ export function BroadcastHistoryView({
             <option value="ALL_EMPLOYEES">Organisasi (Semua Staf)</option>
             <option value="DEPARTMENT">Per Divisi</option>
             <option value="TEAM">Tim Bawahan</option>
-            <option value="CUSTOM">Karyawan Kustom</option>
+            <option value="CUSTOM">Pilihan Pegawai</option>
           </select>
 
           {/* Category Filter */}
@@ -1110,7 +1110,7 @@ export function BroadcastHistoryView({
                   <div className="space-y-3 pt-2">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                        Log Penerima ({activeDetail.recipients.length} Karyawan)
+                        Log Penerima ({activeDetail.recipients.length} Pegawai)
                       </h4>
 
                       {/* Recipient status filter */}

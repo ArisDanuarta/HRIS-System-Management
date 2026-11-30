@@ -305,7 +305,7 @@ export function RecipientPicker({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
             <div>
               <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-                Pilih Karyawan Penerima:
+                Pilih Pegawai Penerima:
               </label>
               <span className="text-xs font-semibold text-emerald-700">
                 {selectedEmployeeIds.length} karyawan terpilih
@@ -358,7 +358,7 @@ export function RecipientPicker({
             </select>
           </div>
 
-          {/* List Karyawan Scrollable */}
+          {/* List Pegawai Scrollable */}
           <div className="max-h-60 overflow-y-auto border border-slate-200 rounded-xl bg-white p-2 divide-y divide-slate-100">
             {displayedCustomEmployees.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500">
