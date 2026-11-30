@@ -794,7 +794,7 @@ export function TodayAttendanceCard({
                   <span>Presensi Hari Ini Lengkap</span>
                 </div>
                 <p className="text-slate-600 leading-relaxed">
-                  Terima kasih atas dedikasi Anda hari ini. Jam kerja terekam dari{" "}
+                  Presensi hari ini lengkap. Jam kerja tercatat dari{" "}
                   <strong className="text-[#102e50]">
                     {formatAttendanceTime(todayAttendance?.checkInAt)}
                   </strong>{" "}

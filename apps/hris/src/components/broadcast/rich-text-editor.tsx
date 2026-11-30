@@ -300,7 +300,7 @@ export function RichTextEditor({
               ? "bg-[#102E50] text-white font-semibold shadow-xs ring-1 ring-[#102E50]"
               : "hover:bg-slate-200 text-slate-700"
           }`}
-          title="Sub Judul (H3)"
+          title="Subjudul (H3)"
           disabled={disabled}
         >
           <Heading3 className="w-3.5 h-3.5" />
@@ -422,7 +422,7 @@ export function RichTextEditor({
               ? "bg-[#F2AF3E] text-slate-900 font-bold shadow-xs ring-1 ring-[#e09d2c]"
               : "hover:bg-slate-200 text-slate-700"
           }`}
-          title="Sisipkan atau Edit Tautan (Link)"
+          title="Sisipkan atau Ubah Tautan"
           disabled={disabled}
         >
           <Link2 className="w-4 h-4" />
@@ -451,7 +451,7 @@ export function RichTextEditor({
           onClick={() => editor.chain().focus().undo().run()}
           disabled={!editor.can().undo() || disabled}
           className="p-1.5 rounded-md hover:bg-slate-200 text-slate-700 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-          title="Kembalikan (Ctrl+Z)"
+          title="Urungkan (Ctrl+Z)"
         >
           <Undo2 className="w-4 h-4" />
         </button>

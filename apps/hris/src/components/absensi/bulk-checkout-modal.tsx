@@ -113,7 +113,7 @@ export function BulkCheckoutModal({
     }
 
     if (reason.trim().length < 3) {
-      setError("Alasan penyesuaian wajib diisi minimal 3 karakter untuk audit trail.");
+      setError("Alasan penyesuaian wajib diisi minimal 3 karakter untuk catatan audit.");
       return;
     }
 

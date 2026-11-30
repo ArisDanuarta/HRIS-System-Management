@@ -226,7 +226,7 @@ export function WorkCalendarView({
   const handleDisconnectGoogle = async () => {
     if (
       !window.confirm(
-        "Apakah Anda yakin ingin memutuskan sambungan akun Google Calendar? Agenda rapat dari Google akan dihapus dari kalender HRIS.",
+        "Putuskan sambungan akun Google Calendar? Agenda rapat dari Google akan dihapus dari kalender HRIS.",
       )
     ) {
       return;
@@ -321,7 +321,7 @@ export function WorkCalendarView({
 
   // --- Filter ---
   const filterItems = [
-    { id: "all" as CalendarFilter, label: "Semua Event" },
+    { id: "all" as CalendarFilter, label: "Semua Agenda" },
     {
       id: "leave" as CalendarFilter,
       label: isHrOrAdmin
@@ -331,7 +331,7 @@ export function WorkCalendarView({
     { id: "holiday" as CalendarFilter, label: "Hari Libur" },
     { id: "observance" as CalendarFilter, label: `Peringatan (${observances.length})` },
     ...(googleConnected
-      ? [{ id: "meeting" as CalendarFilter, label: `Meeting Saya (${meetings.length})` }]
+      ? [{ id: "meeting" as CalendarFilter, label: `Rapat Saya (${meetings.length})` }]
       : []),
   ];
 
@@ -452,7 +452,7 @@ export function WorkCalendarView({
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${isSyncingGoogle ? "animate-spin text-blue-600" : ""}`}
                   />
-                  <span className="hidden md:inline">Sync Meeting</span>
+                  <span className="hidden md:inline">Sinkronkan Rapat</span>
                 </button>
                 <button
                   type="button"
@@ -529,7 +529,7 @@ export function WorkCalendarView({
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isSyncingHolidays ? "animate-spin text-emerald-700" : "text-emerald-700"}`}
               />
-              {isSyncingHolidays ? "Menyinkronkan..." : "Sync Libur Nasional"}
+              {isSyncingHolidays ? "Menyinkronkan…" : "Sinkronkan Libur Nasional"}
             </button>
           )}
 
@@ -795,7 +795,7 @@ export function WorkCalendarView({
                     <div className="flex items-center gap-1">
                       {showHoliday && (
                         <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#a8281c] text-white truncate max-w-[60px] md:max-w-[75px] shadow-2xs">
-                          {holiday!.isCollectiveLeave ? "Cuti Bers." : "Libur"}
+                          {holiday!.isCollectiveLeave ? "Cuti Bersama" : "Libur"}
                         </span>
                       )}
                       {showObservances.length > 0 && !holiday && (
@@ -1036,7 +1036,7 @@ export function WorkCalendarView({
                 <div className="space-y-2">
                   <p className="text-[11px] font-bold text-indigo-700 uppercase tracking-wide flex items-center gap-1.5">
                     <Video className="w-3.5 h-3.5" />
-                    Meeting Google Meet ({selectedDayData.meetings.length})
+                    Rapat Google Meet ({selectedDayData.meetings.length})
                   </p>
                   {selectedDayData.meetings.map((m) => (
                     <div
@@ -1113,7 +1113,7 @@ export function WorkCalendarView({
                 selectedDayData.leaves.length === 0 &&
                 selectedDayData.meetings.length === 0 && (
                   <p className="text-sm text-slate-500 text-center py-4">
-                    Tidak ada event atau peringatan pada hari ini.
+                    Tidak ada agenda atau peringatan pada hari ini.
                   </p>
                 )}
             </div>
@@ -1206,7 +1206,7 @@ export function WorkCalendarView({
                 <div className="w-7 h-7 rounded-lg bg-[#102e50] text-[#f2af3e] flex items-center justify-center">
                   <Video className="w-3.5 h-3.5" />
                 </div>
-                <h3 className="text-sm font-bold text-[#102e50] font-heading">Detail Meeting</h3>
+                <h3 className="text-sm font-bold text-[#102e50] font-heading">Detail Rapat</h3>
               </div>
               <button
                 type="button"
@@ -1258,7 +1258,7 @@ export function WorkCalendarView({
                   </a>
                 ) : (
                   <p className="text-xs text-slate-400 italic text-center py-1">
-                    Event ini tidak menyertakan tautan Google Meet langsung.
+                    Agenda ini tidak menyertakan tautan Google Meet langsung.
                   </p>
                 )}
               </div>

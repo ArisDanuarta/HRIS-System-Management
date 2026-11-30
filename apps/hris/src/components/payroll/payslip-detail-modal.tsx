@@ -106,7 +106,7 @@ export function PayslipDetailModal({ payslip, periodTitle, onClose }: PayslipDet
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-base leading-tight">
-                Rincian Slip Gaji Karyawan
+                Rincian Slip Gaji Pegawai
               </h3>
               <p className="text-xs text-slate-500">{periodTitle}</p>
             </div>
@@ -264,7 +264,7 @@ export function PayslipDetailModal({ payslip, periodTitle, onClose }: PayslipDet
             payslip.timesheetApproval.entries.length > 0 ? (
               <div className="pt-2 border-t border-amber-200/60 space-y-1.5">
                 <p className="text-[11px] font-bold text-amber-950">
-                  Ringkasan Catatan Harian ({payslip.timesheetApproval.entries.length} entri):
+                  Ringkasan Catatan Harian ({payslip.timesheetApproval.entries.length} catatan):
                 </p>
                 <div className="max-h-36 overflow-y-auto rounded-lg border border-amber-200 bg-white divide-y divide-amber-100">
                   {payslip.timesheetApproval.entries.map((entry, idx) => (

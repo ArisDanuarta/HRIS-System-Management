@@ -277,7 +277,7 @@ export function LeaveRequestForm({
         return;
       }
       if (new Date(startDate) > new Date(endDate)) {
-        setStepError("Tanggal mulai tidak boleh lebih lambat dari tanggal akhir.");
+        setStepError("Tanggal mulai tidak boleh melewati tanggal selesai.");
         return;
       }
       if (calculatedDays <= 0) {
@@ -307,7 +307,7 @@ export function LeaveRequestForm({
       }
       if (selectedType?.requiresAttachment && !attachmentKey) {
         setStepError(
-          `Jenis cuti ${selectedType.name} mewajibkan pengunggahan surat keterangan / berkas lampiran.`,
+          `Jenis cuti ${selectedType.name} memerlukan surat keterangan atau berkas lampiran.`,
         );
         return;
       }
@@ -589,7 +589,7 @@ export function LeaveRequestForm({
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-bold text-[#102e50]">
-                  Tanggal Akhir <span className="text-[#a8281c]">*</span>
+                  Tanggal Selesai <span className="text-[#a8281c]">*</span>
                 </label>
                 <input
                   type="date"
@@ -893,7 +893,7 @@ export function LeaveRequestForm({
                       Rentang Tanggal
                     </span>
                     <span className="font-bold text-slate-800 text-xs mt-0.5 block">
-                      {startDate} s/d {endDate}
+                      {startDate} s.d. {endDate}
                     </span>
                   </div>
 

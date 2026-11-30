@@ -221,11 +221,11 @@ export function AttendanceCorrectionModal({
               }
               className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:ring-2 focus:ring-[#102e50] focus:outline-none cursor-pointer"
             >
-              <option value="PRESENT">Hadir Tepat Waktu (PRESENT)</option>
-              <option value="LATE">Terlambat (LATE)</option>
-              <option value="WFH">WFH / Kerja Remote (WFH)</option>
-              <option value="LEAVE">Sedang Cuti / Izin (LEAVE)</option>
-              <option value="ABSENT">Alpa / Tidak Hadir (ABSENT)</option>
+              <option value="PRESENT">Hadir Tepat Waktu</option>
+              <option value="LATE">Terlambat</option>
+              <option value="WFH">WFH / Kerja Jarak Jauh</option>
+              <option value="LEAVE">Sedang Cuti / Izin</option>
+              <option value="ABSENT">Alpa / Tidak Hadir</option>
             </select>
           </div>
 

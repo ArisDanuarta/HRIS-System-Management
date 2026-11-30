@@ -258,7 +258,7 @@ export function LeaveBalanceCards({ balances, columns }: LeaveBalanceCardsProps)
                       {Math.round(remainingRatio * 100)}%
                     </span>
                     <span className="text-[8px] uppercase tracking-wider text-slate-400 font-semibold mt-0.5">
-                      Utuh
+                      Tersedia
                     </span>
                   </div>
                 </div>

@@ -450,7 +450,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Setujui Payroll (Approve)</span>
+                <span>Setujui Penggajian</span>
               </button>
             )}
 
@@ -468,7 +468,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <TrendingUp className="w-3.5 h-3.5" />
-                <span>Publikasikan Slip Gaji (Publish)</span>
+                <span>Terbitkan Slip Gaji</span>
               </button>
             )}
 
@@ -486,7 +486,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
-                <span>Kunci Periode Permanen (Lock)</span>
+                <span>Kunci Periode</span>
               </button>
             )}
 
@@ -906,7 +906,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                       className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#102E50] bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3 text-[#102E50]" />
-                      <span>Reset Filter & Pencarian</span>
+                      <span>Atur Ulang Filter & Pencarian</span>
                     </button>
                   </div>
                 ) : (
@@ -1078,7 +1078,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                         className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#102E50] bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3 text-[#102E50]" />
-                        <span>Reset Filter & Pencarian</span>
+                        <span>Atur Ulang Filter & Pencarian</span>
                       </button>
                     </td>
                   </tr>
@@ -1151,7 +1151,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                                   href={`/api/documents/${p.timesheetKey}`}
                                   target="_blank"
                                   rel="noreferrer"
-                                  title="Unduh Berkas Bukti Timesheet Acc"
+                                  title="Unduh Bukti Timesheet yang Disetujui"
                                   className="inline-flex items-center gap-0.5 text-blue-600 hover:text-blue-800 font-semibold underline"
                                 >
                                   <Download className="w-2.5 h-2.5" />
@@ -1297,12 +1297,12 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 <h3 className="font-bold text-base text-slate-900 font-serif">
                   Kembalikan ke Draf Awal?
                 </h3>
-                <p className="text-xs text-slate-500">Reset alur siklus penggajian periode ini</p>
+                <p className="text-xs text-slate-500">Kembalikan alur siklus penggajian periode ini ke draf awal</p>
               </div>
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Tindakan ini akan mengembalikan status periode penggajian ke <strong>Draf Awal (DRAFT)</strong> dan membersihkan data kalkulasi slip gaji lama (seluruh metrik kembali menjadi Rp 0).
+              Tindakan ini akan mengembalikan status periode penggajian ke <strong>Draf Awal</strong> dan membersihkan data kalkulasi slip gaji lama (seluruh metrik kembali menjadi Rp 0).
             </p>
 
             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
@@ -1329,7 +1329,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                 className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
                 {isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isPending ? "Memproses..." : "Ya, Kembalikan ke Draf"}</span>
+                <span>{isPending ? "Memproses…" : "Kembalikan ke Draf"}</span>
               </button>
             </div>
           </div>

@@ -91,7 +91,7 @@ export function BroadcastReadConfirmation({
         ) : (
           <>
             <CheckCircle2 className="w-4 h-4 text-gold-400" />
-            <span>Saya Sudah Membaca Pengumuman Ini</span>
+            <span>Sudah Dibaca</span>
           </>
         )}
       </button>

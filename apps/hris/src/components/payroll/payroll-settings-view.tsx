@@ -49,7 +49,7 @@ const COMMON_BANKS = [
 const BORDER_PRESETS = [
   {
     key: "NAVY_SOLID",
-    name: "Navy Solid (Default)",
+    name: "Navy Solid (Bawaan)",
     description: "Garis solid tunggal tebal biru Navy PSPK yang formal dan tegas.",
     previewClass: "border-b-2 border-[#102E50]",
   },
@@ -157,7 +157,7 @@ export function PayrollSettingsView({
       setLogoUrl(res.url);
       setStatusMessage({
         type: "success",
-        text: "Logo lembaga berhasil diunggah. Klik 'Simpan Pengaturan' untuk menerapkan permanen.",
+        text: "Logo lembaga berhasil diunggah. Pilih 'Simpan Pengaturan' untuk menerapkan permanen.",
       });
     } else {
       setStatusMessage({
@@ -199,7 +199,7 @@ export function PayrollSettingsView({
       setHeaderBannerUrl(res.url);
       setStatusMessage({
         type: "success",
-        text: "Banner kop surat berhasil diunggah. Klik 'Simpan Pengaturan' untuk menerapkan.",
+        text: "Banner kop surat berhasil diunggah. Pilih 'Simpan Pengaturan' untuk menerapkan.",
       });
     } else {
       setStatusMessage({
@@ -240,7 +240,7 @@ export function PayrollSettingsView({
       setSignatureUrl(res.url);
       setStatusMessage({
         type: "success",
-        text: "Tanda tangan digital berhasil diunggah. Klik 'Simpan Pengaturan' untuk menerapkan permanen.",
+        text: "Tanda tangan digital berhasil diunggah. Pilih 'Simpan Pengaturan' untuk menerapkan permanen.",
       });
     } else {
       setStatusMessage({
@@ -281,7 +281,7 @@ export function PayrollSettingsView({
       setStampUrl(res.url);
       setStatusMessage({
         type: "success",
-        text: "Stempel lembaga resmi berhasil diunggah. Klik 'Simpan Pengaturan' untuk menerapkan permanen.",
+        text: "Stempel lembaga resmi berhasil diunggah. Pilih 'Simpan Pengaturan' untuk menerapkan permanen.",
       });
     } else {
       setStatusMessage({
@@ -704,7 +704,7 @@ export function PayrollSettingsView({
                     <div className="relative w-16 h-16 rounded-xl border border-slate-200 bg-white p-2 shadow-2xs shrink-0 flex items-center justify-center">
                       <Image
                         src={logoUrl}
-                        alt="Logo Preview"
+                        alt="Pratinjau Logo"
                         width={50}
                         height={50}
                         className="object-contain"
@@ -738,7 +738,7 @@ export function PayrollSettingsView({
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-medium transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Gunakan Default</span>
+                          <span>Gunakan Bawaan</span>
                         </button>
                       )}
                     </div>

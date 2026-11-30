@@ -485,7 +485,7 @@ export function WorkScheduleSettingsView({ initialSchedule }: WorkScheduleSettin
               <li>
                 <strong>Koreksi Manual:</strong> Jika pegawai terlambat karena tugas luar kantor
                 atau kendala teknis, Admin HR tetap dapat memberikan persetujuan status hadir lewat
-                menu <em>Koreksi Absensi</em>.
+                menu <em>Koreksi Presensi</em>.
               </li>
               <li>
                 <strong>Pengaruh ke Payroll:</strong> Status keterlambatan terakumulasi pada

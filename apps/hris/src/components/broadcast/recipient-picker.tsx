@@ -467,7 +467,7 @@ export function RecipientPicker({
         {showExclusionPanel && (
           <div className="space-y-2.5 pt-2 border-t border-slate-200 animate-in fade-in duration-150">
             <p className="text-xs text-slate-600">
-              Karyawan yang dipilih di bawah tidak akan menerima email broadcast ini meskipun masuk dalam cakupan target yang dipilih.
+              Pegawai yang dipilih di bawah tidak akan menerima email pengumuman ini meskipun masuk dalam cakupan penerima yang dipilih.
             </p>
 
             <div className="relative">

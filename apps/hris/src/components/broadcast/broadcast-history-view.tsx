@@ -300,7 +300,7 @@ export function BroadcastHistoryView({
   const handleCancelSchedule = async (broadcastId: string) => {
     if (
       !window.confirm(
-        "Batalkan jadwal pengiriman broadcast ini? Pengumuman tidak akan dikirim dan status akan diubah menjadi DIBATALKAN.",
+        "Batalkan jadwal pengiriman pengumuman ini? Pengumuman tidak akan dikirim dan status akan diubah menjadi Dibatalkan.",
       )
     ) {
       return;
@@ -489,7 +489,7 @@ export function BroadcastHistoryView({
             <TrendingUp className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs text-slate-600 font-medium">Keterkiriman</p>
+            <p className="text-xs text-slate-600 font-medium">Status Pengiriman</p>
             <h3 className="text-xl font-bold text-slate-900 mt-0.5">
               {stats.successRate}%
             </h3>
@@ -556,7 +556,7 @@ export function BroadcastHistoryView({
             <option value="SENDING">Sedang Dikirim</option>
             <option value="SENT">100% Terkirim</option>
             <option value="PARTIALLY_FAILED">Sebagian Gagal</option>
-            <option value="FAILED">Gagal Total</option>
+            <option value="FAILED">Gagal Terkirim</option>
             <option value="CANCELED">Dibatalkan</option>
           </select>
 
@@ -722,7 +722,7 @@ export function BroadcastHistoryView({
                       ) : (
                         <>
                           <XCircle className="w-3.5 h-3.5 text-red-600" />
-                          <span>Gagal Total</span>
+                          <span>Gagal Terkirim</span>
                         </>
                       )}
                     </span>
@@ -1032,7 +1032,7 @@ export function BroadcastHistoryView({
                         </p>
                       </div>
                       <div>
-                        <span className="text-slate-600">Status Keterkiriman:</span>
+                        <span className="text-slate-600">Status Pengiriman:</span>
                         <p
                           className={`font-semibold mt-0.5 ${
                             activeDetail.failedCount > 0 ? "text-amber-700" : "text-emerald-700"

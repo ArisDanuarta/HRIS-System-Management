@@ -104,7 +104,7 @@ export function SalaryComponentsTable({
             Master Komponen Gaji & Tunjangan
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Kelola formula tunjangan (*Earnings*) dan potongan (*Deductions*) standar lembaga PSPK.
+            Kelola formula tunjangan (Earnings) dan potongan (Deductions) standar lembaga PSPK.
           </p>
         </div>
 
@@ -170,7 +170,7 @@ export function SalaryComponentsTable({
           </p>
           <p className="text-slate-600">
             Daftar di bawah ini berfungsi sebagai <strong>katalog resmi nama tunjangan dan potongan</strong> di pembukuan lembaga. 
-            Besaran <strong>Gaji Pokok</strong> dan <strong>Tunjangan Perorangan</strong> (seperti Tunjangan Jabatan, Transport, Komunikasi) diatur langsung secara spesifik untuk setiap staf melalui <strong>Formulir Karyawan (Kontrak & Kompensasi)</strong>, sehingga tidak dipukul rata.
+            Besaran <strong>Gaji Pokok</strong> dan <strong>Tunjangan Perorangan</strong> (seperti Tunjangan Jabatan, Transport, Komunikasi) diatur langsung secara spesifik untuk setiap staf melalui <strong>Formulir Pegawai (Kontrak & Kompensasi)</strong>, sehingga tidak dipukul rata.
           </p>
           <p className="text-slate-600 text-[11px] pt-0.5">
             💡 <strong>Pajak PPh 21 & BPJS:</strong> Dihitung otomatis oleh sistem sesuai regulasi resmi pemerintah (PP 58/2023 TER bulanan, Pasal 17 akhir tahun, serta BPJS Kesehatan 1% & BPJS Ketenagakerjaan 2%).
@@ -333,7 +333,7 @@ export function SalaryComponentsTable({
                 <th className="py-3 px-4">Kode & Nama Komponen</th>
                 <th className="py-3 px-4">Kategori</th>
                 <th className="py-3 px-4">Metode Kalkulasi</th>
-                <th className="py-3 px-4 text-right">Nilai Default</th>
+                <th className="py-3 px-4 text-right">Nilai Bawaan</th>
                 <th className="py-3 px-4 text-center">Status</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
@@ -508,7 +508,7 @@ export function SalaryComponentsTable({
                 ) : (
                   <Trash2 className="w-3.5 h-3.5" />
                 )}
-                <span>{isPending ? "Menghapus..." : "Ya, Hapus Permanen"}</span>
+                <span>{isPending ? "Menghapus…" : "Hapus Permanen"}</span>
               </button>
             </div>
           </div>

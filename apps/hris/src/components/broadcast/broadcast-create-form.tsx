@@ -2008,7 +2008,7 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
                   Minta Konfirmasi Dibaca (*Read Receipt*) di Portal HRIS
                 </span>
                 <span className="text-xs text-slate-600 mt-0.5 block leading-relaxed">
-                  Penerima diwajibkan menekan tombol &ldquo;Saya Sudah Membaca&rdquo; saat membuka halaman pengumuman di portal untuk arsip kepatuhan dan pencatatan resmi.
+                  Penerima diwajibkan menekan tombol &ldquo;Sudah Dibaca&rdquo; saat membuka halaman pengumuman di portal untuk arsip kepatuhan dan pencatatan resmi.
                 </span>
               </div>
             </label>
@@ -2160,7 +2160,7 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
                   </span>
                 </div>
                 <div className="flex justify-between border-b border-slate-200/60 pb-2">
-                  <span className="text-slate-500">Alamat Balasan (*Reply-To*):</span>
+                  <span className="text-slate-500">Alamat Balasan (Reply-To):</span>
                   <span className="font-semibold text-slate-900">
                     {previewSender.replyToMode === "NO_REPLY"
                       ? "Satu Arah (Tidak Menerima Balasan)"

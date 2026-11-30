@@ -280,7 +280,7 @@ export function LeaveSettingsView({
           <div>
             <h2 className="text-base font-bold text-slate-900 font-serif">
               {activeTab === "schedule" && "Jadwal Kerja & Jam Operasional"}
-              {activeTab === "types" && `Master Jenis & Aturan Cuti (${leaveTypes.length})`}
+              {activeTab === "types" && `Daftar Jenis & Aturan Cuti (${leaveTypes.length})`}
               {activeTab === "holidays" && `Kalender Libur & Cuti Bersama (${holidays.length})`}
               {activeTab === "balances" && `Saldo & Kuota Cuti Pegawai (${employeeBalances.length})`}
             </h2>
@@ -490,7 +490,7 @@ export function LeaveSettingsView({
                               : "bg-amber-50 text-amber-800 border border-amber-200"
                           }`}
                         >
-                          {lt.isPaid ? "Berbayar" : "Unpaid"}
+                          {lt.isPaid ? "Berbayar" : "Tanpa Gaji"}
                         </span>
                       </div>
                     </div>
@@ -511,7 +511,7 @@ export function LeaveSettingsView({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 hover:border-[#102e50] hover:bg-[#eff4ff] text-[#102e50] text-xs font-semibold transition-colors"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
+                        <span>Ubah</span>
                       </button>
                       <button
                         type="button"
@@ -562,7 +562,7 @@ export function LeaveSettingsView({
                             : "bg-amber-50 text-amber-800 border border-amber-200"
                         }`}
                       >
-                        {lt.isPaid ? "Berbayar (Gaji Penuh)" : "Unpaid Leave"}
+                        {lt.isPaid ? "Berbayar (Gaji Penuh)" : "Cuti Tanpa Gaji"}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center">
@@ -589,10 +589,10 @@ export function LeaveSettingsView({
                           type="button"
                           onClick={() => handleStartEdit(lt)}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 hover:border-[#102e50] hover:bg-[#eff4ff] text-[#102e50] font-semibold transition-colors cursor-pointer"
-                          title="Edit Pengaturan Jenis Cuti"
+                          title="Ubah Pengaturan Jenis Cuti"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
-                          <span>Edit</span>
+                          <span>Ubah</span>
                         </button>
                         <button
                           type="button"
@@ -775,7 +775,7 @@ export function LeaveSettingsView({
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-bold text-[#102e50] font-heading">
-                  Tambah Master Jenis Cuti Baru
+                  Tambah Jenis Cuti Baru
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Tentukan kuota bawaan tahunan, kriteria gender pegawai, dan kebijakan lampiran.
@@ -854,7 +854,7 @@ export function LeaveSettingsView({
                       className="mt-0.5 text-[#102e50] focus:ring-[#102e50]"
                     />
                     <div>
-                      <span className="font-bold text-pink-700">Khusus Karyawan Perempuan / Wanita</span>
+                      <span className="font-bold text-pink-700">Khusus Pegawai Perempuan</span>
                       <p className="text-[11px] text-slate-500">
                         Hanya muncul & dapat diajukan oleh staf perempuan, contoh: Cuti Melahirkan, Cuti Haid.
                       </p>
@@ -947,7 +947,7 @@ export function LeaveSettingsView({
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-bold text-[#102e50] font-heading">
-                  Edit Jenis Cuti: {editingType.name}
+                  Ubah Jenis Cuti: {editingType.name}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Perbarui parameter kuota, kebijakan gender, atau status aktif jenis cuti ini.
@@ -1022,7 +1022,7 @@ export function LeaveSettingsView({
                       className="mt-0.5 text-[#102e50] focus:ring-[#102e50]"
                     />
                     <div>
-                      <span className="font-bold text-pink-700">Khusus Karyawan Perempuan / Wanita</span>
+                      <span className="font-bold text-pink-700">Khusus Pegawai Perempuan</span>
                       <p className="text-[11px] text-slate-500">
                         Hanya muncul & dapat diajukan oleh staf perempuan (misal: Cuti Melahirkan).
                       </p>
@@ -1118,10 +1118,10 @@ export function LeaveSettingsView({
               </div>
               <div className="flex flex-col gap-1">
                 <h3 className="text-base font-bold text-slate-900 font-heading">
-                  Hapus Master Jenis Cuti?
+                  Hapus Jenis Cuti?
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Apakah Anda yakin ingin menghapus jenis cuti{" "}
+                  Hapus jenis cuti{" "}
                   <strong className="text-red-700 font-semibold">&ldquo;{deletingType.name}&rdquo;</strong>?
                 </p>
               </div>
@@ -1130,7 +1130,7 @@ export function LeaveSettingsView({
             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
               <strong className="font-bold">Keamanan Data Historis:</strong>
               <p className="mt-0.5">
-                Jika jenis cuti ini sudah pernah digunakan dalam permohonan cuti pegawai sebelumnya, sistem akan menolak penghapusan permanen demi menjaga audit log. Anda dapat menonaktifkannya melalui menu edit jika tidak ingin digunakan lagi.
+                Jika jenis cuti ini sudah pernah digunakan dalam permohonan cuti pegawai sebelumnya, sistem akan menolak penghapusan permanen demi menjaga catatan audit. Anda dapat menonaktifkannya melalui menu ubah jika tidak ingin digunakan lagi.
               </p>
             </div>
 

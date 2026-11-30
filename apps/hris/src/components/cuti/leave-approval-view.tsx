@@ -162,7 +162,7 @@ export function LeaveApprovalView({
     if (overrideReason.trim().length < 5) {
       setFeedback({
         type: "error",
-        text: "Alasan koreksi/override status wajib diisi minimal 5 karakter.",
+        text: "Alasan penyesuaian status wajib diisi minimal 5 karakter.",
       });
       return;
     }
@@ -334,7 +334,7 @@ export function LeaveApprovalView({
                         Rentang Tanggal
                       </span>
                       <span className="font-medium text-slate-700">
-                        {formatDate(r.startDate)} s/d {formatDate(r.endDate)}
+                        {formatDate(r.startDate)} s.d. {formatDate(r.endDate)}
                       </span>
                     </div>
                   </div>
@@ -373,10 +373,10 @@ export function LeaveApprovalView({
                           type="button"
                           onClick={() => openOverrideModal(r)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[#102e50] font-semibold text-[11px] transition-all cursor-pointer shadow-2xs active:scale-[0.98] shrink-0"
-                          title="Koreksi / Override keputusan cuti ini (Khusus Admin HR)"
+                          title="Penyesuaian HR atas keputusan cuti ini"
                         >
                           <ShieldAlert className="w-3.5 h-3.5 text-amber-700" />
-                          <span>Override</span>
+                          <span>Penyesuaian HR</span>
                         </button>
                       )}
                     </div>
@@ -451,7 +451,7 @@ export function LeaveApprovalView({
                       </td>
                       <td className="py-3.5 px-4">
                         <span className="font-medium text-slate-700">
-                          {formatDate(r.startDate)} s/d {formatDate(r.endDate)}
+                          {formatDate(r.startDate)} s.d. {formatDate(r.endDate)}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-bold text-[#102e50]">
@@ -532,10 +532,10 @@ export function LeaveApprovalView({
                                 type="button"
                                 onClick={() => openOverrideModal(r)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[#102e50] font-semibold text-[11px] transition-all cursor-pointer shadow-2xs active:scale-[0.98] shrink-0"
-                                title="Koreksi / Override keputusan cuti ini (Khusus Admin HR)"
+                                title="Penyesuaian HR atas keputusan cuti ini"
                               >
                                 <ShieldAlert className="w-3.5 h-3.5 text-amber-700" />
-                                <span>Override</span>
+                                <span>Penyesuaian HR</span>
                               </button>
                             )}
                           </div>
@@ -635,7 +635,7 @@ export function LeaveApprovalView({
               <div className="flex justify-between">
                 <span className="text-slate-500">Tanggal:</span>
                 <span className="font-medium text-slate-800">
-                  {formatDate(selectedAction.request.startDate)} s/d{" "}
+                  {formatDate(selectedAction.request.startDate)} s.d.{" "}
                   {formatDate(selectedAction.request.endDate)}
                 </span>
               </div>
@@ -725,7 +725,7 @@ export function LeaveApprovalView({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-base font-bold text-[#102e50] font-heading">
-                    Koreksi Keputusan Cuti (HR Override)
+                    Penyesuaian Keputusan Cuti (HR)
                   </h3>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#102e50] text-[#ffddb0]">
                     SUPER ADMIN / HR
@@ -748,7 +748,7 @@ export function LeaveApprovalView({
               <div className="flex justify-between">
                 <span className="text-slate-500">Rentang Tanggal:</span>
                 <span className="font-medium text-slate-800">
-                  {formatDate(overrideTarget.startDate)} s/d {formatDate(overrideTarget.endDate)}
+                  {formatDate(overrideTarget.startDate)} s.d. {formatDate(overrideTarget.endDate)}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -796,9 +796,9 @@ export function LeaveApprovalView({
                               : "bg-white border-slate-200 text-slate-700 hover:border-[#102e50]"
                         }`}
                       >
-                        {st === "APPROVED" && "Setujui (APPROVED)"}
-                        {st === "REJECTED" && "Tolak (REJECTED)"}
-                        {st === "CANCELLED" && "Batalkan (CANCELLED)"}
+                        {st === "APPROVED" && "Setujui"}
+                        {st === "REJECTED" && "Tolak"}
+                        {st === "CANCELLED" && "Batalkan"}
                       </button>
                     );
                   })}
@@ -857,7 +857,7 @@ export function LeaveApprovalView({
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between">
                   <label className="font-bold text-slate-700">
-                    Alasan Koreksi / Override (Wajib Diisi) *
+                    Alasan Penyesuaian HR (Wajib Diisi) *
                   </label>
                   <span className="text-[11px] text-slate-400">Min. 5 karakter</span>
                 </div>
