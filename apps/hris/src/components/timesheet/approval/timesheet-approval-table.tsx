@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Clock,
   ExternalLink,
@@ -16,12 +16,12 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { formatDate } from "@pspk/shared";
-import { TimesheetApprovalItem, TimesheetApprovalModal } from "./timesheet-approval-modal";
+import type { TimesheetSubmissionItem } from "@/server/queries/timesheet.queries";
+import { SOURCE_META, formatMinutesToHoursText } from "../submission-status";
 
 interface TimesheetApprovalTableProps {
-  items: TimesheetApprovalItem[];
+  items: TimesheetSubmissionItem[];
   currentEmployeeId: string;
-  initialSubmissionId?: string;
 }
 
 const MONTH_NAMES = [
@@ -43,36 +43,13 @@ const MONTH_NAMES = [
 export function TimesheetApprovalTable({
   items,
   currentEmployeeId,
-  initialSubmissionId,
 }: TimesheetApprovalTableProps) {
-  const router = useRouter();
   const [search, setSearch] = useState("");
   const [filterTab, setFilterTab] = useState<"ALL" | "NEEDS_REVIEW" | "APPROVED" | "REJECTED">(
     "NEEDS_REVIEW",
   );
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
-  const [selectedSubmission, setSelectedSubmission] = useState<TimesheetApprovalItem | null>(() =>
-    initialSubmissionId ? items.find((i) => i.id === initialSubmissionId) || null : null,
-  );
-  const [prevInitialId, setPrevInitialId] = useState(initialSubmissionId);
-
-  if (initialSubmissionId !== prevInitialId) {
-    setPrevInitialId(initialSubmissionId);
-    if (initialSubmissionId) {
-      const match = items.find((i) => i.id === initialSubmissionId);
-      if (match) setSelectedSubmission(match);
-    }
-  }
-
-  const handleCloseModal = () => {
-    setSelectedSubmission(null);
-    if (typeof window !== "undefined" && window.location.search.includes("submissionId")) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("submissionId");
-      window.history.replaceState(null, "", url.pathname + (url.search ? url.search : ""));
-    }
-  };
 
   // Filter items
   const filteredItems = items.filter((item) => {
@@ -85,7 +62,7 @@ export function TimesheetApprovalTable({
     } else if (filterTab === "APPROVED") {
       if (myStatus !== "APPROVED") return false;
     } else if (filterTab === "REJECTED") {
-      if (myStatus !== "REJECTED") return false;
+      if (myStatus !== "REJECTED" && myStatus !== "REVISION_REQUESTED") return false;
     }
 
     // Search filter
@@ -189,9 +166,9 @@ export function TimesheetApprovalTable({
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               <tr>
-                <th className="py-3 px-4">Pegawai Freelance</th>
+                <th className="py-3 px-4">Pegawai</th>
                 <th className="py-3 px-4">Periode</th>
-                <th className="py-3 px-4">Judul & Spreadsheet</th>
+                <th className="py-3 px-4">Judul & Sumber</th>
                 <th className="py-3 px-4 text-center">Total Jam</th>
                 <th className="py-3 px-4">Status Review Anda</th>
                 <th className="py-3 px-4">Status Rekan Penilai</th>
@@ -239,26 +216,37 @@ export function TimesheetApprovalTable({
                         </div>
                       </td>
 
-                      {/* Judul & Spreadsheet */}
+                      {/* Judul & Sumber */}
                       <td className="py-3 px-4 max-w-xs">
                         <div className="font-semibold text-slate-800 line-clamp-1">{sub.title}</div>
-                        <a
-                          href={sub.spreadsheetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200/80 rounded-lg hover:bg-emerald-100 hover:border-emerald-300 transition-all text-[11px] font-medium mt-1.5 group cursor-pointer shadow-2xs"
-                        >
-                          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Buka Spreadsheet</span>
-                          <ExternalLink className="w-2.5 h-2.5 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                        </a>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              SOURCE_META[sub.source].badgeClass
+                            }`}
+                          >
+                            {SOURCE_META[sub.source].label}
+                          </span>
+                          {sub.spreadsheetUrl && (
+                            <a
+                              href={sub.spreadsheetUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200/80 rounded-lg hover:bg-emerald-100 text-[10px] font-medium"
+                            >
+                              <FileSpreadsheet className="w-3 h-3 text-emerald-600" />
+                              <span>Spreadsheet</span>
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          )}
+                        </div>
                       </td>
 
                       {/* Total Jam */}
                       <td className="py-3 px-4 text-center whitespace-nowrap">
                         <span className="inline-flex items-center gap-1 font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md">
                           <Clock className="w-3 h-3 text-amber-600" />
-                          {sub.totalHours} Jam
+                          {formatMinutesToHoursText(sub.totalMinutes, sub.totalHours)}
                         </span>
                       </td>
 
@@ -280,6 +268,12 @@ export function TimesheetApprovalTable({
                           <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-full font-bold text-[11px]">
                             <Clock className="w-3.5 h-3.5 text-amber-600" />
                             Belum Diperiksa
+                          </span>
+                        )}
+                        {myStatus === "REVISION_REQUESTED" && (
+                          <span className="inline-flex items-center gap-1 bg-orange-50 text-orange-800 border border-orange-200 px-2.5 py-1 rounded-full font-bold text-[11px]">
+                            <AlertTriangle className="w-3.5 h-3.5 text-orange-600" />
+                            Perlu Revisi
                           </span>
                         )}
                         {myStatus === "REJECTED" && (
@@ -319,6 +313,12 @@ export function TimesheetApprovalTable({
                                     title="Menunggu"
                                   />
                                 )}
+                                {r.status === "REVISION_REQUESTED" && (
+                                  <span
+                                    className="w-2 h-2 rounded-full bg-orange-500 shrink-0"
+                                    title="Minta Revisi"
+                                  />
+                                )}
                                 {r.status === "REJECTED" && (
                                   <span
                                     className="w-2 h-2 rounded-full bg-rose-500 shrink-0"
@@ -334,10 +334,9 @@ export function TimesheetApprovalTable({
 
                       {/* Aksi */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSubmission(sub)}
-                          className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                        <Link
+                          href={`/timesheet/persetujuan/${sub.id}`}
+                          className={`min-h-[40px] px-3 py-1.5 rounded-xl font-bold text-xs transition-colors inline-flex items-center gap-1.5 ${
                             myStatus === "PENDING" || myStatus === "IN_REVIEW"
                               ? "bg-[#102e50] text-[#ffddb0] hover:bg-[#0c233d] shadow-xs"
                               : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -349,7 +348,7 @@ export function TimesheetApprovalTable({
                               ? "Review"
                               : "Lihat"}
                           </span>
-                        </button>
+                        </Link>
                       </td>
                     </tr>
                   );
@@ -395,19 +394,6 @@ export function TimesheetApprovalTable({
           </div>
         )}
       </div>
-
-      {/* Modal Review */}
-      {selectedSubmission && (
-        <TimesheetApprovalModal
-          submission={selectedSubmission}
-          currentEmployeeId={currentEmployeeId}
-          isOpen={!!selectedSubmission}
-          onClose={handleCloseModal}
-          onSuccess={() => {
-            router.refresh();
-          }}
-        />
-      )}
     </div>
   );
 }
