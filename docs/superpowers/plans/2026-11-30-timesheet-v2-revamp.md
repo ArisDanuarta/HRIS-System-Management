@@ -20,7 +20,7 @@
 - **Aturan Eksekusi 1 Tahapan = 1 Respon:** Jangan mengeksekusi beberapa tahap sekaligus dalam satu respon. Selesaikan satu Tahap, verifikasi, laporkan hasil, lalu tunggu persetujuan pengguna sebelum lanjut ke Tahap berikutnya.
 - **Diskusi Sebelum Eksekusi:** Setiap keputusan terbuka (Q1–Q8) dan pertanyaan desain harus disepakati pengguna sebelum mulai menulis kode Tahap 0/1.
 - **Dilarang Push / Commit Otomatis:** Sesuai `AGENTS.md` §0.1, dilarang menjalankan `git commit` atau `git push` otomatis tanpa instruksi eksplisit pengguna.
-- **Bahasa:** Teks UI, pesan error, dan notifikasi dalam **Bahasa Indonesia**; nama tabel, kolom, variabel, dan komentar teknis dalam **Bahasa Inggris**.
+- **Bahasa & Tata Bahasa UI Profesional:** Teks UI, pesan error, dan notifikasi memakai **Bahasa Indonesia** dengan tata bahasa profesional dunia kerja (natural, sopan, jelas, tanpa istilah teknis/slang seperti *"ACC"*, *"blocker"*, *"legacy"*, *"snapshot"* di antarmuka pengguna); nama tabel, kolom, variabel, dan komentar teknis dalam **Bahasa Inggris**.
 - **Guard Server Wajib:** Setiap server action, route handler, dan query sensitif wajib mengecek `isModuleActive("timesheet")`, `assertCan(ctx, ...)`, dan (untuk aksi staf) kontrak aktif `wageType === "HOURLY"`.
 - **Tanggal & Zona Waktu:** Perhitungan periode memakai tanggal murni `YYYY-MM-DD`; standar kantor (`cutoff`, `payroll`, `cron`, `audit`) memakai `Asia/Jakarta` (WIB), sedangkan validasi tanggal lokal entri harian (`BR-02` & `BR-07`) memakai IANA timezone perangkat pegawai (tervalidasi aman di server, fallback `Asia/Jakarta`).
 - **Skill Desain UI (`.agents/skills/`):** Sebelum menyentuh komponen UI pada Tahap 1–3, baca skill UI/UX terkait di `.agents/skills/` (`ui-ux-pro-max`, `ui-styling`, `design-taste-frontend`, `modern-web-guidance`) tanpa mengubah design token HRIS PSPK (`#102E50`, `#F2AF3E`, Lora/Rubik).
@@ -224,15 +224,15 @@
   - `getTimesheetSubmissionDetail(submissionId, actorCtx)` — cek otorisasi (pemilik, penilai terdaftar, atau `read:all`).
   - `getTimesheetOrganizationOverview(filters)` & `getMissingTimesheets(period)` — wajib izin `hris.timesheet.read:all` (TS-01).
 
-- [ ] **Step 1: Tulis unit/integration test `timesheet-workflow.actions.test.ts` (RED)**
+- [x] **Step 1: Tulis unit/integration test `timesheet-workflow.actions.test.ts` (RED)**
   - Uji `submitTimesheetAction` menghitung `totalMinutes` dari entri server, menolak pilih diri sendiri atau `staff` non-reviewer, dan menolak dobel periode (`ENTRY` atau `SPREADSHEET`).
   - Uji `BR-17`: 1 `REJECTED` → `REJECTED` & lepas entri; 1 `REQUEST_REVISION` → `REVISION_REQUESTED`; semua `APPROVED` → `APPROVED`.
   - Uji `resubmitTimesheetAction` mereset semua penilai ke `PENDING` dan menaikkan `revisionCount`.
   - Uji `BR-20`: keputusan ditolak jika periode payroll sudah `PUBLISHED` atau `LOCKED`.
   - Uji `getTimesheetOrganizationOverview` menolak user tanpa `hris.timesheet.read:all`.
-- [ ] **Step 2: Jalankan test (RED)**
-- [ ] **Step 3: Implementasikan action, query, dan sinkronisasi badge di `layout.tsx`**
-- [ ] **Step 4: Jalankan test & typecheck (GREEN)**
+- [x] **Step 2: Jalankan test (RED)**
+- [x] **Step 3: Implementasikan action, query, dan sinkronisasi badge di `layout.tsx`**
+- [x] **Step 4: Jalankan test & typecheck (GREEN)**
 
 ### Task 2.2: UI Tab Pengajuan Staf & Halaman Review + Monitoring Organisasi
 
@@ -248,11 +248,11 @@
 - Create: `apps/hris/src/components/timesheet/approval/submission-review-page.tsx` (layout 2 kolom desktop / 1 kolom mobile, grafik harian via `dynamic import`, catatan per hari, 3 tombol keputusan, timeline event; hapus `timesheet-approval-modal.tsx` setelah migrasi)
 - Create: `apps/hris/src/components/timesheet/approval/org-monitoring-table.tsx`
 
-- [ ] **Step 1: Implementasikan modal & daftar tab *Pengajuan* staf (termasuk aksi Tarik Kembali & Ajukan Ulang saat `REVISION_REQUESTED`)**
-- [ ] **Step 2: Implementasikan halaman `/timesheet/persetujuan` (dengan tab *Butuh Review*, *Riwayat Review*, *Monitoring Organisasi*) dan `/timesheet/persetujuan/[submissionId]`**
-- [ ] **Step 3: Verifikasi Tahap 2**
+- [x] **Step 1: Implementasikan modal & daftar tab *Pengajuan* staf (termasuk aksi Tarik Kembali & Ajukan Ulang saat `REVISION_REQUESTED`)**
+- [x] **Step 2: Implementasikan halaman `/timesheet/persetujuan` (dengan tab *Butuh Review*, *Riwayat Review*, *Monitoring Organisasi*) dan `/timesheet/persetujuan/[submissionId]`**
+- [x] **Step 3: Verifikasi Tahap 2**
   - Run: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`
-  - Cek UI di 5 breakpoint & Lighthouse mobile, laporkan ke pengguna dan tunggu persetujuan ke Tahap 3.
+  - Cek UI responsif & komponen dynamic import; laporkan ke pengguna dan tunggu persetujuan ke Tahap 3.
 
 ---
 

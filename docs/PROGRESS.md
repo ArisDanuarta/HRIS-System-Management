@@ -4373,3 +4373,20 @@ pnpm build         # Next.js standalone build
   5. Memperbaiki *prefill* `address` vs `addressDomicile.city` pada `apps/hris/src/app/(app)/karyawan/baru/page.tsx` dan menambahkan daftar transparan berkas pelamar yang otomatis disalin di `step-2-history-docs.tsx`.
   6. Menambahkan debounce 350ms + *sequence guard* + tombol *"Muat Lebih Banyak"* di `applications-board.tsx`, sinkronisasi `readAt` dan refresh KPI/lencana via `ApplicationDrawer`, modal pratinjau dokumen terpadu di `application-drawer.tsx`, serta pembersihan berkala `ipAttemptsMap` di `/api/lamar/[slug]/submit/route.ts`.
 - **Verifikasi Penuh:** `pnpm typecheck` (9/9 lolos), `pnpm lint` (0 error, 0 warning), `pnpm test` (74 file uji, 555 tes lulus 100%), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses 100%).
+
+
+---
+
+## Implementasi Timesheet v2 — Tahap 2: Pengajuan, Multi-Lead Approval, Revisi, & Monitoring Organisasi (30 November 2026 — Selesai)
+
+1. **Workflow Actions & Queries (`apps/hris`):**
+   - `apps/hris/src/server/actions/timesheet.actions.ts`: `submitTimesheetAction` (mengikat entri *unbound* periode ke pengajuan, menghitung `totalMinutes` & `totalHours` di server, memvalidasi penilai `hris.timesheet.review:team`, mencegah dobel `ENTRY`/`SPREADSHEET`), `resubmitTimesheetAction` (`REVISION_REQUESTED`, menaikkan `revisionCount`, reset penilai ke `PENDING`), `withdrawTimesheetAction` (`PENDING` tanpa aksi penilai, melepas entri & menyimpan snapshot `WITHDRAWN`), `startTimesheetReviewAction`, `submitReviewDecisionAction` (`APPROVE | REQUEST_REVISION | REJECT` dengan `dayNotes`, guard `BR-20`, lepas entri saat `REJECTED`), serta `loadTimesheetPeriodPreviewAction` dan `loadTimesheetSubmissionDetailAction`.
+   - `apps/hris/src/server/queries/timesheet.queries.ts`: pembaruan `TimesheetSubmissionItem`, `getTimesheetSubmissionDetail(submissionId, viewer?)` (termasuk `entries` dan `events`), `getEligibleReviewers(excludeEmployeeId?, directManagerId?)` (hanya `hris.timesheet.review:team`), `getTimesheetOrganizationOverview` (`hris.timesheet.read:all`), dan `getMissingTimesheets`.
+   - `apps/hris/src/app/(app)/layout.tsx`: sinkronisasi lencana `pendingTimesheetsCount` dengan status pengajuan aktif (`PENDING` / `IN_REVIEW`).
+2. **Antarmuka Pengajuan Staf, Workspace Review, & Monitoring Organisasi:**
+   - `apps/hris/src/components/timesheet/submission/` (`submit-timesheet-modal.tsx`, `submission-table.tsx`, `submission-detail.tsx`) dan `submission-status.ts`: menggantikan modal/tabel spreadsheet lama; mendukung seluruh 6 status termasuk `REVISION_REQUESTED` (*Ajukan Ulang*) dan `WITHDRAWN` (*Tarik Kembali*).
+   - `apps/hris/src/app/(app)/timesheet/persetujuan/[submissionId]/page.tsx`, `submission-review-page.tsx`, `daily-hours-chart.tsx` (`next/dynamic`), `org-monitoring-table.tsx`, serta pembaruan `timesheet-approval-view.tsx`, `timesheet-approval-table.tsx`, dan `/timesheet/persetujuan/page.tsx` (redirect `?submissionId=` lama ke route baru + tab *Monitoring Organisasi* khusus `read:all`).
+   - Menghapus 4 berkas legacy yang telah digantikan (`timesheet-submission-modal.tsx`, `timesheet-table.tsx`, `timesheet-detail-modal.tsx`, `timesheet-approval-modal.tsx`).
+3. **Verifikasi Tahap 2:**
+   - Menambahkan 10 unit/integration test pada `apps/hris/src/server/actions/timesheet-workflow.actions.test.ts`.
+   - Lolos penuh: `pnpm typecheck` (9/9 package), `pnpm lint` (0 error), `pnpm test` (80 file uji, 616 tes lulus 100%), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses).

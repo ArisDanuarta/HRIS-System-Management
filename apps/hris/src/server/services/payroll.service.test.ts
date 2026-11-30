@@ -5,13 +5,17 @@ const {
   mockPayrollPeriodUpdate,
   mockEmployeeFindMany,
   mockSalaryComponentFindMany,
+  mockPayslipFindUnique,
   mockPayslipFindMany,
   mockPayslipDeleteMany,
   mockPayslipCreate,
   mockPayslipUpdate,
   mockPayslipLineDeleteMany,
+  mockTimesheetSubmissionFindFirst,
   mockTimesheetSubmissionFindMany,
   mockTimesheetSubmissionUpdate,
+  mockTimesheetSubmissionUpdateMany,
+  mockTimesheetReviewEventCreate,
   mockGetTimesheetValidation,
   mockWriteAudit,
 } = vi.hoisted(() => ({
@@ -19,13 +23,17 @@ const {
   mockPayrollPeriodUpdate: vi.fn(),
   mockEmployeeFindMany: vi.fn(),
   mockSalaryComponentFindMany: vi.fn(),
+  mockPayslipFindUnique: vi.fn(),
   mockPayslipFindMany: vi.fn(),
   mockPayslipDeleteMany: vi.fn(),
   mockPayslipCreate: vi.fn(),
   mockPayslipUpdate: vi.fn(),
   mockPayslipLineDeleteMany: vi.fn(),
+  mockTimesheetSubmissionFindFirst: vi.fn(),
   mockTimesheetSubmissionFindMany: vi.fn(),
   mockTimesheetSubmissionUpdate: vi.fn(),
+  mockTimesheetSubmissionUpdateMany: vi.fn(),
+  mockTimesheetReviewEventCreate: vi.fn(),
   mockGetTimesheetValidation: vi.fn(),
   mockWriteAudit: vi.fn(),
 }));
@@ -47,6 +55,7 @@ vi.mock("@pspk/db", () => {
       findMany: (...args: unknown[]) => mockSalaryComponentFindMany(...args),
     },
     payslip: {
+      findUnique: (...args: unknown[]) => mockPayslipFindUnique(...args),
       findMany: (...args: unknown[]) => mockPayslipFindMany(...args),
       deleteMany: (...args: unknown[]) => mockPayslipDeleteMany(...args),
       create: (...args: unknown[]) => mockPayslipCreate(...args),
@@ -56,8 +65,13 @@ vi.mock("@pspk/db", () => {
       deleteMany: (...args: unknown[]) => mockPayslipLineDeleteMany(...args),
     },
     timesheetSubmission: {
+      findFirst: (...args: unknown[]) => mockTimesheetSubmissionFindFirst(...args),
       findMany: (...args: unknown[]) => mockTimesheetSubmissionFindMany(...args),
       update: (...args: unknown[]) => mockTimesheetSubmissionUpdate(...args),
+      updateMany: (...args: unknown[]) => mockTimesheetSubmissionUpdateMany(...args),
+    },
+    timesheetReviewEvent: {
+      create: (...args: unknown[]) => mockTimesheetReviewEventCreate(...args),
     },
   };
 
@@ -74,7 +88,11 @@ vi.mock("@pspk/db", () => {
   };
 });
 
-import { calculatePeriodPayroll } from "./payroll.service";
+import {
+  calculatePeriodPayroll,
+  revertPayrollPeriod,
+  updatePayslipTimesheet,
+} from "./payroll.service";
 
 describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
   beforeEach(() => {
@@ -589,5 +607,266 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
     const staffLines = callStaff![0].data.lines.create;
     expect(staffLines.some((l: { label: string }) => l.label === "Tunjangan Jabatan")).toBe(false);
     expect(staffLines.some((l: { label: string }) => l.label === "Tunjangan Transportasi")).toBe(false);
+  });
+});
+
+describe("payroll.service - Timesheet v2 & Override HR", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetTimesheetValidation.mockResolvedValue({ canProceed: true, blockers: [] });
+    mockPayslipFindMany.mockResolvedValue([]);
+    mockTimesheetSubmissionFindMany.mockResolvedValue([]);
+    mockPayslipDeleteMany.mockResolvedValue({ count: 0 });
+    mockPayslipCreate.mockResolvedValue({ id: "slip-created" });
+    mockPayrollPeriodUpdate.mockResolvedValue({ id: "period-1", status: "CALCULATED" });
+    mockTimesheetSubmissionUpdate.mockResolvedValue({});
+    mockTimesheetSubmissionUpdateMany.mockResolvedValue({ count: 0 });
+    mockTimesheetReviewEventCreate.mockResolvedValue({ id: "ev-1" });
+    mockSalaryComponentFindMany.mockResolvedValue([]);
+  });
+
+  it("Menghitung upah periode campuran ENTRY (totalMinutes=5130 = 85.5 jam) dan SPREADSHEET lama", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-mix",
+      year: 2026,
+      month: 11,
+      kind: "REGULAR",
+      status: "DRAFT",
+    });
+
+    mockEmployeeFindMany.mockResolvedValue([
+      {
+        id: "emp-entry",
+        fullName: "Rina Entry",
+        employeeNo: "PSPK-101",
+        status: "ACTIVE",
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
+        contracts: [
+          { id: "c1", wageType: "HOURLY", baseSalary: null, hourlyRate: 100000, status: "ACTIVE" },
+        ],
+        salaryComponents: [],
+      },
+      {
+        id: "emp-sheet",
+        fullName: "Budi Sheet",
+        employeeNo: "PSPK-102",
+        status: "ACTIVE",
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
+        contracts: [
+          { id: "c2", wageType: "HOURLY", baseSalary: null, hourlyRate: 50000, status: "ACTIVE" },
+        ],
+        salaryComponents: [],
+      },
+    ]);
+
+    mockTimesheetSubmissionFindMany.mockResolvedValue([
+      {
+        id: "ts-entry-1",
+        employeeId: "emp-entry",
+        source: "ENTRY",
+        totalMinutes: 5130,
+        totalHours: 85.5,
+        spreadsheetUrl: null,
+        status: "APPROVED",
+      },
+      {
+        id: "ts-sheet-1",
+        employeeId: "emp-sheet",
+        source: "SPREADSHEET",
+        totalMinutes: null,
+        totalHours: 40,
+        spreadsheetUrl: "https://docs.google.com/spreadsheets/d/abc",
+        status: "APPROVED",
+      },
+    ]);
+
+    await calculatePeriodPayroll("period-mix");
+
+    expect(mockGetTimesheetValidation).toHaveBeenCalledWith(2026, 11, "REGULAR");
+
+    const entryCall = mockPayslipCreate.mock.calls.find(
+      (c) => c[0].data.employeeId === "emp-entry",
+    );
+    const sheetCall = mockPayslipCreate.mock.calls.find(
+      (c) => c[0].data.employeeId === "emp-sheet",
+    );
+
+    expect(entryCall![0].data.totalHours).toBe(85.5);
+    expect(entryCall![0].data.grossAmount).toBe(8550000);
+    expect(entryCall![0].data.timesheetSubmissionId).toBe("ts-entry-1");
+    expect(entryCall![0].data.timesheetKey).toBeNull();
+
+    expect(sheetCall![0].data.totalHours).toBe(40);
+    expect(sheetCall![0].data.grossAmount).toBe(2000000);
+    expect(sheetCall![0].data.timesheetSubmissionId).toBe("ts-sheet-1");
+    expect(sheetCall![0].data.timesheetKey).toBe("https://docs.google.com/spreadsheets/d/abc");
+  });
+
+  it("Meneruskan kind THR ke validasi timesheet agar Payroll THR tidak terblokir", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-thr",
+      year: 2026,
+      month: 4,
+      kind: "THR",
+      status: "DRAFT",
+    });
+    mockEmployeeFindMany.mockResolvedValue([]);
+
+    await calculatePeriodPayroll("period-thr");
+
+    expect(mockGetTimesheetValidation).toHaveBeenCalledWith(2026, 4, "THR");
+  });
+
+  it("Mempertahankan penyesuaian manual HR (hoursAdjusted=true) saat hitung ulang periode", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-recalc",
+      year: 2026,
+      month: 11,
+      kind: "REGULAR",
+      status: "CALCULATED",
+    });
+
+    mockPayslipFindMany.mockResolvedValue([
+      {
+        employeeId: "emp-adj",
+        totalHours: 90,
+        originalTotalHours: 80,
+        hoursAdjusted: true,
+        hoursAdjustmentNote: "Tambahan jam lembur rapat luar kota",
+        hourlyRate: 100000,
+        timesheetKey: null,
+        timesheetSubmissionId: "ts-adj-1",
+        wageType: "HOURLY",
+      },
+    ]);
+
+    mockTimesheetSubmissionFindMany.mockResolvedValue([
+      {
+        id: "ts-adj-1",
+        employeeId: "emp-adj",
+        source: "ENTRY",
+        totalMinutes: 4800,
+        totalHours: 80,
+        spreadsheetUrl: null,
+        status: "APPROVED",
+      },
+    ]);
+
+    mockEmployeeFindMany.mockResolvedValue([
+      {
+        id: "emp-adj",
+        fullName: "Andi Adjusted",
+        employeeNo: "PSPK-103",
+        status: "ACTIVE",
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
+        contracts: [
+          { id: "c3", wageType: "HOURLY", baseSalary: null, hourlyRate: 100000, status: "ACTIVE" },
+        ],
+        salaryComponents: [],
+      },
+    ]);
+
+    await calculatePeriodPayroll("period-recalc");
+
+    const adjCall = mockPayslipCreate.mock.calls[0]![0].data;
+    expect(adjCall.totalHours).toBe(90);
+    expect(adjCall.originalTotalHours).toBe(80);
+    expect(adjCall.hoursAdjusted).toBe(true);
+    expect(adjCall.hoursAdjustmentNote).toBe("Tambahan jam lembur rapat luar kota");
+    expect(adjCall.grossAmount).toBe(9000000);
+  });
+
+  it("updatePayslipTimesheet mewajibkan alasan penyesuaian saat mengubah jam hasil ACC dan mencatat HR_ADJUSTED", async () => {
+    mockPayslipFindUnique.mockResolvedValue({
+      id: "slip-1",
+      periodId: "period-1",
+      employeeId: "emp-1",
+      timesheetSubmissionId: "ts-1",
+      totalHours: 80,
+      hourlyRate: 100000,
+      grossAmount: 8000000,
+      netAmount: 8000000,
+      taxableGross: 8000000,
+      pph21Amount: 0,
+      timesheetKey: null,
+      period: { id: "period-1", year: 2026, month: 11, status: "CALCULATED" },
+      employee: {
+        id: "emp-1",
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
+        contracts: [{ hourlyRate: 100000 }],
+        salaryComponents: [],
+      },
+      lines: [],
+    });
+
+    mockTimesheetSubmissionFindFirst.mockResolvedValue({
+      id: "ts-1",
+      source: "ENTRY",
+      totalHours: 80,
+      totalMinutes: 4800,
+    });
+
+    await expect(
+      updatePayslipTimesheet({
+        payslipId: "slip-1",
+        totalHours: 85,
+        actor: { userId: "u-hr", email: "hr@pspk.org" },
+      }),
+    ).rejects.toThrow(/alasan penyesuaian/i);
+
+    mockPayslipUpdate.mockResolvedValue({
+      id: "slip-1",
+      periodId: "period-1",
+      grossAmount: 8500000,
+      lines: [],
+    });
+
+    await updatePayslipTimesheet({
+      payslipId: "slip-1",
+      totalHours: 85,
+      hoursAdjustmentNote: "Penyesuaian rapat koordinasi nasional",
+      actorEmployeeId: "emp-hr",
+      actor: { userId: "u-hr", email: "hr@pspk.org" },
+    });
+
+    expect(mockPayslipUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          totalHours: 85,
+          originalTotalHours: 80,
+          hoursAdjusted: true,
+          hoursAdjustmentNote: "Penyesuaian rapat koordinasi nasional",
+        }),
+      }),
+    );
+    expect(mockTimesheetReviewEventCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          submissionId: "ts-1",
+          action: "HR_ADJUSTED",
+        }),
+      }),
+    );
+  });
+
+  it("revertPayrollPeriod menghapus slip dan melepas tautan payrollPeriodId pada TimesheetSubmission", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-rev",
+      year: 2026,
+      month: 11,
+      status: "CALCULATED",
+    });
+
+    await revertPayrollPeriod("period-rev");
+
+    expect(mockPayslipDeleteMany).toHaveBeenCalledWith({ where: { periodId: "period-rev" } });
+    expect(mockTimesheetSubmissionUpdateMany).toHaveBeenCalledWith({
+      where: { payrollPeriodId: "period-rev" },
+      data: { payrollPeriodId: null },
+    });
   });
 });
