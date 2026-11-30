@@ -63,7 +63,7 @@ export function PeriodProgress({
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
             <CalendarRange className="w-4 h-4 text-[#102E50]" />
-            <span>Periode Cutoff Payroll</span>
+            <span>Periode Tutup Buku Penggajian</span>
           </div>
           <select
             aria-label="Pilih Periode Timesheet"

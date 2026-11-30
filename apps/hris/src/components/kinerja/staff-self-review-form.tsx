@@ -360,7 +360,7 @@ export function StaffSelfReviewForm({
           <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-3 shadow-xs animate-in fade-in">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
             <div>
-              <p className="font-bold">Berhasil Dikirim!</p>
+              <p className="font-bold">Berhasil Dikirim.</p>
               <p className="mt-0.5">{success}</p>
             </div>
           </div>
@@ -643,7 +643,7 @@ export function StaffSelfReviewForm({
                   disabled={isPending}
                   className="px-5 py-2 bg-[#102E50] hover:bg-[#1a4473] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
                 >
-                  {isPending ? "Mengirim..." : "Ya, Kirim Sekarang"}
+                  {isPending ? "Mengirim…" : "Kirim Evaluasi"}
                 </button>
               </div>
             </div>

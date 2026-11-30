@@ -613,7 +613,7 @@ export function SubmissionReviewPage({
                           onClick={() => handleDecision("REJECT")}
                           className="min-h-[44px] px-4 py-2 rounded-xl bg-[#A8281C] hover:bg-rose-800 text-white text-xs font-bold cursor-pointer"
                         >
-                          {isPending ? "Memproses..." : "Ya, Tolak Permanen"}
+                          {isPending ? "Memproses…" : "Tolak Permanen"}
                         </button>
                         <button
                           type="button"

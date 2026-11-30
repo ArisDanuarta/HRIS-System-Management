@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
     const authCtx = await getAuthContext(session.user.id);
     if (!authCtx) {
       return Response.json(
-        { error: "Akses ditolak: Data otentikasi tidak ditemukan." },
+        { error: "Akses ditolak: Data autentikasi tidak ditemukan." },
         { status: 403 },
       );
     }

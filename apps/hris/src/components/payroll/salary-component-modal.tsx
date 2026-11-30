@@ -213,8 +213,8 @@ function SalaryComponentForm({
         <div>
           <label className="text-xs font-semibold text-slate-700 block mb-1">
             {calcType === "PERCENT_OF_BASE"
-              ? "Persentase Default (%)"
-              : "Nilai Default Bawaan (Rp)"}
+              ? "Persentase Bawaan (%)"
+              : "Nilai Bawaan (Rp)"}
           </label>
           <input
             type="number"

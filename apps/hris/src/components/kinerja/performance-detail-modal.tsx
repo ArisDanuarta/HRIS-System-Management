@@ -366,7 +366,7 @@ function RequestRevisionForm({ review, onClose, onSuccess }: RevisionFormProps) 
     }
     if (
       !window.confirm(
-        `Kembalikan evaluasi ${review.employee.fullName} ke status DRAFT? Nilai yang sudah diisi akan dihapus.`,
+        `Kembalikan evaluasi ${review.employee.fullName} ke tahap draf awal? Nilai yang sudah diisi akan dihapus.`,
       )
     ) {
       return;
@@ -822,7 +822,7 @@ export function PerformanceDetailModal({
                     <Clock className="w-4 h-4 shrink-0 text-amber-600" />
                     <span>
                       {review.status === "DRAFT"
-                        ? "Pegawai masih menyusun target dan sasaran kerja (DRAFT)."
+                        ? "Pegawai masih menyusun target dan sasaran kerja (draf awal)."
                         : review.status === "SELF_REVIEW"
                           ? "Staf telah mengajukan evaluasi mandiri. Menunggu penilaian atasan langsung."
                           : review.status === "MANAGER_REVIEW"
@@ -937,7 +937,7 @@ function UnlockPanel({
         <textarea
           required
           rows={3}
-          placeholder="Contoh: Terdapat kesalahan entri skor atasan, perlu dikoreksi sesuai penilaian komite akhir..."
+          placeholder="Contoh: Terdapat kesalahan pencatatan skor atasan, perlu disesuaikan dengan penilaian komite akhir…"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           className="w-full px-3 py-2 text-xs rounded-xl border border-rose-200 focus:border-rose-400 focus:ring-1 focus:ring-rose-400 outline-hidden resize-none"

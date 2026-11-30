@@ -331,8 +331,8 @@ export function StaffPerformanceView({
                   </h4>
                   <p className="text-xs leading-relaxed opacity-90">
                     {review.status === "SELF_REVIEW"
-                      ? `Evaluasi mandiri Anda dengan skor ${review.selfScore}/100 telah berhasil diserahkan dan saat ini sedang dalam proses peninjauan oleh atasan langsung Anda (${review.reviewer?.fullName || "Atasan"}).`
-                      : `Atasan langsung Anda telah menyelesaikan penilaian tim. Nilai saat ini sedang diverifikasi dan menunggu pengesahan resmi oleh Tim HR PSPK.`}
+                      ? `Evaluasi mandiri Anda (${review.selfScore}/100) telah terkirim dan sedang ditinjau oleh ${review.reviewer?.fullName || "atasan langsung"}.`
+                      : `Penilaian atasan telah selesai dan sedang menunggu pengesahan Tim HR PSPK.`}
                   </p>
                 </div>
               </div>

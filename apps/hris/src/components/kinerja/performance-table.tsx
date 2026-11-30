@@ -75,7 +75,7 @@ export function PerformanceTable({
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
             <Clock className="w-3 h-3 text-amber-500" />
-            Review Atasan
+            Evaluasi Atasan
           </span>
         );
       case "FINALIZED":
@@ -150,8 +150,8 @@ export function PerformanceTable({
             >
               <option value="ALL">Semua Status Review</option>
               <option value="DRAFT">Penyusunan Sasaran (Draft)</option>
-              <option value="SELF_REVIEW">Evaluasi Diri (Self-Review)</option>
-              <option value="MANAGER_REVIEW">Review Atasan</option>
+              <option value="SELF_REVIEW">Evaluasi Mandiri</option>
+              <option value="MANAGER_REVIEW">Evaluasi Atasan</option>
               <option value="FINALIZED">Selesai / Terkunci</option>
             </select>
           </div>

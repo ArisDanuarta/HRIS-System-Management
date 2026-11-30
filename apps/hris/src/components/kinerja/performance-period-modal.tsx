@@ -47,7 +47,7 @@ export function PerformancePeriodModal({
       if (!res.success) {
         setError(res.error || "Gagal membuat periode evaluasi.");
       } else {
-        setSuccess("Periode evaluasi kinerja dan kerangka review pegawai berhasil dibuat.");
+        setSuccess("Periode evaluasi kinerja dan kerangka evaluasi pegawai berhasil dibuat.");
         setTimeout(() => {
           onClose();
           if (onSuccess) onSuccess();
@@ -172,7 +172,7 @@ export function PerformancePeriodModal({
                     : "border-slate-200 hover:bg-slate-50 text-slate-700"
                 }`}
               >
-                <span>Tutup / Arsip (CLOSED)</span>
+                <span>Tutup / Arsipkan</span>
                 <span className="w-2 h-2 rounded-full bg-slate-400" />
               </button>
             </div>

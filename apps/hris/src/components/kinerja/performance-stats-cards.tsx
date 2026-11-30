@@ -57,7 +57,7 @@ export function PerformanceStatsCards({ stats }: PerformanceStatsCardsProps) {
       {/* 3. Review Atasan */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
         <div className="flex items-center justify-between text-slate-500 mb-2">
-          <span className="text-xs font-semibold text-amber-800">Review Atasan</span>
+          <span className="text-xs font-semibold text-amber-800">Evaluasi Atasan</span>
           <div className="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 border border-amber-100">
             <Clock className="w-4 h-4" />
           </div>

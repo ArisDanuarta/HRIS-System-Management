@@ -887,7 +887,7 @@ export async function generateEmployeeProfilePdf(
       },
       { label: "Lokasi Kantor", value: employee.workLocation?.name || "Kantor PSPK Jakarta" },
       { label: "Entitas Hukum", value: employee.legalEntity?.name || "Yayasan PSPK" },
-      { label: "Akhir Probation", value: employee.probationEndDate ? formatDate(employee.probationEndDate) : "-" },
+      { label: "Akhir Masa Percobaan", value: employee.probationEndDate ? formatDate(employee.probationEndDate) : "-" },
     ]);
   }
 
@@ -950,7 +950,7 @@ export async function generateEmployeeProfilePdf(
       kvGrid([
         { label: "NIK", value: employee.nikRaw || employee.nikMasked || "-" },
         { label: "NPWP", value: employee.npwpRaw || employee.npwpMasked || "-" },
-        { label: "Bank Payroll", value: employee.bankName || "Bank Mandiri" },
+        { label: "Rekening Penggajian", value: employee.bankName || "Bank Mandiri" },
         { label: "No. Rekening", value: employee.bankAccountRaw || employee.bankAccountMasked || "-" },
       ]);
     }
@@ -1024,7 +1024,7 @@ export async function generateEmployeeProfilePdf(
       caption(`Menampilkan ${MAX_ATT} dari ${allRecords.length} catatan presensi terbaru.`);
     }
 
-    section("Kuota & Saldo Cuti Tahun Berjalan");
+    section("Saldo Cuti Tahun Berjalan");
     drawTable(
       [
         { header: "Jenis Cuti", width: 220, value: (r) => r.leaveTypeName || "Cuti Tahunan" },

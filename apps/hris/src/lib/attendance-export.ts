@@ -683,7 +683,7 @@ export async function exportAttendanceRekapXlsx({
     },
     {
       code: "[C] Cuti / Izin Resmi",
-      desc: "Terisi otomatis dari permohonan cuti resmi yang telah disetujui (Approved) oleh atasan & HR.",
+      desc: "Terisi otomatis dari permohonan cuti resmi yang telah disetujui oleh atasan dan HR.",
     },
     {
       code: "[A] Alpa / Tanpa Keterangan",

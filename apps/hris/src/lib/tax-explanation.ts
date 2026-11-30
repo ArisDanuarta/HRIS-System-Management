@@ -36,7 +36,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
     annualPtkp: "Rp 54.000.000 / tahun",
     monthlyPtkp: "Rp 4.500.000 / bulan",
     zeroTaxLimit: "Bruto s.d. Rp 5.400.000/bln (Tarif 0% - Bebas Pajak)",
-    summary: "Karyawan lajang tanpa anggota keluarga sedarah/semenda yang menjadi tanggungan.",
+    summary: "Pegawai lajang tanpa anggota keluarga sedarah/semenda yang menjadi tanggungan.",
     calculationDetail:
       "Jan–Nov: Dipotong sesuai 44 lapisan tarif TER Kategori A (0% s.d. 34%). Desember: Rekonsiliasi tarif progresif Pasal 17 UU HPP atas Neto Setahun dikurangi PTKP Rp 54 jt.",
     notes: "Standar baku untuk pegawai lajang, atau karyawati menikah yang suaminya berpenghasilan.",
@@ -49,7 +49,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
     annualPtkp: "Rp 58.500.000 / tahun",
     monthlyPtkp: "Rp 4.875.000 / bulan",
     zeroTaxLimit: "Bruto s.d. Rp 5.400.000/bln (Tarif 0% - Bebas Pajak)",
-    summary: "Karyawan lajang dengan 1 tanggungan keluarga sedarah (orang tua/anak kandung).",
+    summary: "Pegawai lajang dengan 1 tanggungan keluarga sedarah (orang tua/anak kandung).",
     calculationDetail:
       "Jan–Nov: Masuk TER Kategori A (0% s.d. 34%). Desember: Rekonsiliasi Pasal 17 UU HPP dikurangi PTKP setahun Rp 58.500.000 (Rp 54 jt pribadi + Rp 4,5 jt tanggungan).",
     notes: "Mendapat tambahan PTKP Rp 4,5 jt/tahun untuk 1 orang anggota keluarga yang ditanggung.",
@@ -62,7 +62,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
     annualPtkp: "Rp 63.000.000 / tahun",
     monthlyPtkp: "Rp 5.250.000 / bulan",
     zeroTaxLimit: "Bruto s.d. Rp 6.200.000/bln (Tarif 0% - Bebas Pajak)",
-    summary: "Karyawan lajang dengan 2 orang tanggungan keluarga sedarah.",
+    summary: "Pegawai lajang dengan 2 orang tanggungan keluarga sedarah.",
     calculationDetail:
       "Jan–Nov: Beralih ke TER Kategori B (40 lapisan tarif, 0% s.d. 34%). Batas pembebasan pajak naik ke Rp 6,2 jt/bln. Desember: Rekonsiliasi Pasal 17 dikurangi PTKP Rp 63 jt.",
     notes: "Tarif TER B memberikan potongan pajak bulanan yang lebih hemat dibanding TER A.",
@@ -75,7 +75,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
     annualPtkp: "Rp 67.500.000 / tahun",
     monthlyPtkp: "Rp 5.625.000 / bulan",
     zeroTaxLimit: "Bruto s.d. Rp 6.200.000/bln (Tarif 0% - Bebas Pajak)",
-    summary: "Karyawan lajang dengan 3 orang tanggungan keluarga sedarah (maksimum undang-undang).",
+    summary: "Pegawai lajang dengan 3 orang tanggungan keluarga sedarah (maksimum undang-undang).",
     calculationDetail:
       "Jan–Nov: Masuk TER Kategori B. Tarif 0% hingga penghasilan bruto Rp 6,2 jt/bln. Desember: Rekonsiliasi Pasal 17 dikurangi PTKP Rp 67.500.000.",
     notes: "Batas maksimal tanggungan yang diakui oleh ketentuan perpajakan RI adalah 3 orang.",
@@ -88,7 +88,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
     annualPtkp: "Rp 58.500.000 / tahun",
     monthlyPtkp: "Rp 4.875.000 / bulan",
     zeroTaxLimit: "Bruto s.d. Rp 5.400.000/bln (Tarif 0% - Bebas Pajak)",
-    summary: "Karyawan berstatus menikah (kawin) dan belum memiliki tanggungan anak.",
+    summary: "Pegawai berstatus menikah (kawin) dan belum memiliki tanggungan anak.",
     calculationDetail:
       "Jan–Nov: Masuk TER Kategori A (PTKP Rp 54 jt pribadi + Rp 4,5 jt status kawin). Desember: Rekonsiliasi Pasal 17 UU HPP dikurangi PTKP Rp 58.500.000.",
     notes: "Untuk pegawai pria yang menikah, atau karyawati ber-SK suami tidak berpenghasilan.",
@@ -101,7 +101,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
     annualPtkp: "Rp 63.000.000 / tahun",
     monthlyPtkp: "Rp 5.250.000 / bulan",
     zeroTaxLimit: "Bruto s.d. Rp 6.200.000/bln (Tarif 0% - Bebas Pajak)",
-    summary: "Karyawan menikah dengan 1 anak atau 1 tanggungan keluarga.",
+    summary: "Pegawai menikah dengan 1 anak atau 1 tanggungan keluarga.",
     calculationDetail:
       "Jan–Nov: Masuk kelompok TER Kategori B. Batas bebas pajak bulanan Rp 6,2 jt/bln. Desember: Rekonsiliasi Pasal 17 dikurangi PTKP Rp 63.000.000.",
     notes: "PTKP terdiri dari Rp 54 jt (pribadi) + Rp 4,5 jt (status kawin) + Rp 4,5 jt (1 anak).",
@@ -114,7 +114,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
     annualPtkp: "Rp 67.500.000 / tahun",
     monthlyPtkp: "Rp 5.625.000 / bulan",
     zeroTaxLimit: "Bruto s.d. Rp 6.200.000/bln (Tarif 0% - Bebas Pajak)",
-    summary: "Karyawan menikah dengan 2 orang anak atau tanggungan keluarga.",
+    summary: "Pegawai menikah dengan 2 orang anak atau tanggungan keluarga.",
     calculationDetail:
       "Jan–Nov: Masuk kelompok TER Kategori B. Batas tarif 0% berlaku hingga bruto Rp 6,2 jt/bln. Desember: Rekonsiliasi Pasal 17 dikurangi PTKP Rp 67.500.000.",
     notes: "PTKP terdiri dari Rp 54 jt (pribadi) + Rp 4,5 jt (status kawin) + Rp 9 jt (2 anak).",
@@ -127,7 +127,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
     annualPtkp: "Rp 72.000.000 / tahun",
     monthlyPtkp: "Rp 6.000.000 / bulan",
     zeroTaxLimit: "Bruto s.d. Rp 6.600.000/bln (Tarif 0% - Bebas Pajak)",
-    summary: "Karyawan menikah dengan 3 orang anak/tanggungan (tanggungan keluarga penuh).",
+    summary: "Pegawai menikah dengan 3 orang anak/tanggungan (tanggungan keluarga penuh).",
     calculationDetail:
       "Jan–Nov: Masuk kelompok TER Kategori C (41 lapisan tarif, 0% s.d. 34%). Batas pembebasan pajak bulanan tertinggi (bruto s.d. Rp 6,6 jt/bln tarif 0%). Desember: Rekonsiliasi Pasal 17 dikurangi PTKP Rp 72 jt.",
     notes: "Kategori tarif bulanan TER paling ekonomis untuk karyawan berkeluarga besar.",
@@ -137,7 +137,7 @@ export const PTKP_EXPLANATION_MAP: Record<PtkpStatus, PtkpExplanation> = {
 export const TAX_METHOD_EXPLANATION_MAP: Record<TaxMethod, TaxMethodExplanation> = {
   GROSS: {
     method: "GROSS",
-    title: "Metode GROSS (Potong Gaji Karyawan)",
+    title: "Metode GROSS (Potong Gaji Pegawai)",
     badge: "Standar Regulasi",
     badgeClass: "bg-slate-100 text-slate-800 border-slate-300",
     borderClass: "border-slate-200",
@@ -146,7 +146,7 @@ export const TAX_METHOD_EXPLANATION_MAP: Record<TaxMethod, TaxMethodExplanation>
     howItWorks:
       "Bruto Pajak (Gaji Tunai + Premi Lembaga) × Tarif TER = PPh 21. Nilai pajak dimasukkan ke slip gaji pada komponen POTONGAN.",
     employeeImpact:
-      "Take Home Pay (THP) berkurang senilai nominal potongan PPh 21. Karyawan menanggung sendiri pajaknya.",
+      "Take Home Pay (THP) berkurang senilai nominal potongan PPh 21. Pegawai menanggung sendiri pajaknya.",
     companyImpact:
       "Lembaga hanya membayarkan gaji dan premi asuransi resmi tanpa ada tambahan biaya tunjangan pajak.",
     bestFor: "Staf reguler, honorer, dan pegawai kontrak sesuai standar ketenagakerjaan di Indonesia.",

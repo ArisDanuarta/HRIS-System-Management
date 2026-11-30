@@ -48,7 +48,7 @@ export async function GET(
     const authCtx = await getAuthContext(session.user.id);
     if (!authCtx) {
       return NextResponse.json(
-        { error: "Konteks otentikasi tidak ditemukan." },
+        { error: "Konteks autentikasi tidak ditemukan." },
         { status: 401 },
       );
     }

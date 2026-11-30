@@ -352,7 +352,11 @@ export function EntryForm({
       if (!isEditing && isNetworkOffline && (await queueItemOffline())) {
         return;
       }
-      setSubmitError(err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan.");
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "Catatan kerja gagal disimpan. Coba lagi atau simpan sementara di perangkat.",
+      );
     } finally {
       setIsSubmitting(false);
     }

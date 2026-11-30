@@ -52,7 +52,7 @@ export function PerformanceHeader({
     if (!activePeriod) return;
     const nextStatus = isOpen ? "CLOSED" : "OPEN";
     const confirmMsg = isOpen
-      ? `Apakah Anda yakin ingin MENUTUP pengisian evaluasi periode "${activePeriod.name}"? Pegawai tidak dapat mengubah sasaran kerja setelah ditutup.`
+      ? `Tutup pengisian evaluasi periode "${activePeriod.name}"? Pegawai tidak dapat mengubah sasaran kerja setelah ditutup.`
       : `Buka kembali periode "${activePeriod.name}" untuk pengisian review kinerja?`;
 
     if (!window.confirm(confirmMsg)) return;
@@ -246,7 +246,7 @@ export function PerformanceHeader({
             <Calendar className="w-3.5 h-3.5 text-slate-400" />
             <span>
               Rentang Evaluasi:{" "}
-              <strong className="text-slate-900 font-semibold">{activePeriod.startDate}</strong> s/d{" "}
+              <strong className="text-slate-900 font-semibold">{activePeriod.startDate}</strong> s.d.{" "}
               <strong className="text-slate-900 font-semibold">{activePeriod.endDate}</strong>
             </span>
           </div>

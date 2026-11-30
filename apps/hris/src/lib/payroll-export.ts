@@ -664,9 +664,9 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
   wsSummary.getRow(5).height = 24;
 
   const kpiRows = [
-    { label: "Total Karyawan Diproses", value: `${period.payslips.length} Orang`, isCurrency: false },
-    { label: "• Karyawan Bulanan (Tetap/PKWT)", value: `${monthlyCount} Orang`, isCurrency: false },
-    { label: "• Karyawan Per Jam (PKWT Freelance)", value: `${hourlyCount} Orang`, isCurrency: false },
+    { label: "Total Pegawai Diproses", value: `${period.payslips.length} Orang`, isCurrency: false },
+    { label: "• Pegawai Bulanan (Tetap/PKWT)", value: `${monthlyCount} Orang`, isCurrency: false },
+    { label: "• Pegawai Per Jam (PKWT Freelance)", value: `${hourlyCount} Orang`, isCurrency: false },
     { label: "Total Beban Gaji Bruto (Gross Amount)", value: grandGross, isCurrency: true },
     { label: "• Total Iuran BPJS Kesehatan (1%)", value: totalBpjsKes, isCurrency: true },
     { label: "• Total Iuran BPJS Ketenagakerjaan (2%)", value: totalBpjsTk, isCurrency: true },

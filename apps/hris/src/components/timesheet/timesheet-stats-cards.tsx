@@ -23,7 +23,7 @@ export function TimesheetStatsCards({ stats, hourlyRate }: TimesheetStatsCardsPr
       {/* 1. Jam Kerja Disetujui */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
         <div className="flex items-center justify-between text-slate-500 mb-2">
-          <span className="text-xs font-semibold text-emerald-800">Jam Disetujui (ACC)</span>
+          <span className="text-xs font-semibold text-emerald-800">Jam Disetujui</span>
           <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 border border-emerald-100">
             <CheckCircle2 className="w-4 h-4" />
           </div>
@@ -39,7 +39,7 @@ export function TimesheetStatsCards({ stats, hourlyRate }: TimesheetStatsCardsPr
       {/* 2. Jam Kerja Menunggu Review */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
         <div className="flex items-center justify-between text-slate-500 mb-2">
-          <span className="text-xs font-semibold text-amber-800">Menunggu Review</span>
+          <span className="text-xs font-semibold text-amber-800">Menunggu Persetujuan</span>
           <div className="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 border border-amber-100">
             <Clock className="w-4 h-4" />
           </div>
@@ -48,7 +48,7 @@ export function TimesheetStatsCards({ stats, hourlyRate }: TimesheetStatsCardsPr
           {stats.totalHoursPending} <span className="text-xs font-normal text-slate-400">Jam</span>
         </div>
         <div className="text-[11px] text-amber-700 font-medium mt-2">
-          {stats.pendingCount} pengajuan sedang diproses lead
+          {stats.pendingCount} pengajuan sedang diproses atasan langsung
         </div>
       </div>
 

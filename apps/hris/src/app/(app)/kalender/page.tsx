@@ -151,7 +151,7 @@ export default async function KalenderPage({ searchParams }: KalenderPageProps) 
               </div>
               <div className="text-2xl font-bold text-white">{leaves.length}</div>
               <div className="text-[11px] text-white/40 mt-0.5">
-                {isHrOrAdmin ? "entri bulan ini" : `rekan divisi ${departmentName || ""}`}
+                {isHrOrAdmin ? "catatan bulan ini" : `rekan divisi ${departmentName || ""}`}
               </div>
             </div>
 

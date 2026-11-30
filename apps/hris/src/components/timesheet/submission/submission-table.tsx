@@ -284,7 +284,7 @@ export function SubmissionTable({ submissions, onResubmit }: SubmissionTableProp
                 disabled={isPending}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
-                {isPending ? "Menarik..." : "Ya, Tarik Kembali"}
+                {isPending ? "Menarik…" : "Tarik Kembali"}
               </button>
             </div>
           </div>

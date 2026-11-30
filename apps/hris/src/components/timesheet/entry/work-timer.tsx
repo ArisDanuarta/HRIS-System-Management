@@ -232,7 +232,7 @@ export function WorkTimer({ onApplyToForm }: WorkTimerProps) {
             <button
               type="button"
               onClick={handleReset}
-              aria-label="Reset timer"
+              aria-label="Atur ulang timer"
               className="min-h-[40px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer touch-manipulation"
             >
               <RotateCcw className="w-3.5 h-3.5" />

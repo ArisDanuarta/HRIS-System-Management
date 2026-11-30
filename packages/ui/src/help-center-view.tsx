@@ -204,7 +204,7 @@ export function HelpCenterView({
         category: "audit",
         question: "Apa saja aktivitas yang dicatat pada Buku Besar Audit Log?",
         answer:
-          "Audit Log mencatat secara otomatis setiap tindakan mutasi data penting pada level sistem, antara lain: login/logout pengguna, penambahan/penghapusan role pengguna, penerbitan slip gaji, persetujuan cuti, perpindahan aset kantor, dan perubahan pengaturan global. Setiap entri memuat data timestamp presisi, user ID, alamat IP, dan ringkasan mutasi.",
+          "Audit Log mencatat secara otomatis setiap tindakan mutasi data penting pada level sistem, antara lain: login/logout pengguna, penambahan/penghapusan peran pengguna, penerbitan slip gaji, persetujuan cuti, perpindahan aset kantor, dan perubahan pengaturan global. Setiap catatan memuat data waktu presisi, ID pengguna, alamat IP, dan ringkasan mutasi.",
         tags: ["audit", "log", "buku besar", "keamanan", "mutasi", "jejak", "ip"],
       },
       {
