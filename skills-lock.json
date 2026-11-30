@@ -1,11 +1,18 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
+    "bahasa-skills": {
+      "source": "alvinindra/bahasa-skills",
+      "commit": "3db6504f196f535ee578bd6199c00263336873a3",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "250d15c685963bec3e11d3bb324eb44c2f02af54fadd3bfdf268e594a5a61770"
+    },
     "design-taste-frontend": {
       "source": "Leonxlnx/taste-skill",
       "sourceType": "github",
       "skillPath": "skills/taste-skill/SKILL.md",
-      "computedHash": "6d838b246d0e35d0b53f4f23f98ba7a1dd561937e64f7d0c7553b0928e376c3e"
+      "computedHash": ""
     }
   }
 }
