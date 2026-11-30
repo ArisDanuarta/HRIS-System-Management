@@ -1,4 +1,5 @@
-import { prisma, Prisma, TimesheetStatus, ReviewerStatus } from "@pspk/db";
+import { prisma, Prisma, TimesheetStatus, ReviewerStatus, type TimesheetPeriod } from "@pspk/db";
+import { isoDateToUtcDate, utcDateToIsoString } from "@/server/services/timesheet-entry.service";
 
 export interface TimesheetReviewerSummary {
   id: string;
@@ -505,5 +506,267 @@ export async function getTimesheetValidationForPayroll(year: number, month: numb
     totalHourlyEmployees: hourlyEmployees.length,
     approvedTimesheetsCount: approvedCount,
     blockers,
+  };
+}
+
+// ============================================================================
+// TIMESHEET V2 — QUERIES ENTRI HARIAN & RINGKASAN PERIODE
+// ============================================================================
+
+export interface TimesheetEntryAttachmentItem {
+  id: string;
+  type: "FILE" | "IMAGE" | "LINK";
+  storageKey: string | null;
+  url: string | null;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+}
+
+export interface TimesheetEntryItem {
+  id: string;
+  employeeId: string;
+  workDate: string; // YYYY-MM-DD
+  startMinute: number | null;
+  endMinute: number | null;
+  durationMinutes: number;
+  description: string;
+  projectTag: string | null;
+  isLate: boolean;
+  lateReason: string | null;
+  submissionId: string | null;
+  submissionStatus: TimesheetStatus | null;
+  isLocked: boolean;
+  attachments: TimesheetEntryAttachmentItem[];
+  createdAt: string;
+}
+
+export interface TimesheetDaySummary {
+  workDate: string; // YYYY-MM-DD
+  totalMinutes: number;
+  entryCount: number;
+  hasLate: boolean;
+  isLocked: boolean;
+  submissionId: string | null;
+  submissionStatus: TimesheetStatus | null;
+}
+
+export interface TimesheetPeriodPreview {
+  period: TimesheetPeriod;
+  totalMinutes: number;
+  totalHours: number;
+  filledDaysCount: number;
+  expectedWorkingDaysCount: number;
+  emptyWorkingDaysCount: number;
+  lateEntriesCount: number;
+  activeSubmission: {
+    id: string;
+    status: TimesheetStatus;
+    title: string;
+    revisionCount: number;
+  } | null;
+}
+
+/**
+ * Mengambil ringkasan per hari dalam satu periode memakai query agregasi tunggal + metadata status.
+ */
+export async function getTimesheetDaySummaries(
+  employeeId: string,
+  startStr: string,
+  endStr: string,
+): Promise<TimesheetDaySummary[]> {
+  const startUtc = isoDateToUtcDate(startStr);
+  const endUtc = isoDateToUtcDate(endStr);
+
+  const [grouped, entriesMeta] = await Promise.all([
+    prisma.timesheetEntry.groupBy({
+      by: ["workDate"],
+      where: {
+        employeeId,
+        workDate: { gte: startUtc, lte: endUtc },
+      },
+      _sum: { durationMinutes: true },
+      _count: { id: true },
+      orderBy: { workDate: "desc" },
+    }),
+    prisma.timesheetEntry.findMany({
+      where: {
+        employeeId,
+        workDate: { gte: startUtc, lte: endUtc },
+      },
+      select: {
+        workDate: true,
+        isLate: true,
+        submissionId: true,
+        submission: { select: { status: true } },
+      },
+    }),
+  ]);
+
+  const metaByDate = new Map<
+    string,
+    { hasLate: boolean; submissionId: string | null; submissionStatus: TimesheetStatus | null }
+  >();
+
+  for (const m of entriesMeta) {
+    const key = utcDateToIsoString(m.workDate);
+    const cur = metaByDate.get(key) ?? {
+      hasLate: false,
+      submissionId: null,
+      submissionStatus: null,
+    };
+    if (m.isLate) cur.hasLate = true;
+    if (m.submissionId) {
+      cur.submissionId = m.submissionId;
+      cur.submissionStatus = m.submission?.status ?? null;
+    }
+    metaByDate.set(key, cur);
+  }
+
+  return grouped.map((g) => {
+    const dateKey = utcDateToIsoString(g.workDate);
+    const meta = metaByDate.get(dateKey);
+    const submissionStatus = meta?.submissionStatus ?? null;
+    const isLocked = Boolean(
+      meta?.submissionId && submissionStatus !== "REVISION_REQUESTED",
+    );
+
+    return {
+      workDate: dateKey,
+      totalMinutes: g._sum.durationMinutes ?? 0,
+      entryCount: g._count.id,
+      hasLate: meta?.hasLate ?? false,
+      isLocked,
+      submissionId: meta?.submissionId ?? null,
+      submissionStatus,
+    };
+  });
+}
+
+/**
+ * Mengambil rincian entri untuk satu tanggal tertentu (lazy-load saat accordion/hari dibuka).
+ */
+export async function getTimesheetEntriesByDate(
+  employeeId: string,
+  dateStr: string,
+): Promise<TimesheetEntryItem[]> {
+  const workDateUtc = isoDateToUtcDate(dateStr);
+
+  const entries = await prisma.timesheetEntry.findMany({
+    where: {
+      employeeId,
+      workDate: workDateUtc,
+    },
+    include: {
+      submission: { select: { status: true } },
+      attachments: { orderBy: { createdAt: "asc" } },
+    },
+    orderBy: [{ startMinute: "asc" }, { createdAt: "asc" }],
+  });
+
+  return entries.map((e) => {
+    const subStatus = e.submission?.status ?? null;
+    return {
+      id: e.id,
+      employeeId: e.employeeId,
+      workDate: utcDateToIsoString(e.workDate),
+      startMinute: e.startMinute,
+      endMinute: e.endMinute,
+      durationMinutes: e.durationMinutes,
+      description: e.description,
+      projectTag: e.projectTag,
+      isLate: e.isLate,
+      lateReason: e.lateReason,
+      submissionId: e.submissionId,
+      submissionStatus: subStatus,
+      isLocked: Boolean(e.submissionId && subStatus !== "REVISION_REQUESTED"),
+      attachments: e.attachments.map((a) => ({
+        id: a.id,
+        type: a.type,
+        storageKey: a.storageKey,
+        url: a.url,
+        fileName: a.fileName,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+      })),
+      createdAt: e.createdAt.toISOString(),
+    };
+  });
+}
+
+/**
+ * Mengambil pratinjau metrik periode (total jam, hari terisi, hari kerja kosong, entri terlambat).
+ */
+export async function getTimesheetPeriodPreview(
+  employeeId: string,
+  period: TimesheetPeriod,
+): Promise<TimesheetPeriodPreview> {
+  const startUtc = isoDateToUtcDate(period.start);
+  const endUtc = isoDateToUtcDate(period.end);
+
+  const [entries, workSchedule, holidays, activeSubmission] = await Promise.all([
+    prisma.timesheetEntry.findMany({
+      where: {
+        employeeId,
+        workDate: { gte: startUtc, lte: endUtc },
+      },
+      select: { workDate: true, durationMinutes: true, isLate: true },
+    }),
+    prisma.workScheduleSetting.findFirst({
+      where: { isDefault: true },
+      select: { workingDays: true },
+    }),
+    prisma.holiday.findMany({
+      where: { date: { gte: startUtc, lte: endUtc } },
+      select: { date: true },
+    }),
+    prisma.timesheetSubmission.findFirst({
+      where: {
+        employeeId,
+        periodYear: period.payrollYear,
+        periodMonth: period.payrollMonth,
+        status: { in: ["PENDING", "IN_REVIEW", "REVISION_REQUESTED", "APPROVED"] },
+      },
+      select: { id: true, status: true, title: true, revisionCount: true },
+      orderBy: { submittedAt: "desc" },
+    }),
+  ]);
+
+  const workingDayIndices = workSchedule?.workingDays ?? [1, 2, 3, 4, 5];
+  const holidaySet = new Set(holidays.map((h) => utcDateToIsoString(h.date)));
+  const filledDaySet = new Set<string>();
+
+  let totalMinutes = 0;
+  let lateEntriesCount = 0;
+  for (const e of entries) {
+    totalMinutes += e.durationMinutes;
+    if (e.isLate) lateEntriesCount++;
+    filledDaySet.add(utcDateToIsoString(e.workDate));
+  }
+
+  let expectedWorkingDaysCount = 0;
+  let emptyWorkingDaysCount = 0;
+
+  for (let ms = startUtc.getTime(); ms <= endUtc.getTime(); ms += 86_400_000) {
+    const dt = new Date(ms);
+    const iso = utcDateToIsoString(dt);
+    const dayOfWeek = dt.getUTCDay();
+    if (workingDayIndices.includes(dayOfWeek) && !holidaySet.has(iso)) {
+      expectedWorkingDaysCount++;
+      if (!filledDaySet.has(iso)) {
+        emptyWorkingDaysCount++;
+      }
+    }
+  }
+
+  return {
+    period,
+    totalMinutes,
+    totalHours: Math.round((totalMinutes / 60) * 100) / 100,
+    filledDaysCount: filledDaySet.size,
+    expectedWorkingDaysCount,
+    emptyWorkingDaysCount,
+    lateEntriesCount,
+    activeSubmission,
   };
 }

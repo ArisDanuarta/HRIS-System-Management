@@ -5,8 +5,21 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma, writeAudit } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
+import { getStorageProvider } from "@pspk/storage";
 import { extractClientIp } from "@pspk/shared";
 import { createNotification } from "@/server/services/notification.service";
+import { requireTimesheetContext } from "@/server/services/timesheet-guard";
+import {
+  TimesheetEntryInputSchema,
+  type TimesheetEntryInput,
+  isoDateToUtcDate,
+  utcDateToIsoString,
+  parseEntryTimeInputs,
+  evaluateWorkDateRules,
+  validateTimeRangeAndDailyLimits,
+  resolveEntryPeriodSubmissionState,
+} from "@/server/services/timesheet-entry.service";
+import { getTimesheetEntriesByDate } from "@/server/queries/timesheet.queries";
 
 const SubmitTimesheetSchema = z.object({
   title: z
@@ -545,6 +558,462 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
     return {
       ok: false as const,
       error: err instanceof Error ? err.message : "Gagal memproses keputusan review.",
+    };
+  }
+}
+
+// ============================================================================
+// TIMESHEET V2 — ENTRI HARIAN (INPUT LANGSUNG WEB / PWA)
+// ============================================================================
+
+/**
+ * Server Action: Menambah entri jam kerja harian (idempoten via clientId).
+ */
+export async function createTimesheetEntryAction(rawInput: TimesheetEntryInput) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireHourly: true,
+    });
+
+    const validated = TimesheetEntryInputSchema.parse(rawInput);
+
+    // Idempotensi untuk PWA / klik ganda
+    if (validated.clientId) {
+      const existingByClient = await prisma.timesheetEntry.findUnique({
+        where: {
+          employeeId_clientId: {
+            employeeId: actor.employeeId,
+            clientId: validated.clientId,
+          },
+        },
+      });
+      if (existingByClient) {
+        return {
+          ok: true as const,
+          data: { id: existingByClient.id },
+          idempotent: true,
+        };
+      }
+    }
+
+    const parsedTime = parseEntryTimeInputs(validated);
+    const { isLate } = evaluateWorkDateRules({
+      workDate: validated.workDate,
+      backdateDays: actor.config.backdateDays,
+      clientTimeZone: validated.clientTimeZone,
+      orgTimeZone: actor.config.timezone,
+      lateReason: validated.lateReason,
+    });
+
+    const workDateUtc = isoDateToUtcDate(validated.workDate);
+    const links = validated.links ?? [];
+    if (links.length > actor.config.maxAttachmentsPerEntry) {
+      return {
+        ok: false as const,
+        error: `Maksimal ${actor.config.maxAttachmentsPerEntry} lampiran per entri.`,
+      };
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const existingEntries = await tx.timesheetEntry.findMany({
+        where: { employeeId: actor.employeeId, workDate: workDateUtc },
+        select: { id: true, startMinute: true, endMinute: true, durationMinutes: true },
+      });
+
+      validateTimeRangeAndDailyLimits({
+        existingEntries,
+        startMinute: parsedTime.startMinute,
+        endMinute: parsedTime.endMinute,
+        durationMinutes: parsedTime.durationMinutes,
+      });
+
+      const { targetSubmissionId } = await resolveEntryPeriodSubmissionState({
+        employeeId: actor.employeeId,
+        workDateUtc,
+      });
+
+      const entry = await tx.timesheetEntry.create({
+        data: {
+          employeeId: actor.employeeId,
+          workDate: workDateUtc,
+          startMinute: parsedTime.startMinute,
+          endMinute: parsedTime.endMinute,
+          durationMinutes: parsedTime.durationMinutes,
+          description: validated.description,
+          projectTag: validated.projectTag || null,
+          isLate,
+          lateReason: isLate ? validated.lateReason?.trim() || null : null,
+          submissionId: targetSubmissionId,
+          clientId: validated.clientId || null,
+          attachments:
+            links.length > 0
+              ? {
+                  create: links.map((l) => ({
+                    type: "LINK" as const,
+                    url: l.url,
+                    fileName: l.label?.trim() || l.url,
+                  })),
+                }
+              : undefined,
+        },
+      });
+
+      await writeAudit({
+        actorUserId: actor.userId,
+        actorEmail: actor.email,
+        app: "hris",
+        action: "CREATE",
+        entityType: "TimesheetEntry",
+        entityId: entry.id,
+        after: {
+          workDate: validated.workDate,
+          durationMinutes: entry.durationMinutes,
+          isLate,
+          lateReason: entry.lateReason,
+          submissionId: targetSubmissionId,
+        },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      });
+
+      return entry;
+    });
+
+    revalidatePath("/timesheet");
+    return { ok: true as const, data: { id: created.id } };
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) {
+      return { ok: false as const, error: err.issues[0]?.message || "Data entri tidak valid." };
+    }
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menyimpan catatan jam kerja.",
+    };
+  }
+}
+
+/**
+ * Server Action: Memperbarui entri jam kerja harian yang belum terkunci (BR-08).
+ */
+export async function updateTimesheetEntryAction(entryId: string, rawInput: TimesheetEntryInput) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireHourly: true,
+    });
+
+    const existing = await prisma.timesheetEntry.findUnique({
+      where: { id: entryId },
+      include: {
+        submission: { select: { id: true, status: true } },
+      },
+    });
+
+    if (!existing || existing.employeeId !== actor.employeeId) {
+      return { ok: false as const, error: "Entri timesheet tidak ditemukan." };
+    }
+
+    if (existing.submissionId && existing.submission?.status !== "REVISION_REQUESTED") {
+      return {
+        ok: false as const,
+        error:
+          "Entri ini sudah terkunci karena terikat pada pengajuan timesheet. Gunakan alur revisi jika diminta atasan.",
+      };
+    }
+
+    const validated = TimesheetEntryInputSchema.parse(rawInput);
+    const parsedTime = parseEntryTimeInputs(validated);
+    const { isLate } = evaluateWorkDateRules({
+      workDate: validated.workDate,
+      backdateDays: actor.config.backdateDays,
+      clientTimeZone: validated.clientTimeZone,
+      orgTimeZone: actor.config.timezone,
+      lateReason: validated.lateReason,
+    });
+
+    const workDateUtc = isoDateToUtcDate(validated.workDate);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const sameDayEntries = await tx.timesheetEntry.findMany({
+        where: {
+          employeeId: actor.employeeId,
+          workDate: workDateUtc,
+          id: { not: entryId },
+        },
+        select: { id: true, startMinute: true, endMinute: true, durationMinutes: true },
+      });
+
+      validateTimeRangeAndDailyLimits({
+        existingEntries: sameDayEntries,
+        startMinute: parsedTime.startMinute,
+        endMinute: parsedTime.endMinute,
+        durationMinutes: parsedTime.durationMinutes,
+      });
+
+      const { targetSubmissionId } = await resolveEntryPeriodSubmissionState({
+        employeeId: actor.employeeId,
+        workDateUtc,
+        currentSubmissionId: existing.submissionId,
+        currentSubmissionStatus: existing.submission?.status,
+      });
+
+      const saved = await tx.timesheetEntry.update({
+        where: { id: entryId },
+        data: {
+          workDate: workDateUtc,
+          startMinute: parsedTime.startMinute,
+          endMinute: parsedTime.endMinute,
+          durationMinutes: parsedTime.durationMinutes,
+          description: validated.description,
+          projectTag: validated.projectTag || null,
+          isLate,
+          lateReason: isLate ? validated.lateReason?.trim() || null : null,
+          submissionId: targetSubmissionId ?? existing.submissionId,
+        },
+      });
+
+      await writeAudit({
+        actorUserId: actor.userId,
+        actorEmail: actor.email,
+        app: "hris",
+        action: "UPDATE",
+        entityType: "TimesheetEntry",
+        entityId: entryId,
+        before: {
+          workDate: utcDateToIsoString(existing.workDate),
+          durationMinutes: existing.durationMinutes,
+        },
+        after: {
+          workDate: validated.workDate,
+          durationMinutes: saved.durationMinutes,
+          isLate,
+        },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      });
+
+      return saved;
+    });
+
+    revalidatePath("/timesheet");
+    return { ok: true as const, data: { id: updated.id } };
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) {
+      return { ok: false as const, error: err.issues[0]?.message || "Data pembaruan tidak valid." };
+    }
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal memperbarui catatan jam kerja.",
+    };
+  }
+}
+
+/**
+ * Server Action: Menghapus entri jam kerja harian beserta berkas lampiran di storage (BR-08).
+ */
+export async function deleteTimesheetEntryAction(entryId: string) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireHourly: true,
+    });
+
+    const existing = await prisma.timesheetEntry.findUnique({
+      where: { id: entryId },
+      include: {
+        submission: { select: { id: true, status: true } },
+        attachments: { select: { id: true, storageKey: true } },
+      },
+    });
+
+    if (!existing || existing.employeeId !== actor.employeeId) {
+      return { ok: false as const, error: "Entri timesheet tidak ditemukan." };
+    }
+
+    if (existing.submissionId && existing.submission?.status !== "REVISION_REQUESTED") {
+      return {
+        ok: false as const,
+        error: "Entri tidak dapat dihapus karena sudah masuk pengajuan timesheet.",
+      };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.timesheetEntry.delete({ where: { id: entryId } });
+
+      await writeAudit({
+        actorUserId: actor.userId,
+        actorEmail: actor.email,
+        app: "hris",
+        action: "DELETE",
+        entityType: "TimesheetEntry",
+        entityId: entryId,
+        before: {
+          workDate: utcDateToIsoString(existing.workDate),
+          durationMinutes: existing.durationMinutes,
+        },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      });
+    });
+
+    // Hapus file fisik dari storage setelah DB transaksi sukses
+    const storage = getStorageProvider();
+    for (const att of existing.attachments) {
+      if (att.storageKey) {
+        try {
+          await storage.delete(att.storageKey);
+        } catch (storageErr) {
+          console.warn("Gagal menghapus berkas lampiran timesheet:", storageErr);
+        }
+      }
+    }
+
+    revalidatePath("/timesheet");
+    return { ok: true as const };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menghapus catatan jam kerja.",
+    };
+  }
+}
+
+/**
+ * Server Action: Menyalin entri kerja dari hari kemarin ke tanggal target (Tab Hari Ini).
+ */
+export async function copyYesterdayEntriesAction(targetWorkDate: string, clientTimeZone?: string) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireHourly: true,
+    });
+
+    const { isLate } = evaluateWorkDateRules({
+      workDate: targetWorkDate,
+      backdateDays: actor.config.backdateDays,
+      clientTimeZone,
+      orgTimeZone: actor.config.timezone,
+      lateReason: null,
+    });
+
+    if (isLate) {
+      return {
+        ok: false as const,
+        error: "Salin dari kemarin hanya tersedia untuk pengisian tanggal aktif (tidak terlambat).",
+      };
+    }
+
+    const targetUtc = isoDateToUtcDate(targetWorkDate);
+    const yesterdayUtc = new Date(targetUtc.getTime() - 86_400_000);
+
+    const yesterdayEntries = await prisma.timesheetEntry.findMany({
+      where: { employeeId: actor.employeeId, workDate: yesterdayUtc },
+      orderBy: [{ startMinute: "asc" }, { createdAt: "asc" }],
+    });
+
+    if (yesterdayEntries.length === 0) {
+      return { ok: false as const, error: "Tidak ada catatan kerja kemarin untuk disalin." };
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const existingToday = await tx.timesheetEntry.findMany({
+        where: { employeeId: actor.employeeId, workDate: targetUtc },
+        select: { id: true, startMinute: true, endMinute: true, durationMinutes: true },
+      });
+
+      const { targetSubmissionId } = await resolveEntryPeriodSubmissionState({
+        employeeId: actor.employeeId,
+        workDateUtc: targetUtc,
+      });
+
+      const workingWindow = [...existingToday];
+      let copiedCount = 0;
+
+      for (const src of yesterdayEntries) {
+        try {
+          validateTimeRangeAndDailyLimits({
+            existingEntries: workingWindow,
+            startMinute: src.startMinute,
+            endMinute: src.endMinute,
+            durationMinutes: src.durationMinutes,
+          });
+        } catch {
+          continue;
+        }
+
+        const created = await tx.timesheetEntry.create({
+          data: {
+            employeeId: actor.employeeId,
+            workDate: targetUtc,
+            startMinute: src.startMinute,
+            endMinute: src.endMinute,
+            durationMinutes: src.durationMinutes,
+            description: src.description,
+            projectTag: src.projectTag,
+            isLate: false,
+            submissionId: targetSubmissionId,
+          },
+        });
+
+        workingWindow.push({
+          id: created.id,
+          startMinute: created.startMinute,
+          endMinute: created.endMinute,
+          durationMinutes: created.durationMinutes,
+        });
+        copiedCount++;
+      }
+
+      if (copiedCount === 0) {
+        throw new Error(
+          "Seluruh catatan kemarin bertabrakan waktu atau melebihi batas 24 jam pada tanggal ini.",
+        );
+      }
+
+      await writeAudit({
+        actorUserId: actor.userId,
+        actorEmail: actor.email,
+        app: "hris",
+        action: "CREATE",
+        entityType: "TimesheetEntry",
+        entityId: `copy:${targetWorkDate}`,
+        after: { targetWorkDate, copiedCount },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      });
+
+      return copiedCount;
+    });
+
+    revalidatePath("/timesheet");
+    return {
+      ok: true as const,
+      data: { copiedCount: result },
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menyalin entri dari kemarin.",
+    };
+  }
+}
+
+/**
+ * Server Action: Memuat rincian entri untuk satu tanggal (lazy-load accordion Riwayat).
+ */
+export async function loadTimesheetEntriesByDateAction(dateStr: string) {
+  try {
+    const actor = await requireTimesheetContext({
+      permission: "hris.timesheet.read:own",
+    });
+
+    const entries = await getTimesheetEntriesByDate(actor.employeeId, dateStr);
+    return { ok: true as const, data: entries };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal memuat rincian catatan hari tersebut.",
     };
   }
 }
