@@ -165,7 +165,7 @@ export function DocumentUploadCard({
             {required && <span className="text-xs font-bold text-red-500">*</span>}
           </div>
           {description && (
-            <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed line-clamp-2">
+            <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
               {description}
             </p>
           )}
@@ -174,16 +174,16 @@ export function DocumentUploadCard({
         {/* Badge Status */}
         <div className="shrink-0">
           {hasFile ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-              <CheckCircle className="w-3 h-3 text-emerald-600" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+              <CheckCircle className="w-3 h-3 text-emerald-600" aria-hidden="true" />
               <span>Terunggah</span>
             </span>
           ) : required ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
               <span>Wajib</span>
             </span>
           ) : (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200/80">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200/80 whitespace-nowrap">
               Opsional
             </span>
           )}
@@ -271,33 +271,34 @@ export function DocumentUploadCard({
             </div>
           </div>
 
-          {/* Baris 2: Status Berkas (Kiri) & Tombol Aksi (Kanan) */}
-          <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-200/80 w-full">
-            <div className="min-w-0">
+          {/* Baris 2: Status Berkas & Tombol Aksi */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 w-full">
+            <div className="flex items-center shrink-0">
               {value?.status === "staged" && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200/70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-                  Siap diunggah
+                <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/70 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" aria-hidden="true" />
+                  <span>Siap diunggah</span>
                 </span>
               )}
               {value?.status === "uploaded" && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                  Tersimpan di vault
+                <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/70 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+                  <span>Tersimpan</span>
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex flex-wrap items-center gap-1">
               {value?.previewUrl && (
                 <a
                   href={value.previewUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-1.5 py-1 text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 rounded text-[11px] font-medium transition-colors flex items-center gap-1"
-                  title="Lihat Pratinjau"
+                  aria-label={`Lihat pratinjau ${label}`}
+                  className="min-h-8 px-2 py-1 text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 rounded-md text-[11px] font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                  title="Lihat pratinjau berkas"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>Lihat</span>
                 </a>
               )}
@@ -305,20 +306,22 @@ export function DocumentUploadCard({
                 type="button"
                 onClick={() => !disabled && fileInputRef.current?.click()}
                 disabled={disabled}
-                className="px-1.5 py-1 text-slate-600 hover:text-[#102E50] hover:bg-slate-200/60 rounded text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer"
-                title="Ganti Berkas"
+                aria-label={`Ganti berkas ${label}`}
+                className="min-h-8 px-2 py-1 text-slate-600 hover:text-[#102E50] hover:bg-slate-200/60 rounded-md text-[11px] font-medium transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                title="Ganti berkas"
               >
-                <RefreshCw className="w-3 h-3" />
+                <RefreshCw className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Ganti</span>
               </button>
               <button
                 type="button"
                 onClick={handleRemove}
                 disabled={disabled}
-                className="px-1.5 py-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer"
-                title="Hapus Berkas"
+                aria-label={`Hapus berkas ${label}`}
+                className="min-h-8 px-2 py-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-md text-[11px] font-medium transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                title="Hapus berkas"
               >
-                <Trash2 className="w-3 h-3" />
+                <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Hapus</span>
               </button>
             </div>
