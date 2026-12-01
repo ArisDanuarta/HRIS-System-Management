@@ -695,9 +695,11 @@ export function TodayAttendanceCard({
                       <button
                         type="button"
                         onClick={() => setNotes("")}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+                        aria-label="Hapus catatan"
+                        title="Hapus catatan"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-8 min-h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
                       >
-                        <X className="w-4 h-4" />
+                        <X className="w-4 h-4" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -754,9 +756,11 @@ export function TodayAttendanceCard({
                       <button
                         type="button"
                         onClick={() => setNotes("")}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+                        aria-label="Hapus catatan"
+                        title="Hapus catatan"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-8 min-h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
                       >
-                        <X className="w-4 h-4" />
+                        <X className="w-4 h-4" aria-hidden="true" />
                       </button>
                     )}
                   </div>

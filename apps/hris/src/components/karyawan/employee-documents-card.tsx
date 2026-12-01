@@ -314,7 +314,7 @@ export function EmployeeDocumentsCard({
         <div>
           <h2 className="text-base font-bold text-[#102E50] font-heading flex items-center gap-2">
             <FileText className="w-4 h-4 text-[#102E50]" />
-            <span>Vault Dokumen & Berkas Digital Pegawai</span>
+            <span>Penyimpanan Dokumen & Berkas Digital Pegawai</span>
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono">
               {documents.length} Berkas
             </span>
@@ -516,7 +516,7 @@ export function EmployeeDocumentsCard({
           <div>
             <h3 className="text-xs font-bold text-slate-700">Belum Ada Dokumen di Kategori Ini</h3>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Dokumen resmi yang diunggah akan tersimpan dengan aman di vault terenkripsi.
+              Dokumen resmi yang diunggah akan tersimpan dengan aman di penyimpanan terenkripsi.
             </p>
           </div>
           {canUpload && (
@@ -664,7 +664,7 @@ export function EmployeeDocumentsCard({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-[#102E50] font-heading">
-                    Unggah Dokumen ke Vault Pegawai
+                    Unggah Dokumen Pegawai
                   </h3>
                   <p className="text-[11px] text-slate-500">Pegawai: {employeeName}</p>
                 </div>

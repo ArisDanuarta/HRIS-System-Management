@@ -852,8 +852,8 @@ export function AttendanceRekapView({
                         </span>
                       </div>
 
-                      {/* Stat Grid 4 Kolom: Hadir, Terlambat, Cuti, Alpa */}
-                      <div className="grid grid-cols-4 gap-2 text-center text-xs">
+                      {/* Stat Grid Responsif: Hadir, Terlambat, Cuti, Alpa */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                         <div className="p-2 rounded-xl bg-emerald-50/60 border border-emerald-100 flex flex-col">
                           <span className="text-[10px] text-emerald-800 font-semibold">Hadir</span>
                           <span className="text-sm font-bold text-emerald-700 tabular-nums">
