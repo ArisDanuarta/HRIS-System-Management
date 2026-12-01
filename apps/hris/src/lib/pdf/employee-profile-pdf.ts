@@ -179,7 +179,6 @@ const CONTENT_W = 523;
 const TOP = 72; // awal area konten (di bawah kop)
 const BOTTOM = 794; // batas bawah area konten (di atas footer)
 const SECTION_H = 20;
-const CITY = "Jakarta"; // kota pada lembar pengesahan
 
 // Palet warna resmi PSPK
 const COLORS = {
@@ -1077,69 +1076,6 @@ export async function generateEmployeeProfilePdf(
       activeAssets,
       "Tidak ada aset kantor yang tercatat dibawa oleh pegawai.",
     );
-  }
-
-  // ===========================================================================
-  // LEMBAR PENGESAHAN (selalu di akhir, tidak terpotong antar halaman)
-  // ===========================================================================
-  {
-    const BOX_H = 128;
-    if (y > TOP) y += 12;
-    ensureSpace(BOX_H);
-
-    doc.save().roundedRect(MARGIN, y, CONTENT_W, BOX_H, 5).lineWidth(0.8).strokeColor(COLORS.border).stroke().restore();
-    tintRect(MARGIN + 1, y + 1, CONTENT_W - 2, 22, COLORS.tint, 0.9);
-    doc
-      .fillColor(COLORS.navy)
-      .font("Helvetica-Bold")
-      .fontSize(8)
-      .text("LEMBAR PENGESAHAN DOKUMEN KEPEGAWAIAN RESMI", MARGIN, y + 8, {
-        width: CONTENT_W,
-        align: "center",
-        lineBreak: false,
-      });
-
-    const dateStr = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-    const colW = CONTENT_W / 2;
-
-    const signCol = (
-      x: number,
-      lead: string,
-      role: string,
-      name: string,
-      sub: string,
-    ) => {
-      const top = y + 32;
-      doc.fillColor(COLORS.slateMedium).font("Helvetica").fontSize(7.5);
-      doc.text(`${CITY}, ${dateStr}`, x, top, { width: colW - 40, lineBreak: false });
-      doc.text(lead, x, top + 10, { width: colW - 40, lineBreak: false });
-      doc.fillColor(COLORS.navy).font("Helvetica-Bold").text(role, x, top + 20, { width: colW - 40, lineBreak: false });
-      hLine(top + 68, COLORS.slateMedium, 0.8, x, x + colW - 50);
-      doc.fillColor(COLORS.slateDark).font("Helvetica-Bold").fontSize(8).text(name, x, top + 73, {
-        width: colW - 50,
-        lineBreak: false,
-      });
-      doc.fillColor(COLORS.slateMedium).font("Helvetica").fontSize(7).text(sub, x, top + 84, {
-        width: colW - 50,
-        lineBreak: false,
-      });
-    };
-
-    signCol(
-      MARGIN + 18,
-      "Disiapkan & Dicetak Oleh,",
-      "HR Administrator Lembaga",
-      actor.name || "Administrator HR",
-      actor.email,
-    );
-    signCol(
-      MARGIN + colW + 14,
-      "Mengetahui & Mengesahkan,",
-      employee.manager?.fullName ? "Atasan Langsung Pegawai" : "Pimpinan Lembaga PSPK",
-      employee.manager?.fullName || "Direktur Eksekutif PSPK",
-      employee.manager?.currentPosition?.title || "Pusat Studi Pendidikan dan Kebijakan",
-    );
-    y += BOX_H + 6;
   }
 
   // ===========================================================================
