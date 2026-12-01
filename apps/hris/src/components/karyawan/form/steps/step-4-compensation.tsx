@@ -14,7 +14,14 @@ import { formatRupiah } from "@pspk/shared";
 import { getPtkpExplanation } from "@/lib/tax-explanation";
 import { PtkpStatus, TaxMethod } from "@pspk/db";
 
-export function Step4Compensation() {
+interface Step4CompensationProps {
+  /** Menampilkan seluruh bagian (wizard tambah) atau bagian spesifik di form edit. */
+  section?: "all" | "kompensasi" | "pajak_bank";
+}
+
+export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
+  const showCompensation = section === "all" || section === "kompensasi";
+  const showTaxAndBank = section === "all" || section === "pajak_bank";
   const {
     formData,
     updateField,
@@ -50,6 +57,7 @@ export function Step4Compensation() {
   return (
     <div className="w-full flex flex-col gap-6 animate-in fade-in duration-200">
       {/* 4.1 Struktur Kompensasi & Simulasi THP */}
+      {showCompensation && (
       <FormSection
         id="seksi-kompensasi"
         title="4.1 Struktur Kompensasi, Tunjangan & Simulasi THP"
@@ -201,8 +209,11 @@ export function Step4Compensation() {
           </div>
         </div>
       </FormSection>
+      )}
 
       {/* 4.2 Identitas Perpajakan (PPh 21) & NPWP */}
+      {showTaxAndBank && (
+      <>
       <FormSection
         id="seksi-pajak-pph21"
         title="4.2 Identitas Perpajakan (PPh 21) & Berkas NPWP"
@@ -404,6 +415,8 @@ export function Step4Compensation() {
           </div>
         </div>
       </FormSection>
+      </>
+      )}
     </div>
   );
 }

@@ -96,9 +96,9 @@ export function EmployeeWorkspaceEdit() {
 
           {activeCategory === "penempatan" && <Step3Placement />}
 
-          {activeCategory === "kompensasi" && <Step4Compensation />}
+          {activeCategory === "kompensasi" && <Step4Compensation section="kompensasi" />}
 
-          {activeCategory === "pajak_bank" && <Step4Compensation />}
+          {activeCategory === "pajak_bank" && <Step4Compensation section="pajak_bank" />}
 
           {activeCategory === "berkas" && (
             <div className="w-full flex flex-col gap-6 animate-in fade-in duration-200">
