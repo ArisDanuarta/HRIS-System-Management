@@ -374,17 +374,17 @@ export function WorkScheduleSettingsView({ initialSchedule }: WorkScheduleSettin
           </div>
 
           {/* Tombol Simpan */}
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+          <div className="pt-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-[11px] text-slate-500 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              Tindakan ini dicatat dalam Audit Log resmi.
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+              <span>Tindakan ini dicatat dalam Audit Log resmi.</span>
             </span>
             <button
               type="submit"
               disabled={isPending}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#102e50] text-white hover:bg-[#0c233d] disabled:opacity-50 text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-[0.98]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-10 px-5 py-2.5 rounded-xl bg-[#102e50] text-white hover:bg-[#0c233d] disabled:opacity-50 text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-[0.98]"
             >
-              <Save className="w-4 h-4 text-[#ffddb0]" />
+              <Save className="w-4 h-4 text-[#ffddb0] shrink-0" aria-hidden="true" />
               <span>{isPending ? "Menyimpan Perubahan..." : "Simpan Pengaturan Jadwal"}</span>
             </button>
           </div>
@@ -433,21 +433,21 @@ export function WorkScheduleSettingsView({ initialSchedule }: WorkScheduleSettin
               <label className="block text-xs font-bold text-slate-700">
                 Coba Masukkan Jam Check-in:
               </label>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <input
                   type="time"
                   value={testTime}
                   onChange={(e) => setTestTime(e.target.value)}
-                  className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold text-slate-800 bg-white"
+                  className="min-h-10 px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold text-slate-800 bg-white"
                 />
                 <div
-                  className={`flex-1 px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between ${testStatus.color}`}
+                  className={`flex-1 min-w-0 basis-40 px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 ${testStatus.color}`}
                 >
                   <span>{testStatus.label}</span>
                   {!testStatus.isLate ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
                   ) : (
-                    <AlertCircle className="w-4 h-4 text-amber-600" />
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
                   )}
                 </div>
               </div>

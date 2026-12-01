@@ -267,9 +267,10 @@ export function LeaveSettingsView({
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-slate-600 p-1"
+            aria-label="Tutup pemberitahuan"
+            className="min-w-8 min-h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-black/5 cursor-pointer shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -516,10 +517,11 @@ export function LeaveSettingsView({
                       <button
                         type="button"
                         onClick={() => setDeletingType(lt)}
-                        className="p-1.5 rounded-lg border border-red-200 hover:border-red-500 hover:bg-red-50 text-red-600 transition-colors"
+                        aria-label={`Hapus jenis cuti ${lt.name}`}
+                        className="min-w-9 min-h-9 inline-flex items-center justify-center p-2 rounded-lg border border-red-200 hover:border-red-500 hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
                         title="Hapus Jenis Cuti"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -597,10 +599,11 @@ export function LeaveSettingsView({
                         <button
                           type="button"
                           onClick={() => setDeletingType(lt)}
-                          className="inline-flex items-center justify-center p-1.5 rounded-lg border border-red-200 hover:border-red-500 hover:bg-red-50 text-red-600 font-semibold transition-colors cursor-pointer"
+                          aria-label={`Hapus jenis cuti ${lt.name}`}
+                          className="min-w-9 min-h-9 inline-flex items-center justify-center p-2 rounded-lg border border-red-200 hover:border-red-500 hover:bg-red-50 text-red-600 font-semibold transition-colors cursor-pointer"
                           title="Hapus Jenis Cuti"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -702,9 +705,10 @@ export function LeaveSettingsView({
               <button
                 type="button"
                 onClick={() => setIsHolidayModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                aria-label="Tutup modal tambah hari libur"
+                className="min-w-9 min-h-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
@@ -784,9 +788,10 @@ export function LeaveSettingsView({
               <button
                 type="button"
                 onClick={() => setIsCreateTypeModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                aria-label="Tutup modal tambah jenis cuti"
+                className="min-w-9 min-h-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
@@ -956,9 +961,10 @@ export function LeaveSettingsView({
               <button
                 type="button"
                 onClick={() => setEditingType(null)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                aria-label="Tutup modal ubah jenis cuti"
+                className="min-w-9 min-h-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 

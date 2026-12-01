@@ -258,9 +258,9 @@ export function EmployeeLeaveBalancesView({
 
       {/* Tabel Saldo Cuti Pegawai */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#102e50]" />
+        <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/70">
+          <div className="flex items-center gap-2 min-w-0">
+            <Users className="w-4 h-4 text-[#102e50] shrink-0" aria-hidden="true" />
             <span className="font-bold text-xs text-[#102e50]">
               Daftar Kuota & Saldo Cuti Pegawai PSPK ({defaultLeaveType?.name || "Cuti Tahunan"}{" "}
               2026)
