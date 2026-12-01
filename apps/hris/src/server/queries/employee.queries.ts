@@ -9,6 +9,8 @@ export type GetEmployeesParams = {
   expiringSoonOnly?: boolean;
   page?: number;
   pageSize?: number;
+  sort?: string;
+  dir?: "asc" | "desc";
   sortField?: "fullName" | "employeeNo" | "joinDate" | "createdAt";
   sortOrder?: "asc" | "desc";
   // Filter khusus skop tim (Manajer / Lead)
@@ -26,8 +28,8 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
     expiringSoonOnly = false,
     page = 1,
     pageSize = 10,
-    sortField = "createdAt",
-    sortOrder = "desc",
+    sort,
+    dir,
     teamManagerId,
     managerDepartmentId,
     excludeEmployeeId,
@@ -71,7 +73,11 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
     andConditions.push({ currentDepartmentId: departmentId });
   }
 
-  if (status && status !== "ALL") {
+  if (status === "CURRENT") {
+    andConditions.push({
+      status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] as EmployeeStatus[] },
+    });
+  } else if (status && status !== "ALL") {
     andConditions.push({ status: status as EmployeeStatus });
   }
 
@@ -107,14 +113,22 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
   // Count total matching
   const total = await prisma.employee.count({ where });
 
+  const d = dir ?? "asc";
+  const orderBy: Prisma.EmployeeOrderByWithRelationInput[] =
+    sort === "name"
+      ? [{ fullName: d }]
+      : sort === "joinDate"
+        ? [{ joinDate: d }]
+        : sort === "status"
+          ? [{ status: d }, { fullName: "asc" }]
+          : [{ status: "asc" }, { employeeNo: "desc" }];
+
   // Get paginated items
   const employees = await prisma.employee.findMany({
     where,
     skip: (page - 1) * pageSize,
     take: pageSize,
-    orderBy: {
-      [sortField]: sortOrder,
-    },
+    orderBy,
     include: {
       currentDepartment: { select: { id: true, name: true } },
       currentPosition: { select: { id: true, title: true } },
@@ -152,7 +166,7 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
   };
 
   // Calculate stats respecting the team scope
-  const [totalActive, totalProbation, totalContractsExpiring] = await Promise.all([
+  const [totalActive, totalProbation, totalContractsExpiring, totalAll] = await Promise.all([
     prisma.employee.count({
       where: {
         AND: [...baseStatsAnd, { status: "ACTIVE" }],
@@ -172,6 +186,9 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
         },
         employee: baseStatsWhere,
       },
+    }),
+    prisma.employee.count({
+      where: baseStatsWhere,
     }),
   ]);
 
@@ -235,6 +252,7 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
       totalActive,
       totalProbation,
       totalContractsExpiring,
+      totalAll,
     },
   };
 }
