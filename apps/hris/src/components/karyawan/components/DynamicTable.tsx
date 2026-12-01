@@ -50,18 +50,18 @@ export function DynamicTable<T>({
   return (
     <div className={`w-full min-w-0 max-w-full border border-slate-200/90 rounded-xl overflow-hidden bg-white ${className}`}>
       {/* Header bar */}
-      <div className="p-3.5 sm:p-4 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="p-3.5 sm:p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-48">
           <div className="flex items-center gap-2 flex-wrap">
             <h4 className="text-xs font-bold text-slate-800 tracking-tight uppercase">
               {title}
             </h4>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600 whitespace-nowrap">
               {items.length} Data
             </span>
           </div>
           {description && (
-            <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed line-clamp-2 sm:line-clamp-none">
+            <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
               {description}
             </p>
           )}
@@ -71,13 +71,13 @@ export function DynamicTable<T>({
           type="button"
           onClick={onAdd}
           disabled={!canAdd}
-          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-colors ${
+          className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-h-9 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-colors ${
             canAdd
-              ? "bg-[#102E50] text-white hover:bg-[#102E50]/90 active:scale-[0.98]"
+              ? "bg-[#102E50] text-white hover:bg-[#102E50]/90 active:scale-[0.98] cursor-pointer"
               : "bg-slate-200 text-slate-400 cursor-not-allowed"
           }`}
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>{cleanAddLabel}</span>
         </button>
       </div>
@@ -86,7 +86,7 @@ export function DynamicTable<T>({
       {items.length === 0 ? (
         <div className="p-6 sm:p-8 text-center flex flex-col items-center justify-center gap-2 bg-slate-50/20">
           <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
-            <Layers className="w-5 h-5" />
+            <Layers className="w-5 h-5" aria-hidden="true" />
           </div>
           <p className="text-xs font-medium text-slate-500">{emptyMessage}</p>
           {canAdd && (
