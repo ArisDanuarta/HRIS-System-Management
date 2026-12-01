@@ -36,17 +36,6 @@ export function EmployeeFilterBar({
   const [searchTerm, setSearchTerm] = React.useState(currentSearch);
   const skipDebounce = React.useRef(false);
 
-  React.useEffect(() => {
-    if (skipDebounce.current) {
-      skipDebounce.current = false;
-      return;
-    }
-    if (searchTerm.trim() === currentSearch) return;
-    const t = setTimeout(() => applyFilters({ search: searchTerm.trim() }), 400);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm]);
-
   const applyFilters = (updates: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString());
 
@@ -65,6 +54,17 @@ export function EmployeeFilterBar({
       router.push(`${pathname}?${params.toString()}`);
     });
   };
+
+  React.useEffect(() => {
+    if (skipDebounce.current) {
+      skipDebounce.current = false;
+      return;
+    }
+    if (searchTerm.trim() === currentSearch) return;
+    const t = setTimeout(() => applyFilters({ search: searchTerm.trim() }), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
