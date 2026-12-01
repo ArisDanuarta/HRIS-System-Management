@@ -24,9 +24,10 @@ import {
 import { FamilyRelation, EducationLevel } from "@pspk/db";
 
 const FAMILY_RELATION_LABELS: Record<FamilyRelation, string> = {
+  FATHER: "Ayah",
+  MOTHER: "Ibu",
   SPOUSE: "Suami / Istri",
   CHILD: "Anak Kandung / Angkat",
-  PARENT: "Orang Tua",
   SIBLING: "Saudara Kandung",
   OTHER: "Lainnya",
 };
@@ -299,7 +300,8 @@ export function Step2HistoryDocs() {
                   >
                     <option value="SPOUSE">Suami / Istri</option>
                     <option value="CHILD">Anak Kandung / Angkat</option>
-                    <option value="PARENT">Orang Tua</option>
+                    <option value="FATHER">Ayah</option>
+                    <option value="MOTHER">Ibu</option>
                     <option value="SIBLING">Saudara Kandung</option>
                     <option value="OTHER">Lainnya</option>
                   </select>
