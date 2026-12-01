@@ -179,7 +179,8 @@ export async function getPayrollPeriodById(periodId: string) {
   });
   const tsMap = new Map<string, (typeof approvedTimesheets)[number]>();
   for (const ts of approvedTimesheets) {
-    if (!tsMap.has(ts.employeeId)) {
+    const existing = tsMap.get(ts.employeeId);
+    if (!existing || (existing.source !== "ENTRY" && ts.source === "ENTRY")) {
       tsMap.set(ts.employeeId, ts);
     }
   }

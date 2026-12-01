@@ -125,10 +125,17 @@ export async function calculatePeriodPayroll(
     });
     const approvedTimesheetMap = new Map<string, (typeof approvedTimesheets)[number]>();
     for (const ts of approvedTimesheets) {
-      if (!approvedTimesheetMap.has(ts.employeeId)) {
+      const existing = approvedTimesheetMap.get(ts.employeeId);
+      if (!existing || (existing.source !== "ENTRY" && ts.source === "ENTRY")) {
         approvedTimesheetMap.set(ts.employeeId, ts);
       }
     }
+
+    // Lepas tautan timesheet lama pada periode DRAFT ini sebelum menautkan ulang hasil kalkulasi terbaru
+    await tx.timesheetSubmission.updateMany({
+      where: { payrollPeriodId: period.id },
+      data: { payrollPeriodId: null },
+    });
 
     // Bersihkan slip lama pada periode ini
     await tx.payslip.deleteMany({

@@ -762,13 +762,18 @@ export async function getTimesheetValidationForPayroll(
 
   for (const emp of hourlyEmployees) {
     const list = groupedByEmployee.get(emp.id) ?? [];
-    const approvedSub = list.find((s) => s.status === "APPROVED");
+    // Jika pegawai sudah memiliki pengajuan in-app (ENTRY), prioritaskan kelompok ENTRY
+    // agar record SPREADSHEET lama di bulan yang sama tidak menutupi pengajuan ENTRY yang masih PENDING.
+    const entrySubs = list.filter((s) => s.source === "ENTRY");
+    const candidateList = entrySubs.length > 0 ? entrySubs : list;
+
+    const approvedSub = candidateList.find((s) => s.status === "APPROVED");
     if (approvedSub) {
       approvedCount++;
       continue;
     }
 
-    const activeSub = list.find(
+    const activeSub = candidateList.find(
       (s) =>
         s.status === "PENDING" ||
         s.status === "IN_REVIEW" ||
@@ -794,7 +799,7 @@ export async function getTimesheetValidationForPayroll(
       continue;
     }
 
-    const rejectedSub = list.find((s) => s.status === "REJECTED");
+    const rejectedSub = candidateList.find((s) => s.status === "REJECTED");
     blockers.push({
       employeeId: emp.id,
       employeeName: emp.fullName,

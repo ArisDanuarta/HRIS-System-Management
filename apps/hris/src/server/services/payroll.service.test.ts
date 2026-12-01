@@ -702,6 +702,63 @@ describe("payroll.service - Timesheet v2 & Override HR", () => {
     expect(sheetCall![0].data.grossAmount).toBe(2000000);
     expect(sheetCall![0].data.timesheetSubmissionId).toBe("ts-sheet-1");
     expect(sheetCall![0].data.timesheetKey).toBe("https://docs.google.com/spreadsheets/d/abc");
+
+    // Pastikan tautan payrollPeriodId lama direset sebelum menautkan ulang
+    expect(mockTimesheetSubmissionUpdateMany).toHaveBeenCalledWith({
+      where: { payrollPeriodId: "period-mix" },
+      data: { payrollPeriodId: null },
+    });
+  });
+
+  it("Memprioritaskan APPROVED ENTRY di atas APPROVED SPREADSHEET untuk pegawai dan bulan yang sama", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-prio",
+      year: 2026,
+      month: 11,
+      kind: "REGULAR",
+      status: "DRAFT",
+    });
+
+    mockEmployeeFindMany.mockResolvedValue([
+      {
+        id: "emp-1",
+        employeeNo: "PSPK-03",
+        fullName: "Aris",
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
+        contracts: [{ wageType: "HOURLY", hourlyRate: 100000, baseSalary: null }],
+        salaryComponents: [],
+      },
+    ]);
+
+    mockTimesheetSubmissionFindMany.mockResolvedValue([
+      {
+        id: "ts-old-sheet",
+        employeeId: "emp-1",
+        source: "SPREADSHEET",
+        totalMinutes: null,
+        totalHours: 500,
+        spreadsheetUrl: "https://docs.google.com/spreadsheets/d/old",
+        status: "APPROVED",
+      },
+      {
+        id: "ts-new-entry",
+        employeeId: "emp-1",
+        source: "ENTRY",
+        totalMinutes: 4800, // 80 jam
+        totalHours: 80,
+        spreadsheetUrl: null,
+        status: "APPROVED",
+      },
+    ]);
+
+    await calculatePeriodPayroll("period-prio");
+
+    const call = mockPayslipCreate.mock.calls.find((c) => c[0].data.employeeId === "emp-1");
+    expect(call![0].data.totalHours).toBe(80);
+    expect(call![0].data.grossAmount).toBe(8000000);
+    expect(call![0].data.timesheetSubmissionId).toBe("ts-new-entry");
+    expect(call![0].data.timesheetKey).toBeNull();
   });
 
   it("Meneruskan kind THR ke validasi timesheet agar Payroll THR tidak terblokir", async () => {

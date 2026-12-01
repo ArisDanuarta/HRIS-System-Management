@@ -93,4 +93,50 @@ describe("getTimesheetValidationForPayroll (v2 deterministik)", () => {
       pendingReviewers: ["Lead B"],
     });
   });
+
+  it("memprioritaskan pengajuan ENTRY di atas SPREADSHEET lama yang sudah APPROVED pada bulan yang sama", async () => {
+    mockEmployeeFindMany.mockResolvedValue([
+      {
+        id: "emp-1",
+        fullName: "I Made Aris Danuarta",
+        employeeNo: "PSPK-03",
+        contracts: [{ hourlyRate: 100000 }],
+      },
+    ]);
+
+    mockTimesheetFindMany.mockResolvedValue([
+      {
+        id: "ts-old-sheet",
+        employeeId: "emp-1",
+        source: "SPREADSHEET",
+        title: "Sheet Lama",
+        totalHours: 500,
+        status: "APPROVED",
+        submittedAt: new Date("2026-11-22T08:00:00Z"),
+        reviewers: [{ status: "APPROVED", reviewer: { fullName: "Lead A" } }],
+      },
+      {
+        id: "ts-new-entry",
+        employeeId: "emp-1",
+        source: "ENTRY",
+        title: "Timesheet v2 Nov",
+        totalHours: 120,
+        status: "PENDING",
+        submittedAt: new Date("2026-11-21T08:00:00Z"),
+        reviewers: [{ status: "PENDING", reviewer: { fullName: "Lead A" } }],
+      },
+    ]);
+
+    const res = await getTimesheetValidationForPayroll(2026, 11, "REGULAR");
+    expect(res.canProceed).toBe(false);
+    expect(res.approvedTimesheetsCount).toBe(0);
+    expect(res.blockers).toHaveLength(1);
+    expect(res.blockers[0]).toMatchObject({
+      employeeId: "emp-1",
+      submissionId: "ts-new-entry",
+      submissionStatus: "PENDING",
+      reason: "PENDING_APPROVAL",
+      pendingReviewers: ["Lead A"],
+    });
+  });
 });
