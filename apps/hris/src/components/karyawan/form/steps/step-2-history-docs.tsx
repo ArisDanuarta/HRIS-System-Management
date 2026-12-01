@@ -314,7 +314,7 @@ export function Step2HistoryDocs() {
             { key: "level", label: "Jenjang", width: "w-28" },
             { key: "institution", label: "Nama Sekolah / Universitas", width: "w-1/4" },
             { key: "major", label: "Jurusan / Program Studi", width: "w-1/5" },
-            { key: "year", label: "Tahun Lulus", width: "w-20 text-center" },
+            { key: "year", label: "Tahun Lulus", width: "w-28 min-w-[112px] text-center" },
             { key: "certificateFile", label: "Berkas Ijazah (PDF/Gbr)", width: "w-44" },
           ]}
           items={educations}
@@ -366,12 +366,15 @@ export function Step2HistoryDocs() {
                 <td className="p-3 text-center">
                   <input
                     type="number"
+                    inputMode="numeric"
+                    min={1950}
+                    max={2100}
                     value={item.graduationYear || ""}
                     onChange={(e) =>
                       handleUpdateEducation(idx, "graduationYear", parseInt(e.target.value) || null)
                     }
                     placeholder="2020"
-                    className="w-full h-9 px-2 text-center rounded-lg border border-slate-200 text-xs bg-white"
+                    className="w-full min-w-[84px] h-9 px-2.5 text-center rounded-lg border border-slate-200 text-xs bg-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                 </td>
                 <td className="p-3">

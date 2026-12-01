@@ -70,7 +70,7 @@ export function EditCategorySidebar() {
       </div>
 
       {/* Desktop Sticky Vertical Sidebar (>= 1024px) */}
-      <aside className="hidden lg:flex w-64 xl:w-72 shrink-0 flex-col gap-3 sticky top-20">
+      <aside className="hidden lg:flex w-52 xl:w-56 shrink-0 flex-col gap-3 sticky top-20">
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
           {/* Header strip */}
           <div className="px-4 py-3 bg-slate-50 border-b border-slate-100">
