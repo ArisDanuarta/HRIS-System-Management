@@ -257,7 +257,12 @@ export async function getMyPayslipDetail(
   let timesheetSource: "SPREADSHEET" | "ENTRY" | null = null;
   let timesheetDailySummaries: MyPayslipDetail["timesheetDailySummaries"] = [];
 
-  if (p.wageType === "HOURLY" && p.period.kind === "REGULAR") {
+  const hasCalculatedHours = Number(p.totalHours ?? 0) > 0;
+  if (
+    p.wageType === "HOURLY" &&
+    p.period.kind === "REGULAR" &&
+    (p.timesheetSubmissionId || hasCalculatedHours)
+  ) {
     const linkedTs = await prisma.timesheetSubmission.findFirst({
       where: p.timesheetSubmissionId
         ? { id: p.timesheetSubmissionId }

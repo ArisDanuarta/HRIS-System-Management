@@ -459,7 +459,7 @@ export async function bulkChangeApplicationStageService(
 
   const existingRows = await prisma.application.findMany({
     where: { id: { in: input.applicationIds } },
-    select: { id: true, stage: true, readAt: true },
+    select: { id: true, candidateId: true, stage: true, readAt: true },
   });
 
   if (existingRows.length === 0) {
@@ -478,6 +478,18 @@ export async function bulkChangeApplicationStageService(
         ...(nextReason !== null ? { outcomeReason: nextReason } : {}),
       },
     });
+
+    if (input.stage === "HIRED") {
+      const candidateIds = Array.from(new Set(existingRows.map((r) => r.candidateId)));
+      await tx.candidate.updateMany({
+        where: {
+          id: { in: candidateIds },
+          linkedEmployeeId: null,
+          availabilityStatus: "AVAILABLE",
+        },
+        data: { availabilityStatus: "SHORTLISTED" },
+      });
+    }
 
     for (const row of existingRows) {
       await writeAudit(
