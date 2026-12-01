@@ -45,6 +45,8 @@ vi.mock("@pspk/db", () => {
     },
     timesheetSubmission: {
       findMany: (...args: unknown[]) => mockTimesheetSubmissionFindMany(...args),
+      update: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
   };
 

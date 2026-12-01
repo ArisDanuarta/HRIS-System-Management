@@ -66,6 +66,9 @@ vi.mock("@pspk/db", async () => {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn(),
+        createMany: vi.fn().mockImplementation(async ({ data }) => ({
+          count: Array.isArray(data) ? data.length : 0,
+        })),
         update: vi.fn(),
         delete: vi.fn(),
       },
@@ -499,7 +502,7 @@ describe("asset.actions.ts", () => {
       if (result.ok) {
         expect(result.importedCount).toBe(2);
         expect(result.failedRows).toHaveLength(0);
-        expect(mockTx.asset.create).toHaveBeenCalledTimes(2);
+        expect(db.prisma.asset.createMany).toHaveBeenCalledTimes(1);
         expect(db.writeAudit).toHaveBeenCalledWith(
           expect.objectContaining({
             action: "IMPORT",
