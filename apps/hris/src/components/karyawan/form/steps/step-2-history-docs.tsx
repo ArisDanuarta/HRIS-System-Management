@@ -6,7 +6,6 @@ import {
   Users,
   Award,
   Briefcase,
-  Trash2,
   Upload,
   X,
   FileCheck,
@@ -524,165 +523,87 @@ export function Step2HistoryDocs() {
       >
         <DynamicTable<TrainingItem>
           title="Daftar Pelatihan & Sertifikasi"
-          columns={[
-            { key: "name", label: "Nama Pelatihan / Sertifikasi", width: "w-1/3" },
-            { key: "organizer", label: "Penyelenggara", width: "w-1/4" },
-            { key: "duration", label: "Durasi / Tahun", width: "w-24 text-center" },
-            { key: "certificateFile", label: "Berkas Sertifikat (PDF/Gbr)", width: "w-44" },
-          ]}
           items={trainings}
           onAdd={handleAddTraining}
           onRemove={handleRemoveTraining}
           addButtonLabel="+ Tambah Sertifikasi"
           emptyMessage="Belum ada sertifikasi ditambahkan."
-          renderDesktopRow={(item, idx) => (
-            <>
-              <td className="p-3">
+          getItemTitle={(item, idx) =>
+            item.name?.trim() ? item.name : `Pelatihan / Sertifikasi #${idx + 1}`
+          }
+          renderItemCard={(item, idx) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <label
+                  htmlFor={`training-name-${idx}`}
+                  className="font-bold text-slate-700"
+                >
+                  Nama Pelatihan / Sertifikasi
+                </label>
                 <input
+                  id={`training-name-${idx}`}
                   type="text"
                   value={item.name}
                   onChange={(e) => handleUpdateTraining(idx, "name", e.target.value)}
-                  placeholder="Nama pelatihan atau sertifikat"
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
+                  placeholder="Contoh: Analisis Kebijakan Publik"
+                  className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
                 />
-              </td>
-              <td className="p-3">
-                <input
-                  type="text"
-                  value={item.organizer || ""}
-                  onChange={(e) => handleUpdateTraining(idx, "organizer", e.target.value)}
-                  placeholder="Lembaga penerbit"
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                />
-              </td>
-              <td className="p-3 text-center">
-                <input
-                  type="text"
-                  value={item.duration || ""}
-                  onChange={(e) => handleUpdateTraining(idx, "duration", e.target.value)}
-                  placeholder="32 Jam / 2023"
-                  className="w-full h-9 px-2 text-center rounded-lg border border-slate-200 text-xs bg-white"
-                />
-              </td>
-              <td className="p-3">
-                {item.certificateFile || item.certificateDocKey ? (
-                  <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <FileCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span
-                        className="truncate max-w-[110px] font-medium"
-                        title={item.certificateFile?.name || item.certificateFileName || "Sertifikat"}
-                      >
-                        {item.certificateFile?.name || item.certificateFileName || "Sertifikat"}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleUpdateTraining(idx, "certificateFile", null);
-                        handleUpdateTraining(idx, "certificateFileName", null);
-                        handleUpdateTraining(idx, "certificateDocKey", null);
-                      }}
-                      className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer shrink-0"
-                      title="Hapus berkas"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 text-slate-600 hover:text-[#102E50] hover:border-[#102E50] text-[11px] font-semibold bg-white cursor-pointer transition-colors shadow-2xs">
-                    <Upload className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Unggah Sertifikat</span>
-                    <input
-                      type="file"
-                      accept="application/pdf,image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          handleUpdateTraining(idx, "certificateFile", file);
-                          handleUpdateTraining(idx, "certificateFileName", file.name);
-                        }
-                      }}
-                    />
-                  </label>
-                )}
-              </td>
-            </>
-          )}
-          renderMobileCard={(item, idx, onRemove) => (
-            <div className="flex flex-col gap-2.5 p-3.5 bg-slate-50/60 rounded-xl border border-slate-200 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Sertifikat #{idx + 1}</span>
-                <button
-                  type="button"
-                  onClick={onRemove}
-                  className="text-rose-600 p-1 cursor-pointer"
+              </div>
+
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <label
+                  htmlFor={`training-organizer-${idx}`}
+                  className="font-bold text-slate-700"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <input
-                type="text"
-                value={item.name}
-                onChange={(e) => handleUpdateTraining(idx, "name", e.target.value)}
-                placeholder="Nama Pelatihan / Sertifikasi"
-                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
-              />
-              <div className="grid grid-cols-2 gap-2">
+                  Penyelenggara / Lembaga Penerbit
+                </label>
                 <input
+                  id={`training-organizer-${idx}`}
                   type="text"
                   value={item.organizer || ""}
                   onChange={(e) => handleUpdateTraining(idx, "organizer", e.target.value)}
-                  placeholder="Penyelenggara"
-                  className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
+                  placeholder="Contoh: Lembaga Administrasi Negara"
+                  className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
                 />
+              </div>
+
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <label
+                  htmlFor={`training-duration-${idx}`}
+                  className="font-bold text-slate-700"
+                >
+                  Durasi / Tahun
+                </label>
                 <input
+                  id={`training-duration-${idx}`}
                   type="text"
                   value={item.duration || ""}
                   onChange={(e) => handleUpdateTraining(idx, "duration", e.target.value)}
-                  placeholder="Durasi / Tahun"
-                  className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-center"
+                  placeholder="Contoh: 32 Jam / 2023"
+                  className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
                 />
               </div>
-              <div className="pt-1 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500">Sertifikat:</span>
-                {item.certificateFile || item.certificateDocKey ? (
-                  <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs">
-                    <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="truncate max-w-[120px] font-medium">
-                      {item.certificateFile?.name || item.certificateFileName || "Sertifikat"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleUpdateTraining(idx, "certificateFile", null);
-                        handleUpdateTraining(idx, "certificateFileName", null);
-                        handleUpdateTraining(idx, "certificateDocKey", null);
-                      }}
-                      className="text-rose-500 hover:text-rose-700 p-0.5"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-dashed border-slate-300 text-slate-600 text-[11px] font-semibold bg-white cursor-pointer">
-                    <Upload className="w-3 h-3 text-slate-400" />
-                    <span>Unggah Sertifikat</span>
-                    <input
-                      type="file"
-                      accept="application/pdf,image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          handleUpdateTraining(idx, "certificateFile", file);
-                          handleUpdateTraining(idx, "certificateFileName", file.name);
-                        }
-                      }}
-                    />
-                  </label>
-                )}
+
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <span className="font-bold text-slate-700">
+                  Berkas Sertifikat (PDF / Gambar)
+                </span>
+                <InlineFileAttachment
+                  file={item.certificateFile}
+                  docKey={item.certificateDocKey}
+                  fileName={item.certificateFileName}
+                  fallbackName="Sertifikat"
+                  uploadLabel="Unggah Sertifikat"
+                  onSelect={(file) => {
+                    handleUpdateTraining(idx, "certificateFile", file);
+                    handleUpdateTraining(idx, "certificateFileName", file.name);
+                  }}
+                  onRemove={() => {
+                    handleUpdateTraining(idx, "certificateFile", null);
+                    handleUpdateTraining(idx, "certificateFileName", null);
+                    handleUpdateTraining(idx, "certificateDocKey", null);
+                  }}
+                />
               </div>
             </div>
           )}
@@ -699,169 +620,134 @@ export function Step2HistoryDocs() {
       >
         <DynamicTable<WorkExperienceItem>
           title="Daftar Pengalaman Kerja"
-          columns={[
-            { key: "company", label: "Nama Perusahaan / Organisasi", width: "w-1/4" },
-            { key: "jobTitle", label: "Posisi / Jabatan", width: "w-1/4" },
-            { key: "period", label: "Periode Kerja", width: "w-1/4" },
-            { key: "certificateFile", label: "Paklaring / Dokumen (PDF/Gbr)", width: "w-44" },
-          ]}
           items={workExperiences}
           onAdd={handleAddWorkExperience}
           onRemove={handleRemoveWorkExperience}
           addButtonLabel="+ Tambah Pengalaman Kerja"
           emptyMessage="Belum ada riwayat pekerjaan sebelumnya ditambahkan."
-          renderDesktopRow={(item, idx) => (
-            <>
-              <td className="p-3">
-                <input
-                  type="text"
-                  value={item.companyName}
-                  onChange={(e) => handleUpdateWorkExperience(idx, "companyName", e.target.value)}
-                  placeholder="Contoh: PT Riset Kebijakan Utama"
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                />
-              </td>
-              <td className="p-3">
-                <input
-                  type="text"
-                  value={item.jobTitle}
-                  onChange={(e) => handleUpdateWorkExperience(idx, "jobTitle", e.target.value)}
-                  placeholder="Contoh: Junior Policy Analyst"
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                />
-              </td>
-              <td className="p-3">
-                <div className="flex items-center gap-1.5 text-xs">
+          getItemTitle={(item, idx) =>
+            item.companyName?.trim()
+              ? item.jobTitle?.trim()
+                ? `${item.jobTitle} — ${item.companyName}`
+                : item.companyName
+              : `Pengalaman Kerja #${idx + 1}`
+          }
+          renderItemCard={(item, idx) => (
+            <div className="flex flex-col gap-3.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label
+                    htmlFor={`work-company-${idx}`}
+                    className="font-bold text-slate-700"
+                  >
+                    Nama Perusahaan / Organisasi
+                  </label>
                   <input
+                    id={`work-company-${idx}`}
+                    type="text"
+                    value={item.companyName}
+                    onChange={(e) => handleUpdateWorkExperience(idx, "companyName", e.target.value)}
+                    placeholder="Contoh: PT Riset Kebijakan Utama"
+                    className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label
+                    htmlFor={`work-title-${idx}`}
+                    className="font-bold text-slate-700"
+                  >
+                    Posisi / Jabatan
+                  </label>
+                  <input
+                    id={`work-title-${idx}`}
+                    type="text"
+                    value={item.jobTitle}
+                    onChange={(e) => handleUpdateWorkExperience(idx, "jobTitle", e.target.value)}
+                    placeholder="Contoh: Junior Policy Analyst"
+                    className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 items-end">
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label
+                    htmlFor={`work-start-${idx}`}
+                    className="font-bold text-slate-700"
+                  >
+                    Bulan Mulai
+                  </label>
+                  <input
+                    id={`work-start-${idx}`}
                     type="month"
                     value={item.startDate || ""}
                     onChange={(e) => handleUpdateWorkExperience(idx, "startDate", e.target.value)}
-                    className="h-9 px-2 rounded-lg border border-slate-200 text-xs bg-white"
+                    className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
                   />
-                  <span>-</span>
+                </div>
+
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label
+                    htmlFor={`work-end-${idx}`}
+                    className="font-bold text-slate-700"
+                  >
+                    Bulan Selesai
+                  </label>
                   <input
+                    id={`work-end-${idx}`}
                     type="month"
                     value={item.endDate || ""}
                     onChange={(e) => handleUpdateWorkExperience(idx, "endDate", e.target.value)}
                     disabled={item.isCurrent}
-                    placeholder="Selesai"
-                    className="h-9 px-2 rounded-lg border border-slate-200 text-xs bg-white"
+                    className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
                   />
                 </div>
-              </td>
-              <td className="p-3">
-                {item.certificateFile || item.certificateDocKey ? (
-                  <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <FileCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span
-                        className="truncate max-w-[110px] font-medium"
-                        title={item.certificateFile?.name || item.certificateFileName || "Paklaring"}
-                      >
-                        {item.certificateFile?.name || item.certificateFileName || "Paklaring"}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleUpdateWorkExperience(idx, "certificateFile", null);
-                        handleUpdateWorkExperience(idx, "certificateFileName", null);
-                        handleUpdateWorkExperience(idx, "certificateDocKey", null);
-                      }}
-                      className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer shrink-0"
-                      title="Hapus berkas"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 text-slate-600 hover:text-[#102E50] hover:border-[#102E50] text-[11px] font-semibold bg-white cursor-pointer transition-colors shadow-2xs">
-                    <Upload className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Unggah Berkas</span>
-                    <input
-                      type="file"
-                      accept="application/pdf,image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          handleUpdateWorkExperience(idx, "certificateFile", file);
-                          handleUpdateWorkExperience(idx, "certificateFileName", file.name);
-                        }
-                      }}
-                    />
-                  </label>
-                )}
-              </td>
-            </>
-          )}
-          renderMobileCard={(item, idx, onRemove) => (
-            <div className="flex flex-col gap-2.5 p-3.5 bg-slate-50/60 rounded-xl border border-slate-200 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">
-                  {item.companyName || `Pengalaman #${idx + 1}`}
+
+                <div className="flex flex-col gap-1.5 min-w-0 sm:col-span-2 xl:col-span-1">
+                  <span className="font-bold text-slate-700">
+                    Paklaring / Portofolio (PDF / Gambar)
+                  </span>
+                  <InlineFileAttachment
+                    file={item.certificateFile}
+                    docKey={item.certificateDocKey}
+                    fileName={item.certificateFileName}
+                    fallbackName="Paklaring"
+                    uploadLabel="Unggah Berkas"
+                    onSelect={(file) => {
+                      handleUpdateWorkExperience(idx, "certificateFile", file);
+                      handleUpdateWorkExperience(idx, "certificateFileName", file.name);
+                    }}
+                    onRemove={() => {
+                      handleUpdateWorkExperience(idx, "certificateFile", null);
+                      handleUpdateWorkExperience(idx, "certificateFileName", null);
+                      handleUpdateWorkExperience(idx, "certificateDocKey", null);
+                    }}
+                  />
+                </div>
+              </div>
+
+              <label
+                htmlFor={`work-current-${idx}`}
+                className="inline-flex items-center gap-2.5 min-h-9 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 w-fit cursor-pointer select-none"
+              >
+                <input
+                  id={`work-current-${idx}`}
+                  type="checkbox"
+                  checked={Boolean(item.isCurrent)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    handleUpdateWorkExperience(idx, "isCurrent", checked);
+                    if (checked) {
+                      handleUpdateWorkExperience(idx, "endDate", "");
+                    }
+                  }}
+                  className="w-4 h-4 rounded text-[#102E50] focus:ring-[#102E50] cursor-pointer"
+                />
+                <span className="font-semibold text-slate-700">
+                  Masih bekerja di sini
                 </span>
-                <button
-                  type="button"
-                  onClick={onRemove}
-                  className="text-rose-600 p-1 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <input
-                type="text"
-                value={item.companyName}
-                onChange={(e) => handleUpdateWorkExperience(idx, "companyName", e.target.value)}
-                placeholder="Nama Perusahaan / Organisasi"
-                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
-              />
-              <input
-                type="text"
-                value={item.jobTitle}
-                onChange={(e) => handleUpdateWorkExperience(idx, "jobTitle", e.target.value)}
-                placeholder="Jabatan / Posisi"
-                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
-              />
-              <div className="pt-1 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500">Paklaring / Portofolio:</span>
-                {item.certificateFile || item.certificateDocKey ? (
-                  <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs">
-                    <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="truncate max-w-[120px] font-medium">
-                      {item.certificateFile?.name || item.certificateFileName || "Paklaring"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleUpdateWorkExperience(idx, "certificateFile", null);
-                        handleUpdateWorkExperience(idx, "certificateFileName", null);
-                        handleUpdateWorkExperience(idx, "certificateDocKey", null);
-                      }}
-                      className="text-rose-500 hover:text-rose-700 p-0.5"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-dashed border-slate-300 text-slate-600 text-[11px] font-semibold bg-white cursor-pointer">
-                    <Upload className="w-3 h-3 text-slate-400" />
-                    <span>Unggah Berkas</span>
-                    <input
-                      type="file"
-                      accept="application/pdf,image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          handleUpdateWorkExperience(idx, "certificateFile", file);
-                          handleUpdateWorkExperience(idx, "certificateFileName", file.name);
-                        }
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
+              </label>
             </div>
           )}
         />
