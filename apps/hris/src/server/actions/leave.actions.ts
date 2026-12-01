@@ -318,10 +318,15 @@ export async function cancelLeaveRequestAction(input: CancelLeaveRequestInput) {
     assertCan(authCtx, "hris.leave.cancel:own");
 
     const validated = cancelLeaveRequestSchema.parse(input);
+    const canCancelAny = can(authCtx, "hris.leave.approve:all");
     const cancelled = await cancelLeaveRequest(
       validated.leaveRequestId,
       userId,
       validated.cancellationReason,
+      {
+        actorEmployeeId: authCtx.employeeId,
+        allowAnyOwner: canCancelAny,
+      },
     );
 
     revalidatePath("/cuti");

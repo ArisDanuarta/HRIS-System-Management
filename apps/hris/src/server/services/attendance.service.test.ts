@@ -3,12 +3,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const {
   mockAttendanceCount,
   mockAttendanceFindMany,
+  mockAttendanceFindUnique,
   mockAttendanceUpdate,
+  mockLeaveRequestFindFirst,
   mockWriteAudit,
 } = vi.hoisted(() => ({
   mockAttendanceCount: vi.fn(),
   mockAttendanceFindMany: vi.fn(),
+  mockAttendanceFindUnique: vi.fn(),
   mockAttendanceUpdate: vi.fn(),
+  mockLeaveRequestFindFirst: vi.fn(),
   mockWriteAudit: vi.fn(),
 }));
 
@@ -19,7 +23,10 @@ vi.mock("@pspk/db", () => {
       findMany: (...args: unknown[]) => mockAttendanceFindMany(...args),
       update: (...args: unknown[]) => mockAttendanceUpdate(...args),
       upsert: vi.fn(),
-      findUnique: vi.fn(),
+      findUnique: (...args: unknown[]) => mockAttendanceFindUnique(...args),
+    },
+    leaveRequest: {
+      findFirst: (...args: unknown[]) => mockLeaveRequestFindFirst(...args),
     },
     employee: {
       findUnique: vi.fn(),
@@ -48,7 +55,7 @@ vi.mock("./work-schedule.service", () => ({
   })),
 }));
 
-import { getMissedCheckOutCount, bulkFillMissedCheckOut } from "./attendance.service";
+import { getMissedCheckOutCount, bulkFillMissedCheckOut, recordCheckIn } from "./attendance.service";
 
 describe("attendance.service - Missed Check-Out Bulk Operations", () => {
   beforeEach(() => {
@@ -188,6 +195,29 @@ describe("attendance.service - Missed Check-Out Bulk Operations", () => {
       expect(result.skipped).toBe(1);
       expect(mockAttendanceUpdate).not.toHaveBeenCalled();
       expect(mockWriteAudit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("recordCheckIn - Proteksi Status Cuti", () => {
+    it("menolak check-in jika record absensi hari ini berstatus LEAVE", async () => {
+      mockAttendanceFindUnique.mockResolvedValueOnce({
+        id: "att-leave-1",
+        status: "LEAVE",
+        checkInAt: null,
+      });
+
+      await expect(recordCheckIn("emp-1", undefined, "user-1")).rejects.toThrow(
+        "sedang tercatat cuti yang telah disetujui",
+      );
+    });
+
+    it("menolak check-in jika terdapat pengajuan cuti APPROVED pada hari ini", async () => {
+      mockAttendanceFindUnique.mockResolvedValueOnce(null);
+      mockLeaveRequestFindFirst.mockResolvedValueOnce({ id: "lr-1" });
+
+      await expect(recordCheckIn("emp-1", undefined, "user-1")).rejects.toThrow(
+        "sedang tercatat cuti yang telah disetujui",
+      );
     });
   });
 });

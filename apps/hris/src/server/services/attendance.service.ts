@@ -23,6 +23,28 @@ export async function recordCheckIn(employeeId: string, notes?: string, userId?:
     },
   });
 
+  if (existing?.status === "LEAVE") {
+    throw new Error(
+      "Anda sedang tercatat cuti yang telah disetujui pada hari ini sehingga tidak dapat melakukan check-in.",
+    );
+  }
+
+  const approvedLeave = await prisma.leaveRequest.findFirst({
+    where: {
+      employeeId,
+      status: "APPROVED",
+      startDate: { lte: todayDate },
+      endDate: { gte: todayDate },
+    },
+    select: { id: true },
+  });
+
+  if (approvedLeave) {
+    throw new Error(
+      "Anda sedang tercatat cuti yang telah disetujui pada hari ini sehingga tidak dapat melakukan check-in.",
+    );
+  }
+
   if (existing && existing.checkInAt) {
     const timeStr = existing.checkInAt.toLocaleTimeString("id-ID", {
       hour: "2-digit",

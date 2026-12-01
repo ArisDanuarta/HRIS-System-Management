@@ -367,6 +367,7 @@ export async function cancelLeaveRequest(
   leaveRequestId: string,
   userId: string,
   cancellationReason?: string,
+  options?: { actorEmployeeId?: string | null; allowAnyOwner?: boolean },
 ) {
   const request = await prisma.leaveRequest.findUnique({
     where: { id: leaveRequestId },
@@ -375,6 +376,12 @@ export async function cancelLeaveRequest(
 
   if (!request) {
     throw new Error("Permohonan cuti tidak ditemukan.");
+  }
+
+  if (!options?.allowAnyOwner) {
+    if (!options?.actorEmployeeId || request.employeeId !== options.actorEmployeeId) {
+      throw new Error("Anda tidak memiliki izin untuk membatalkan permohonan cuti pegawai lain.");
+    }
   }
 
   if (request.status === "CANCELLED" || request.status === "REJECTED") {

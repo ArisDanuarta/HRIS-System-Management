@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const {
   mockHolidayFindMany,
   mockLeaveRequestFindMany,
+  mockLeaveRequestFindUnique,
   mockLeaveTypeFindUnique,
   mockEmployeeFindUnique,
   mockLeaveBalanceFindUnique,
@@ -11,6 +12,7 @@ const {
 } = vi.hoisted(() => ({
   mockHolidayFindMany: vi.fn(),
   mockLeaveRequestFindMany: vi.fn(),
+  mockLeaveRequestFindUnique: vi.fn(),
   mockLeaveTypeFindUnique: vi.fn(),
   mockEmployeeFindUnique: vi.fn(),
   mockLeaveBalanceFindUnique: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock("@pspk/db", () => {
     },
     leaveRequest: {
       findMany: (...args: unknown[]) => mockLeaveRequestFindMany(...args),
+      findUnique: (...args: unknown[]) => mockLeaveRequestFindUnique(...args),
       create: (...args: unknown[]) => mockLeaveRequestCreate(...args),
     },
     leaveType: {
@@ -47,7 +50,7 @@ vi.mock("@pspk/db", () => {
   };
 });
 
-import { submitLeaveRequest } from "./leave.service";
+import { submitLeaveRequest, cancelLeaveRequest } from "./leave.service";
 
 describe("submitLeaveRequest - Gender Restriction Scenarios", () => {
   beforeEach(() => {
@@ -154,5 +157,22 @@ describe("submitLeaveRequest - Gender Restriction Scenarios", () => {
         "user-2",
       ),
     ).rejects.toThrow("khusus diperuntukkan bagi pegawai laki-laki (pria)");
+  });
+
+  it("menolak pembatalan cuti milik pegawai lain jika bukan pemilik dan bukan admin", async () => {
+    mockLeaveRequestFindUnique.mockResolvedValueOnce({
+      id: "lr-other-1",
+      employeeId: "emp-owner",
+      status: "PENDING",
+      startDate: new Date("2026-11-10"),
+      endDate: new Date("2026-11-11"),
+    });
+
+    await expect(
+      cancelLeaveRequest("lr-other-1", "user-attacker", "Tes", {
+        actorEmployeeId: "emp-attacker",
+        allowAnyOwner: false,
+      }),
+    ).rejects.toThrow("tidak memiliki izin untuk membatalkan permohonan cuti pegawai lain");
   });
 });
