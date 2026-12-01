@@ -40,9 +40,9 @@ export function Step1Identity() {
       >
         <div className="flex flex-col gap-5">
           {/* Photo, CV & KTP Upload Row */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {/* Pasfoto Resmi */}
-            <div className="flex flex-col items-center sm:items-start gap-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200/80">
+            <div className="flex flex-col items-center sm:items-start gap-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 min-w-0">
               <div className="relative group shrink-0">
                 <div className="w-24 h-24 rounded-2xl bg-white border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden shadow-xs">
                   {profilePhotoPreview ? (
@@ -54,7 +54,7 @@ export function Step1Identity() {
                     />
                   ) : (
                     <div className="flex flex-col items-center gap-1 text-slate-400">
-                      <Camera className="w-6 h-6" />
+                      <Camera className="w-6 h-6" aria-hidden="true" />
                       <span className="text-[10px] font-bold">Foto</span>
                     </div>
                   )}
@@ -64,27 +64,28 @@ export function Step1Identity() {
                   <button
                     type="button"
                     onClick={clearProfilePhoto}
-                    className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center hover:bg-rose-700 transition-colors shadow-xs cursor-pointer"
+                    aria-label="Hapus pasfoto"
+                    className="absolute -top-2 -right-2 min-w-7 min-h-7 w-7 h-7 rounded-full bg-rose-600 text-white flex items-center justify-center hover:bg-rose-700 transition-colors shadow-xs cursor-pointer"
                     title="Hapus foto"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 )}
               </div>
 
-              <div className="flex flex-col gap-2 min-w-0 text-center sm:text-left flex-1">
+              <div className="flex flex-col gap-2 min-w-0 text-center sm:text-left flex-1 w-full">
                 <div>
                   <h4 className="text-xs font-bold text-slate-800 tracking-tight">
                     Unggah Pasfoto Resmi
                   </h4>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
                     Format JPG, PNG, atau WEBP. Maksimal 2 MB dengan rasio 1:1.
                   </p>
                 </div>
 
                 <div className="flex items-center justify-center sm:justify-start gap-2 pt-1">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-[#102E50] transition-colors cursor-pointer shadow-2xs">
-                    <Upload className="w-3.5 h-3.5 text-slate-500" />
+                  <label className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-[#102E50] transition-colors cursor-pointer shadow-2xs">
+                    <Upload className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                     <span>Pilih Berkas Foto</span>
                     <input
                       type="file"
@@ -129,9 +130,9 @@ export function Step1Identity() {
           </div>
 
           {/* Fields Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 text-xs">
             {/* Nama Lengkap */}
-            <div className="sm:col-span-2 flex flex-col gap-1.5">
+            <div className="sm:col-span-2 flex flex-col gap-1.5 min-w-0">
               <label htmlFor="fullName" className="font-bold text-slate-700">
                 Nama Lengkap (Sesuai KTP) <span className="text-[#A8281C]">*</span>
               </label>
@@ -142,12 +143,12 @@ export function Step1Identity() {
                 value={formData.fullName}
                 onChange={(e) => updateField("fullName", e.target.value)}
                 placeholder="Contoh: Raden Ayu Kartini"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
               />
             </div>
 
             {/* Nama Panggilan */}
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 min-w-0">
               <label htmlFor="nickname" className="font-bold text-slate-700">
                 Nama Panggilan
               </label>
@@ -157,12 +158,12 @@ export function Step1Identity() {
                 value={formData.nickname}
                 onChange={(e) => updateField("nickname", e.target.value)}
                 placeholder="Contoh: Kartini"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
               />
             </div>
 
             {/* NIK (Nomor Induk Kependudukan) */}
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 min-w-0">
               <label htmlFor="nik" className="font-bold text-slate-700">
                 Nomor Induk Kependudukan (NIK)
               </label>
@@ -171,9 +172,9 @@ export function Step1Identity() {
                 type="text"
                 value={formData.nik}
                 onChange={(e) => updateField("nik", e.target.value)}
-                placeholder="16 digit nomor NIK sesuai KTP"
+                placeholder="16 digit NIK sesuai KTP"
                 maxLength={20}
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
               />
               <span className="text-[10.5px] text-slate-400">
                 16 digit angka sesuai identitas KTP.
@@ -181,7 +182,7 @@ export function Step1Identity() {
             </div>
 
             {/* Jenis Kelamin */}
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 min-w-0">
               <label htmlFor="gender" className="font-bold text-slate-700">
                 Jenis Kelamin <span className="text-[#A8281C]">*</span>
               </label>
@@ -189,7 +190,7 @@ export function Step1Identity() {
                 id="gender"
                 value={formData.gender}
                 onChange={(e) => updateField("gender", e.target.value as Gender)}
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
               >
                 <option value="MALE">Laki-laki</option>
                 <option value="FEMALE">Perempuan</option>
@@ -197,7 +198,7 @@ export function Step1Identity() {
             </div>
 
             {/* Tempat Lahir */}
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 min-w-0">
               <label htmlFor="birthPlace" className="font-bold text-slate-700">
                 Tempat Lahir
               </label>
@@ -207,7 +208,7 @@ export function Step1Identity() {
                 value={formData.birthPlace}
                 onChange={(e) => updateField("birthPlace", e.target.value)}
                 placeholder="Contoh: Jakarta"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
               />
             </div>
 
@@ -433,7 +434,7 @@ export function Step1Identity() {
         icon={HeartHandshake}
         defaultOpen={true}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="emergencyContactName" className="font-bold text-slate-700">
               Nama Kontak Darurat

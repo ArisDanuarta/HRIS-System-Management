@@ -449,7 +449,7 @@ export function Step3Placement() {
         icon={ShieldCheck}
         defaultOpen={true}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           <DocumentUploadCard
             label="Berkas Dokumen Kontrak Kerja (PKWT / PKWTT)"
             description="Salinan dokumen kontrak kerja resmi yang telah ditandatangani kedua belah pihak (PDF / Gambar, maks. 10MB)"
