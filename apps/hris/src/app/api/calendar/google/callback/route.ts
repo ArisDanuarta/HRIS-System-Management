@@ -165,6 +165,6 @@ export async function GET(req: Request) {
 
   kalenderUrl.searchParams.set("connected", "true");
   const response = NextResponse.redirect(kalenderUrl);
-  response.cookies.delete("pspk_gcal_oauth_state");
+  response.cookies.delete({ name: "pspk_gcal_oauth_state", path: "/" });
   return response;
 }

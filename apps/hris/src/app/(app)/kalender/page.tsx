@@ -209,8 +209,13 @@ export default async function KalenderPage({ searchParams }: KalenderPageProps) 
         </div>
       </div>
 
-      {/* Banner ajakan hubungkan akun Google (muncul jika belum terhubung) */}
-      <GoogleConnectBanner show={!googleStatus.isConnected} />
+      {/* Panel status / ajakan hubungkan akun Google */}
+      <GoogleConnectBanner
+        isConnected={googleStatus.isConnected}
+        connectedEmail={googleStatus.email}
+        lastSyncAt={googleStatus.lastSyncAt ? googleStatus.lastSyncAt.toISOString() : null}
+        justConnected={resolvedParams.connected === "true"}
+      />
 
       <WorkCalendarView
         year={year}

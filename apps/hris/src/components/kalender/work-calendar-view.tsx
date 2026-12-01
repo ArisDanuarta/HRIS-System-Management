@@ -98,17 +98,29 @@ export function WorkCalendarView({
     if (initialConnectedNotice) {
       return {
         type: "success",
-        message: "Akun Google Calendar berhasil terhubung! Agenda rapat Anda telah disinkronkan.",
+        message: "Akun Google Calendar berhasil tersambung. Agenda rapat Anda telah disinkronkan.",
       };
     }
     if (initialErrorNotice) {
-      const errorMsg =
-        initialErrorNotice === "oauth_not_configured"
-          ? "Google OAuth belum dikonfigurasi di server. Hubungi IT Administrator."
-          : `Gagal menghubungkan Google: ${initialErrorNotice}`;
+      const errorMessages: Record<string, string> = {
+        oauth_not_configured:
+          "Integrasi Google Calendar belum dikonfigurasi di server. Hubungi IT Administrator untuk melengkapi pengaturan.",
+        missing_code_or_state:
+          "Proses masuk Google tidak lengkap. Klik Hubungkan Google Calendar untuk mengulang.",
+        invalid_state:
+          "Sesi verifikasi Google kedaluwarsa atau tidak cocok. Silakan coba hubungkan kembali.",
+        token_exchange_failed:
+          "Gagal memverifikasi izin dari Google. Silakan coba hubungkan kembali.",
+        token_exchange_network_error:
+          "Koneksi ke server Google terganggu. Periksa jaringan Anda, lalu coba lagi.",
+        google_access_denied:
+          "Izin akses Google Calendar dibatalkan. Klik Hubungkan Google Calendar jika Anda ingin menyambungkan nanti.",
+      };
       return {
         type: "error",
-        message: errorMsg,
+        message:
+          errorMessages[initialErrorNotice] ??
+          "Gagal menghubungkan akun Google Calendar. Silakan coba beberapa saat lagi.",
       };
     }
     return null;
@@ -458,10 +470,11 @@ export function WorkCalendarView({
                   type="button"
                   onClick={handleDisconnectGoogle}
                   disabled={isDisconnectingGoogle}
-                  className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-red-700 hover:bg-red-50 hover:border-red-200 text-xs transition-colors cursor-pointer"
+                  aria-label="Putuskan sambungan Google Calendar"
+                  className="min-w-10 min-h-10 p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-red-700 hover:bg-red-50 hover:border-red-200 text-xs transition-colors cursor-pointer flex items-center justify-center"
                   title="Putuskan sambungan Google Calendar"
                 >
-                  <Unlink className="w-4 h-4" />
+                  <Unlink className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <div className="h-5 w-px bg-slate-200 mx-0.5" />
               </>
@@ -543,27 +556,29 @@ export function WorkCalendarView({
         {/* Feedback Alert */}
         {syncFeedback && (
           <div
-            className={`px-5 py-2.5 border-b text-xs flex items-center justify-between transition-all ${
+            role={syncFeedback.type === "error" ? "alert" : "status"}
+            className={`px-4 sm:px-5 py-2.5 border-b text-xs flex items-center justify-between gap-3 transition-all ${
               syncFeedback.type === "success"
                 ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                 : "bg-red-50 text-red-800 border-red-200"
             }`}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               {syncFeedback.type === "success" ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
               )}
-              <span>{syncFeedback.message}</span>
+              <span className="leading-relaxed">{syncFeedback.message}</span>
             </div>
             <button
               type="button"
               onClick={() => setSyncFeedback(null)}
-              className="p-1 hover:bg-black/5 rounded cursor-pointer text-slate-500 hover:text-slate-800"
+              aria-label="Tutup pesan pemberitahuan"
+              className="min-w-8 min-h-8 p-1.5 hover:bg-black/5 rounded-lg cursor-pointer text-slate-500 hover:text-slate-800 shrink-0 flex items-center justify-center"
               title="Tutup pesan"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         )}
