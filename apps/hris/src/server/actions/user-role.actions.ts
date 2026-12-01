@@ -129,6 +129,14 @@ export async function updateEmployeeRolesAction(input: { employeeId: string; rol
     const targetUserId = user.id;
     const currentRoleKeys = user.roles.map((r) => r.role.key);
 
+    // Admin IT tidak boleh mengubah atau mencabut peran akun yang saat ini adalah super_admin
+    if (!actor.isSuperAdmin && currentRoleKeys.includes("super_admin")) {
+      return {
+        ok: false as const,
+        error: "Administrator IT tidak dapat mengubah peran pengguna Super Admin.",
+      };
+    }
+
     // Proteksi: Tidak boleh mencabut role super_admin dari super admin terakhir
     if (currentRoleKeys.includes("super_admin") && !input.roleKeys.includes("super_admin")) {
       const activeSuperAdminCount = await prisma.userRole.count({
