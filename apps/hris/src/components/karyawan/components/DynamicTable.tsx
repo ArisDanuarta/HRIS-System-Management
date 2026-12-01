@@ -14,12 +14,16 @@ export interface DynamicColumn {
 interface DynamicTableProps<T> {
   title: string;
   description?: string;
-  columns: DynamicColumn[];
+  columns?: DynamicColumn[];
   items: T[];
   onAdd: () => void;
   onRemove: (index: number) => void;
-  renderDesktopRow: (item: T, index: number) => React.ReactNode;
-  renderMobileCard: (item: T, index: number, onRemove: () => void) => React.ReactNode;
+  renderDesktopRow?: (item: T, index: number) => React.ReactNode;
+  renderMobileCard?: (item: T, index: number, onRemove: () => void) => React.ReactNode;
+  /** Mode kartu tersusun vertikal (Opsi A) untuk semua ukuran layar. */
+  renderItemCard?: (item: T, index: number, onRemove: () => void) => React.ReactNode;
+  /** Judul ringkas pada header setiap kartu ketika renderItemCard aktif. */
+  getItemTitle?: (item: T, index: number) => string;
   addButtonLabel?: string;
   emptyMessage?: string;
   maxRows?: number;
@@ -31,12 +35,14 @@ interface DynamicTableProps<T> {
 export function DynamicTable<T>({
   title,
   description,
-  columns,
+  columns = [],
   items,
   onAdd,
   onRemove,
   renderDesktopRow,
   renderMobileCard,
+  renderItemCard,
+  getItemTitle,
   addButtonLabel = "Tambah Baris",
   emptyMessage = "Belum ada data ditambahkan.",
   maxRows,
@@ -99,6 +105,44 @@ export function DynamicTable<T>({
             </button>
           )}
         </div>
+      ) : renderItemCard ? (
+        /* Stacked Editable Cards View (Semua ukuran layar) */
+        <div className="p-3.5 sm:p-4 flex flex-col gap-3.5 w-full min-w-0 bg-slate-50/30">
+          {items.map((item, index) => {
+            const itemTitle = getItemTitle?.(item, index) || `Data #${index + 1}`;
+            return (
+              <div
+                key={index}
+                className="w-full min-w-0 p-3.5 sm:p-4 rounded-xl border border-slate-200/90 bg-white shadow-2xs flex flex-col gap-3 transition-colors hover:border-slate-300/90"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-5 h-5 rounded-md bg-[#102E50]/10 text-[#102E50] text-[11px] font-bold flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      {index + 1}
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 truncate">
+                      {itemTitle}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRemove(index)}
+                    disabled={disabled}
+                    aria-label={`Hapus ${itemTitle}`}
+                    className="min-h-8 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Hapus</span>
+                  </button>
+                </div>
+                {renderItemCard(item, index, () => onRemove(index))}
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <>
           {/* Desktop Table View (md and up) */}
@@ -133,7 +177,7 @@ export function DynamicTable<T>({
                     <td className="py-3 px-3 text-center font-bold text-slate-400 text-xs">
                       {index + 1}
                     </td>
-                    {renderDesktopRow(item, index)}
+                    {renderDesktopRow?.(item, index)}
                     <td className="py-3 px-3 text-center">
                       <button
                         type="button"
@@ -175,7 +219,7 @@ export function DynamicTable<T>({
                     <span>Hapus</span>
                   </button>
                 </div>
-                {renderMobileCard(item, index, () => onRemove(index))}
+                {renderMobileCard?.(item, index, () => onRemove(index))}
               </div>
             ))}
           </div>
