@@ -48,6 +48,12 @@ describe("public-url helper (Dynamic URL /lamar/[slug])", () => {
     );
   });
 
+  it("mengabaikan host bind container 0.0.0.0 dan fallback ke HRIS_URL", () => {
+    process.env.HRIS_URL = "https://hris.pspk.id";
+    const headers = new Headers({ host: "0.0.0.0:3001" });
+    expect(resolveHrisBaseUrl(headers)).toBe("https://hris.pspk.id");
+  });
+
   it("slugifyJobTitle menormalisasi judul menjadi slug URL yang aman", () => {
     expect(slugifyJobTitle("Peneliti Kebijakan Kurikulum (PKWT 2026)!")).toBe(
       "peneliti-kebijakan-kurikulum-pkwt-2026",

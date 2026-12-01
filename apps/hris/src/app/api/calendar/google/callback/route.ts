@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { prisma } from "@pspk/db";
 import { encryptField } from "@pspk/shared";
+import { resolveHrisBaseUrl } from "@/lib/public-url";
 import { syncEmployeeGoogleEvents } from "@/server/services/google-calendar.service";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +15,14 @@ export const dynamic = "force-dynamic";
  * dan melakukan sinkronisasi awal agenda rapat karyawan.
  */
 export async function GET(req: Request) {
+  const reqHeaders = await headers();
+  const origin = resolveHrisBaseUrl(reqHeaders);
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const errorParam = url.searchParams.get("error");
 
-  const kalenderUrl = new URL("/kalender", req.url);
+  const kalenderUrl = new URL("/kalender", origin);
 
   if (errorParam) {
     kalenderUrl.searchParams.set("error", `google_${errorParam}`);
@@ -41,10 +44,9 @@ export async function GET(req: Request) {
     return NextResponse.redirect(kalenderUrl);
   }
 
-  const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
   if (!session?.user) {
-    return NextResponse.redirect(new URL("/login", req.url));
+    return NextResponse.redirect(new URL("/login", origin));
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -54,7 +56,6 @@ export async function GET(req: Request) {
     return NextResponse.redirect(kalenderUrl);
   }
 
-  const origin = url.origin;
   const redirectUri =
     process.env.GOOGLE_OAUTH_REDIRECT_URI || `${origin}/api/calendar/google/callback`;
 

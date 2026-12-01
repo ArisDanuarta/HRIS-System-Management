@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { getSession } from "@pspk/auth";
+import { resolveHrisBaseUrl } from "@/lib/public-url";
 import crypto from "node:crypto";
 
 export const dynamic = "force-dynamic";
@@ -9,20 +10,20 @@ export const dynamic = "force-dynamic";
  * GET /api/calendar/google/connect
  * Mengarahkan karyawan ke Google OAuth Consent Screen untuk menghubungkan akun Google Calendar & Meet.
  */
-export async function GET(req: Request) {
+export async function GET() {
   const reqHeaders = await headers();
+  const origin = resolveHrisBaseUrl(reqHeaders);
   const session = await getSession(reqHeaders);
 
   if (!session?.user) {
-    return NextResponse.redirect(new URL("/login", req.url));
+    return NextResponse.redirect(new URL("/login", origin));
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId) {
-    return NextResponse.redirect(new URL("/kalender?error=oauth_not_configured", req.url));
+    return NextResponse.redirect(new URL("/kalender?error=oauth_not_configured", origin));
   }
 
-  const origin = new URL(req.url).origin;
   const redirectUri =
     process.env.GOOGLE_OAUTH_REDIRECT_URI || `${origin}/api/calendar/google/callback`;
 

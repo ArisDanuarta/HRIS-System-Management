@@ -14,6 +14,11 @@ function isLoopbackHost(host: string): boolean {
   );
 }
 
+function isUnroutableBindHost(host: string): boolean {
+  const lower = host.toLowerCase();
+  return lower === "0.0.0.0" || lower.startsWith("0.0.0.0:") || lower.startsWith("[::]");
+}
+
 /**
  * Menghitung base URL portal HRIS secara dinamis dari request headers (Caddy/proxy/lokal)
  * dengan fallback ke resolveAppUrl("hris") ketika dipanggil di luar konteks HTTP request (mis. email/cron).
@@ -21,7 +26,13 @@ function isLoopbackHost(host: string): boolean {
 export function resolveHrisBaseUrl(reqHeaders?: HeaderLike | null): string {
   if (reqHeaders) {
     const rawForwardedHost = reqHeaders.get("x-forwarded-host")?.split(",")[0]?.trim();
-    const rawHost = rawForwardedHost || reqHeaders.get("host")?.split(",")[0]?.trim();
+    const rawDirectHost = reqHeaders.get("host")?.split(",")[0]?.trim();
+    const rawHost =
+      rawForwardedHost && !isUnroutableBindHost(rawForwardedHost)
+        ? rawForwardedHost
+        : rawDirectHost && !isUnroutableBindHost(rawDirectHost)
+          ? rawDirectHost
+          : undefined;
 
     if (rawHost) {
       const rawProto = reqHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
