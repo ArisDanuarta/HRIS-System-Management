@@ -23,6 +23,86 @@ import {
 } from "../../types/employee-form.types";
 import { FamilyRelation, EducationLevel } from "@pspk/db";
 
+const FAMILY_RELATION_LABELS: Record<FamilyRelation, string> = {
+  SPOUSE: "Suami / Istri",
+  CHILD: "Anak Kandung / Angkat",
+  PARENT: "Orang Tua",
+  SIBLING: "Saudara Kandung",
+  OTHER: "Lainnya",
+};
+
+const EDUCATION_LEVEL_LABELS: Record<string, string> = {
+  SD: "SD / Sederajat",
+  SMP: "SMP / MTs",
+  SMA_SMK: "SMA / SMK / MA",
+  D3: "Diploma 3 (D3)",
+  D4: "Sarjana Terapan (D4)",
+  S1: "Sarjana (S1)",
+  S2: "Magister (S2)",
+  S3: "Doktor (S3)",
+  OTHER: "Lainnya",
+};
+
+interface InlineFileAttachmentProps {
+  file: File | null | undefined;
+  docKey: string | null | undefined;
+  fileName: string | null | undefined;
+  fallbackName: string;
+  uploadLabel: string;
+  onSelect: (file: File) => void;
+  onRemove: () => void;
+}
+
+function InlineFileAttachment({
+  file,
+  docKey,
+  fileName,
+  fallbackName,
+  uploadLabel,
+  onSelect,
+  onRemove,
+}: InlineFileAttachmentProps) {
+  const displayName = file?.name || fileName || fallbackName;
+
+  if (file || docKey) {
+    return (
+      <div className="flex items-center justify-between gap-2 min-h-10 px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs w-full min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+          <span className="truncate font-medium" title={displayName}>
+            {displayName}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Hapus ${displayName}`}
+          className="min-w-8 min-h-8 text-rose-600 hover:text-rose-700 hover:bg-rose-100/70 rounded-md flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+          title="Hapus berkas"
+        >
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <label className="inline-flex items-center justify-center gap-2 min-h-10 w-full px-3 py-2 rounded-lg border border-dashed border-slate-300 text-slate-600 hover:text-[#102E50] hover:border-[#102E50] hover:bg-slate-50/70 text-xs font-semibold bg-white cursor-pointer transition-colors shadow-2xs">
+      <Upload className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+      <span>{uploadLabel}</span>
+      <input
+        type="file"
+        accept="application/pdf,image/jpeg,image/png,image/webp"
+        className="sr-only"
+        onChange={(e) => {
+          const selected = e.target.files?.[0];
+          if (selected) onSelect(selected);
+        }}
+      />
+    </label>
+  );
+}
+
 export function Step2HistoryDocs() {
   const {
     formData,
@@ -172,101 +252,91 @@ export function Step2HistoryDocs() {
         <DynamicTable<FamilyMemberItem>
           title="Daftar Anggota Keluarga"
           description="Tambahkan data keluarga untuk kelengkapan administrasi BPJS & PTKP"
-          columns={[
-            { key: "name", label: "Nama Anggota Keluarga", width: "w-1/3" },
-            { key: "relation", label: "Hubungan", width: "w-1/4" },
-            { key: "birthDate", label: "Tanggal Lahir", width: "w-1/4" },
-            { key: "isDependent", label: "Tanggungan", width: "w-24 text-center" },
-          ]}
           items={familyMembers}
           onAdd={handleAddFamilyMember}
           onRemove={handleRemoveFamilyMember}
           addButtonLabel="+ Tambah Anggota Keluarga"
           emptyMessage="Belum ada anggota keluarga ditambahkan."
-          renderDesktopRow={(item, idx) => (
-            <>
-              <td className="p-3">
+          getItemTitle={(item, idx) =>
+            item.name?.trim()
+              ? `${item.name} (${FAMILY_RELATION_LABELS[item.relation] || item.relation})`
+              : `Anggota Keluarga #${idx + 1}`
+          }
+          renderItemCard={(item, idx) => (
+            <div className="flex flex-col gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                <div className="flex flex-col gap-1.5 min-w-0 sm:col-span-2 xl:col-span-1">
+                  <label
+                    htmlFor={`family-name-${idx}`}
+                    className="font-bold text-slate-700"
+                  >
+                    Nama Anggota Keluarga
+                  </label>
+                  <input
+                    id={`family-name-${idx}`}
+                    type="text"
+                    value={item.name}
+                    onChange={(e) => handleUpdateFamilyMember(idx, "name", e.target.value)}
+                    placeholder="Contoh: Siti Aminah"
+                    className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label
+                    htmlFor={`family-relation-${idx}`}
+                    className="font-bold text-slate-700"
+                  >
+                    Hubungan Keluarga
+                  </label>
+                  <select
+                    id={`family-relation-${idx}`}
+                    value={item.relation}
+                    onChange={(e) =>
+                      handleUpdateFamilyMember(idx, "relation", e.target.value as FamilyRelation)
+                    }
+                    className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                  >
+                    <option value="SPOUSE">Suami / Istri</option>
+                    <option value="CHILD">Anak Kandung / Angkat</option>
+                    <option value="PARENT">Orang Tua</option>
+                    <option value="SIBLING">Saudara Kandung</option>
+                    <option value="OTHER">Lainnya</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label
+                    htmlFor={`family-birth-${idx}`}
+                    className="font-bold text-slate-700"
+                  >
+                    Tanggal Lahir
+                  </label>
+                  <input
+                    id={`family-birth-${idx}`}
+                    type="date"
+                    value={item.birthDate || ""}
+                    onChange={(e) => handleUpdateFamilyMember(idx, "birthDate", e.target.value)}
+                    className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                  />
+                </div>
+              </div>
+
+              <label
+                htmlFor={`family-dependent-${idx}`}
+                className="inline-flex items-center gap-2.5 min-h-9 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 w-fit cursor-pointer select-none"
+              >
                 <input
-                  type="text"
-                  value={item.name}
-                  onChange={(e) => handleUpdateFamilyMember(idx, "name", e.target.value)}
-                  placeholder="Nama lengkap"
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#102E50]"
-                />
-              </td>
-              <td className="p-3">
-                <select
-                  value={item.relation}
-                  onChange={(e) =>
-                    handleUpdateFamilyMember(idx, "relation", e.target.value as FamilyRelation)
-                  }
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#102E50]"
-                >
-                  <option value="SPOUSE">Suami / Istri</option>
-                  <option value="CHILD">Anak Kandung / Angkat</option>
-                  <option value="PARENT">Orang Tua</option>
-                  <option value="SIBLING">Saudara Kandung</option>
-                  <option value="OTHER">Lainnya</option>
-                </select>
-              </td>
-              <td className="p-3">
-                <input
-                  type="date"
-                  value={item.birthDate || ""}
-                  onChange={(e) => handleUpdateFamilyMember(idx, "birthDate", e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-[#102E50]"
-                />
-              </td>
-              <td className="p-3 text-center">
-                <input
+                  id={`family-dependent-${idx}`}
                   type="checkbox"
                   checked={item.isDependent}
                   onChange={(e) => handleUpdateFamilyMember(idx, "isDependent", e.target.checked)}
-                  className="w-4 h-4 rounded text-[#102E50] focus:ring-[#102E50]"
+                  className="w-4 h-4 rounded text-[#102E50] focus:ring-[#102E50] cursor-pointer"
                 />
-              </td>
-            </>
-          )}
-          renderMobileCard={(item, idx, onRemove) => (
-            <div className="flex flex-col gap-2 p-3 bg-slate-50/60 rounded-xl border border-slate-200 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Anggota #{idx + 1}</span>
-                <button
-                  type="button"
-                  onClick={onRemove}
-                  className="text-rose-600 hover:text-rose-700 p-1 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <input
-                type="text"
-                value={item.name}
-                onChange={(e) => handleUpdateFamilyMember(idx, "name", e.target.value)}
-                placeholder="Nama lengkap"
-                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={item.relation}
-                  onChange={(e) =>
-                    handleUpdateFamilyMember(idx, "relation", e.target.value as FamilyRelation)
-                  }
-                  className="h-9 px-2 rounded-lg border border-slate-200 bg-white text-xs"
-                >
-                  <option value="SPOUSE">Suami/Istri</option>
-                  <option value="CHILD">Anak</option>
-                  <option value="PARENT">Orang Tua</option>
-                  <option value="SIBLING">Saudara</option>
-                  <option value="OTHER">Lainnya</option>
-                </select>
-                <input
-                  type="date"
-                  value={item.birthDate || ""}
-                  onChange={(e) => handleUpdateFamilyMember(idx, "birthDate", e.target.value)}
-                  className="h-9 px-2 rounded-lg border border-slate-200 bg-white text-xs"
-                />
-              </div>
+                <span className="font-semibold text-slate-700">
+                  Masuk tanggungan BPJS &amp; PTKP
+                </span>
+              </label>
             </div>
           )}
         />
@@ -310,214 +380,131 @@ export function Step2HistoryDocs() {
       >
         <DynamicTable<EducationItem>
           title="Daftar Riwayat Pendidikan"
-          columns={[
-            { key: "level", label: "Jenjang", width: "w-28" },
-            { key: "institution", label: "Nama Sekolah / Universitas", width: "w-1/4" },
-            { key: "major", label: "Jurusan / Program Studi", width: "w-1/5" },
-            { key: "year", label: "Tahun Lulus", width: "w-28 min-w-[112px] text-center" },
-            { key: "certificateFile", label: "Berkas Ijazah (PDF/Gbr)", width: "w-44" },
-          ]}
           items={educations}
           onAdd={handleAddEducation}
           onRemove={handleRemoveEducation}
           addButtonLabel="+ Tambah Riwayat Pendidikan"
           emptyMessage="Belum ada riwayat pendidikan ditambahkan."
-          renderDesktopRow={(item, idx) => {
-            const currentLevel = (item.level === ("SMA" as unknown) ? "SMA_SMK" : item.level) || "S1";
-            return (
-              <>
-                <td className="p-3">
-                  <select
-                    value={currentLevel}
-                    onChange={(e) =>
-                      handleUpdateEducation(idx, "level", e.target.value as EducationLevel)
-                    }
-                    className="w-full h-9 px-2 rounded-lg border border-slate-200 text-xs bg-white font-medium"
-                  >
-                    <option value="SD">SD / Sederajat</option>
-                    <option value="SMP">SMP / MTs</option>
-                    <option value="SMA_SMK">SMA / SMK / MA</option>
-                    <option value="D3">Diploma 3 (D3)</option>
-                    <option value="D4">Sarjana Terapan (D4)</option>
-                    <option value="S1">Sarjana (S1)</option>
-                    <option value="S2">Magister (S2)</option>
-                    <option value="S3">Doktor (S3)</option>
-                    <option value="OTHER">Lainnya</option>
-                  </select>
-                </td>
-                <td className="p-3">
-                  <input
-                    type="text"
-                    value={item.institution}
-                    onChange={(e) => handleUpdateEducation(idx, "institution", e.target.value)}
-                    placeholder="Contoh: Universitas Indonesia"
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                  />
-                </td>
-                <td className="p-3">
-                  <input
-                    type="text"
-                    value={item.major || ""}
-                    onChange={(e) => handleUpdateEducation(idx, "major", e.target.value)}
-                    placeholder="Contoh: Kebijakan Publik"
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs bg-white"
-                  />
-                </td>
-                <td className="p-3 text-center">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1950}
-                    max={2100}
-                    value={item.graduationYear || ""}
-                    onChange={(e) =>
-                      handleUpdateEducation(idx, "graduationYear", parseInt(e.target.value) || null)
-                    }
-                    placeholder="2020"
-                    className="w-full min-w-[84px] h-9 px-2.5 text-center rounded-lg border border-slate-200 text-xs bg-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  />
-                </td>
-                <td className="p-3">
-                  {item.certificateFile || item.certificateDocKey ? (
-                    <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <FileCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span
-                          className="truncate max-w-[110px] font-medium"
-                          title={item.certificateFile?.name || item.certificateFileName || "Ijazah"}
-                        >
-                          {item.certificateFile?.name || item.certificateFileName || "Ijazah"}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleUpdateEducation(idx, "certificateFile", null);
-                          handleUpdateEducation(idx, "certificateFileName", null);
-                          handleUpdateEducation(idx, "certificateDocKey", null);
-                        }}
-                        className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer shrink-0"
-                        title="Hapus berkas"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 text-slate-600 hover:text-[#102E50] hover:border-[#102E50] text-[11px] font-semibold bg-white cursor-pointer transition-colors shadow-2xs">
-                      <Upload className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Unggah Ijazah</span>
-                      <input
-                        type="file"
-                        accept="application/pdf,image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            handleUpdateEducation(idx, "certificateFile", file);
-                            handleUpdateEducation(idx, "certificateFileName", file.name);
-                          }
-                        }}
-                      />
-                    </label>
-                  )}
-                </td>
-              </>
-            );
+          getItemTitle={(item, idx) => {
+            const currentLevel =
+              (item.level === ("SMA" as unknown) ? "SMA_SMK" : item.level) || "S1";
+            const levelLabel = EDUCATION_LEVEL_LABELS[currentLevel] || currentLevel;
+            return item.institution?.trim()
+              ? `${levelLabel} — ${item.institution}`
+              : `${levelLabel} (#${idx + 1})`;
           }}
-          renderMobileCard={(item, idx, onRemove) => {
-            const currentLevel = (item.level === ("SMA" as unknown) ? "SMA_SMK" : item.level) || "S1";
+          renderItemCard={(item, idx) => {
+            const currentLevel =
+              (item.level === ("SMA" as unknown) ? "SMA_SMK" : item.level) || "S1";
             return (
-              <div className="flex flex-col gap-2.5 p-3.5 bg-slate-50/60 rounded-xl border border-slate-200 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">Pendidikan #{idx + 1}</span>
-                  <button
-                    type="button"
-                    onClick={onRemove}
-                    className="text-rose-600 p-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={currentLevel}
-                    onChange={(e) =>
-                      handleUpdateEducation(idx, "level", e.target.value as EducationLevel)
-                    }
-                    className="h-9 px-2 rounded-lg border border-slate-200 bg-white text-xs font-medium"
-                  >
-                    <option value="SD">SD / Sederajat</option>
-                    <option value="SMP">SMP / MTs</option>
-                    <option value="SMA_SMK">SMA / SMK / MA</option>
-                    <option value="D3">Diploma 3 (D3)</option>
-                    <option value="D4">Sarjana Terapan (D4)</option>
-                    <option value="S1">Sarjana (S1)</option>
-                    <option value="S2">Magister (S2)</option>
-                    <option value="S3">Doktor (S3)</option>
-                    <option value="OTHER">Lainnya</option>
-                  </select>
-                  <input
-                    type="number"
-                    value={item.graduationYear || ""}
-                    onChange={(e) =>
-                      handleUpdateEducation(idx, "graduationYear", parseInt(e.target.value) || null)
-                    }
-                    placeholder="Tahun Lulus"
-                    className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-center"
-                  />
-                </div>
-                <input
-                  type="text"
-                  value={item.institution}
-                  onChange={(e) => handleUpdateEducation(idx, "institution", e.target.value)}
-                  placeholder="Nama Institusi / Sekolah / Universitas"
-                  className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
-                />
-                <input
-                  type="text"
-                  value={item.major || ""}
-                  onChange={(e) => handleUpdateEducation(idx, "major", e.target.value)}
-                  placeholder="Jurusan / Program Studi"
-                  className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white"
-                />
-                <div className="pt-1 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-slate-500">Ijazah (PDF/Gbr):</span>
-                  {item.certificateFile || item.certificateDocKey ? (
-                    <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs">
-                      <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      <span className="truncate max-w-[120px] font-medium">
-                        {item.certificateFile?.name || item.certificateFileName || "Ijazah"}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleUpdateEducation(idx, "certificateFile", null);
-                          handleUpdateEducation(idx, "certificateFileName", null);
-                          handleUpdateEducation(idx, "certificateDocKey", null);
-                        }}
-                        className="text-rose-500 hover:text-rose-700 p-0.5"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-dashed border-slate-300 text-slate-600 text-[11px] font-semibold bg-white cursor-pointer">
-                      <Upload className="w-3 h-3 text-slate-400" />
-                      <span>Unggah Ijazah</span>
-                      <input
-                        type="file"
-                        accept="application/pdf,image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            handleUpdateEducation(idx, "certificateFile", file);
-                            handleUpdateEducation(idx, "certificateFileName", file.name);
-                          }
-                        }}
-                      />
+              <div className="flex flex-col gap-3.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3.5">
+                  <div className="flex flex-col gap-1.5 min-w-0 xl:col-span-3">
+                    <label
+                      htmlFor={`edu-level-${idx}`}
+                      className="font-bold text-slate-700"
+                    >
+                      Jenjang Pendidikan
                     </label>
-                  )}
+                    <select
+                      id={`edu-level-${idx}`}
+                      value={currentLevel}
+                      onChange={(e) =>
+                        handleUpdateEducation(idx, "level", e.target.value as EducationLevel)
+                      }
+                      className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                    >
+                      <option value="SD">SD / Sederajat</option>
+                      <option value="SMP">SMP / MTs</option>
+                      <option value="SMA_SMK">SMA / SMK / MA</option>
+                      <option value="D3">Diploma 3 (D3)</option>
+                      <option value="D4">Sarjana Terapan (D4)</option>
+                      <option value="S1">Sarjana (S1)</option>
+                      <option value="S2">Magister (S2)</option>
+                      <option value="S3">Doktor (S3)</option>
+                      <option value="OTHER">Lainnya</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 min-w-0 xl:col-span-6">
+                    <label
+                      htmlFor={`edu-institution-${idx}`}
+                      className="font-bold text-slate-700"
+                    >
+                      Nama Sekolah / Universitas
+                    </label>
+                    <input
+                      id={`edu-institution-${idx}`}
+                      type="text"
+                      value={item.institution}
+                      onChange={(e) => handleUpdateEducation(idx, "institution", e.target.value)}
+                      placeholder="Contoh: Universitas Indonesia"
+                      className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 min-w-0 xl:col-span-3">
+                    <label
+                      htmlFor={`edu-year-${idx}`}
+                      className="font-bold text-slate-700"
+                    >
+                      Tahun Lulus
+                    </label>
+                    <input
+                      id={`edu-year-${idx}`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1950}
+                      max={2100}
+                      value={item.graduationYear || ""}
+                      onChange={(e) =>
+                        handleUpdateEducation(idx, "graduationYear", parseInt(e.target.value) || null)
+                      }
+                      placeholder="Contoh: 2020"
+                      className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="flex flex-col gap-1.5 min-w-0">
+                    <label
+                      htmlFor={`edu-major-${idx}`}
+                      className="font-bold text-slate-700"
+                    >
+                      Jurusan / Program Studi
+                    </label>
+                    <input
+                      id={`edu-major-${idx}`}
+                      type="text"
+                      value={item.major || ""}
+                      onChange={(e) => handleUpdateEducation(idx, "major", e.target.value)}
+                      placeholder="Contoh: Kebijakan Publik"
+                      className="w-full min-w-0 h-10 px-3 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 min-w-0">
+                    <span className="font-bold text-slate-700">
+                      Berkas Ijazah (PDF / Gambar)
+                    </span>
+                    <InlineFileAttachment
+                      file={item.certificateFile}
+                      docKey={item.certificateDocKey}
+                      fileName={item.certificateFileName}
+                      fallbackName="Ijazah"
+                      uploadLabel="Unggah Ijazah"
+                      onSelect={(file) => {
+                        handleUpdateEducation(idx, "certificateFile", file);
+                        handleUpdateEducation(idx, "certificateFileName", file.name);
+                      }}
+                      onRemove={() => {
+                        handleUpdateEducation(idx, "certificateFile", null);
+                        handleUpdateEducation(idx, "certificateFileName", null);
+                        handleUpdateEducation(idx, "certificateDocKey", null);
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
             );
