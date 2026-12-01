@@ -34,6 +34,18 @@ export function EmployeeFilterBar({
   const [isPending, startTransition] = useTransition();
 
   const [searchTerm, setSearchTerm] = React.useState(currentSearch);
+  const skipDebounce = React.useRef(false);
+
+  React.useEffect(() => {
+    if (skipDebounce.current) {
+      skipDebounce.current = false;
+      return;
+    }
+    if (searchTerm.trim() === currentSearch) return;
+    const t = setTimeout(() => applyFilters({ search: searchTerm.trim() }), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm]);
 
   const applyFilters = (updates: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -60,6 +72,7 @@ export function EmployeeFilterBar({
   };
 
   const handleReset = () => {
+    if (searchTerm !== "") skipDebounce.current = true;
     setSearchTerm("");
     const params = new URLSearchParams();
     if (searchParams.get("view")) {
@@ -139,6 +152,7 @@ export function EmployeeFilterBar({
             className="flex-1 sm:flex-none text-xs bg-slate-50/70 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#102E50] font-medium max-w-full truncate cursor-pointer"
           >
             <option value="ALL">Semua Status</option>
+            <option value="CURRENT">Masih Bekerja (Aktif + Percobaan + Cuti)</option>
             <option value="ACTIVE">Aktif</option>
             <option value="PROBATION">Masa Percobaan</option>
             <option value="ON_LEAVE">Sedang Cuti</option>

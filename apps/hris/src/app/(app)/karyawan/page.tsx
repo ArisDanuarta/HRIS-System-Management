@@ -13,6 +13,7 @@ import {
 import { EmployeeTable } from "@/components/karyawan/employee-table";
 import { EmployeeFilterBar } from "@/components/karyawan/employee-filter-bar";
 import { ExpiringContractAlert } from "@/components/karyawan/expiring-contract-alert";
+import { StatCard } from "@/components/karyawan/stat-card";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +32,9 @@ interface KaryawanPageProps {
     expiring?: string;
     page?: string;
     view?: string;
+    size?: string;
+    sort?: string;
+    dir?: string;
   }>;
 }
 
@@ -63,6 +67,12 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
   const type = resolvedParams.type || "ALL";
   const expiringSoonOnly = resolvedParams.expiring === "true";
 
+  const PAGE_SIZES = [10, 25, 50];
+  const sizeParam = Number(resolvedParams.size);
+  const pageSize = PAGE_SIZES.includes(sizeParam) ? sizeParam : 10;
+  const sort = resolvedParams.sort;
+  const dir = resolvedParams.dir === "desc" ? "desc" : "asc";
+
   const currentEmployee = userProfile?.employee || null;
 
   // Jika mode tim, ambil data divisi & supervisi manajer
@@ -78,7 +88,9 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
       type,
       expiringSoonOnly,
       page,
-      pageSize: 10,
+      pageSize,
+      sort,
+      dir,
       teamManagerId: isTeamView && currentEmployee ? currentEmployee.id : undefined,
       managerDepartmentId:
         isTeamView && managerTeamInfo?.currentDepartmentId
@@ -93,7 +105,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
   return (
     <div className="flex flex-col gap-6 w-full min-w-0 max-w-[1400px] mx-auto pb-12">
       {/* Header & Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 w-full min-w-0">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-4 border-b border-slate-200 w-full min-w-0">
         <div className="flex flex-col min-w-0 w-full sm:w-auto">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <h1 className="text-2xl sm:text-3xl font-bold text-[#102E50] font-heading tracking-tight">
@@ -183,7 +195,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
         </div>
 
         {/* 2. Desktop Action Buttons (Layar Lebar >= 640px) */}
-        <div className="hidden sm:flex sm:items-center sm:gap-2.5 sm:flex-wrap">
+        <div className="hidden sm:flex sm:items-center sm:gap-2.5 sm:flex-wrap xl:flex-nowrap xl:shrink-0">
           {isModuleActive(moduleFlags, "org_chart") && (
             <Link
               href="/karyawan/struktur"
@@ -246,61 +258,41 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
       </div>
 
       {/* Metric Cards Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full min-w-0">
-        {/* Metric 1: Total Active */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4.5 shadow-xs flex items-center justify-between w-full min-w-0">
-          <div className="flex flex-col min-w-0 pr-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
-              {isTeamView ? "Anggota Tim Aktif" : "Pegawai Aktif"}
-            </span>
-            <span className="text-2xl sm:text-3xl font-bold text-[#102E50] font-heading mt-1">
-              {directoryData.stats.totalActive}
-            </span>
-            <span className="text-[11px] text-emerald-600 font-medium mt-0.5 truncate">
-              {isTeamView ? "Dalam supervisi Anda" : "Terdaftar dalam sistem"}
-            </span>
+      {(() => {
+        const base = isTeamView ? "/karyawan?view=team&" : "/karyawan?";
+        const s = directoryData.stats;
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full min-w-0">
+            <StatCard
+              label={isTeamView ? "Anggota Tim Aktif" : "Pegawai Aktif"}
+              value={s.totalActive}
+              hint={`dari ${s.totalAll} terdaftar`}
+              href={`${base}status=CURRENT`}
+              active={status === "CURRENT"}
+              tone="green"
+              icon={UserCheck}
+            />
+            <StatCard
+              label="Masa Percobaan"
+              value={s.totalProbation}
+              hint={isTeamView ? "Anggota tim evaluasi" : "Evaluasi kinerja berjalan"}
+              href={`${base}status=PROBATION`}
+              active={status === "PROBATION"}
+              tone="amber"
+              icon={Users}
+            />
+            <StatCard
+              label="Kontrak Habis ≤ 30 Hari"
+              value={s.totalContractsExpiring}
+              hint={isTeamView ? "Perlu rekomendasi atasan" : "Perlu tinjauan perpanjangan"}
+              href={`${base}expiring=true`}
+              active={expiringSoonOnly}
+              tone="red"
+              icon={Clock}
+            />
           </div>
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <UserCheck className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* Metric 2: Probation */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4.5 shadow-xs flex items-center justify-between w-full min-w-0">
-          <div className="flex flex-col min-w-0 pr-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
-              Masa Percobaan
-            </span>
-            <span className="text-2xl sm:text-3xl font-bold text-[#805600] font-heading mt-1">
-              {directoryData.stats.totalProbation}
-            </span>
-            <span className="text-[11px] text-amber-600 font-medium mt-0.5 truncate">
-              {isTeamView ? "Anggota tim evaluasi" : "Evaluasi kinerja berjalan"}
-            </span>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-amber-50 text-[#805600] flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* Metric 3: Expiring Soon */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4.5 shadow-xs flex items-center justify-between w-full min-w-0">
-          <div className="flex flex-col min-w-0 pr-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
-              Kontrak Habis ≤ 30 Hari
-            </span>
-            <span className="text-2xl sm:text-3xl font-bold text-[#A8281C] font-heading mt-1">
-              {directoryData.stats.totalContractsExpiring}
-            </span>
-            <span className="text-[11px] text-[#A8281C] font-medium mt-0.5 truncate">
-              {isTeamView ? "Perlu rekomendasi atasan" : "Perlu tinjauan perpanjangan"}
-            </span>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-red-50 text-[#A8281C] flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Expiring PKWT Alert Banner */}
       <ExpiringContractAlert count={directoryData.stats.totalContractsExpiring} />
