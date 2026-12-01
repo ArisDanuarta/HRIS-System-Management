@@ -112,6 +112,7 @@ export async function getTimesheetSubmissionsByEmployee(
       },
     },
     orderBy: [{ submittedAt: "desc" }],
+    take: 200,
   });
 
   const items: TimesheetSubmissionItem[] = submissions.map((s) => ({
@@ -237,6 +238,7 @@ export async function getTimesheetSubmissionsForReviewer(
       },
     },
     orderBy: [{ submittedAt: "desc" }],
+    take: 200,
   });
 
   const items: TimesheetSubmissionItem[] = submissions.map((s) => {
@@ -580,6 +582,7 @@ export async function getTimesheetOrganizationOverview(
       },
     },
     orderBy: [{ submittedAt: "desc" }],
+    take: 200,
   });
 
   return {

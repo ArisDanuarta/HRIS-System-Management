@@ -41,34 +41,41 @@ export default async function TimesheetPage(props: {
     redirect("/login");
   }
 
-  // Route Guard: Pastikan modul Timesheet aktif
-  const moduleFlags = await getModuleFlags(prisma);
+  // Ambil module flags, auth context, profil, dan config timesheet secara paralel
+  const [moduleFlags, ctx, userProfile, config] = await Promise.all([
+    getModuleFlags(prisma),
+    getAuthContext(session.user.id),
+    getUserProfile(session.user.id),
+    getTimesheetConfig(prisma),
+  ]);
+
   if (!isModuleActive(moduleFlags, "timesheet")) {
     redirect("/dashboard");
   }
-
-  const [ctx, userProfile] = await Promise.all([
-    getAuthContext(session.user.id),
-    getUserProfile(session.user.id),
-  ]);
 
   if (!ctx || !ctx.employeeId || !userProfile?.employee) {
     return <UnlinkedEmployeeNotice roleName="Pegawai" />;
   }
 
-  // Ambil kontrak aktif pegawai untuk mengetahui wageType & hourlyRate
-  const activeContract = await prisma.employmentContract.findFirst({
-    where: {
-      employeeId: ctx.employeeId,
-      status: "ACTIVE",
-    },
-    select: {
-      wageType: true,
-      hourlyRate: true,
-      type: true,
-    },
-    orderBy: { startDate: "desc" },
-  });
+  // Ambil kontrak aktif & managerId pegawai secara paralel
+  const [activeContract, employeeRecord] = await Promise.all([
+    prisma.employmentContract.findFirst({
+      where: {
+        employeeId: ctx.employeeId,
+        status: "ACTIVE",
+      },
+      select: {
+        wageType: true,
+        hourlyRate: true,
+        type: true,
+      },
+      orderBy: { startDate: "desc" },
+    }),
+    prisma.employee.findUnique({
+      where: { id: ctx.employeeId },
+      select: { managerId: true },
+    }),
+  ]);
 
   const isHourly = activeContract?.wageType === "HOURLY";
 
@@ -147,7 +154,6 @@ export default async function TimesheetPage(props: {
   }
 
   const searchParams = await props.searchParams;
-  const config = await getTimesheetConfig(prisma);
   const todayStr = getTodayDateStringInTimeZone(config.timezone);
   const availablePeriods = getAvailableTimesheetPeriods(todayStr, config.cutoffDay, 6);
 
@@ -169,11 +175,6 @@ export default async function TimesheetPage(props: {
       }
     }
   }
-
-  const employeeRecord = await prisma.employee.findUnique({
-    where: { id: ctx.employeeId },
-    select: { managerId: true },
-  });
 
   const [timesheetData, eligibleReviewers, daySummaries, todayEntries, periodPreview] =
     await Promise.all([

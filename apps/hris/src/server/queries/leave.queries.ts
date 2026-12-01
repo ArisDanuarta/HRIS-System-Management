@@ -138,6 +138,7 @@ export async function getPendingLeaveApprovals(options?: {
       leaveType: { select: { id: true, name: true, isPaid: true } },
     },
     orderBy: { createdAt: "asc" },
+    take: 200,
   });
 
   return pendingRequests.map((r) => ({

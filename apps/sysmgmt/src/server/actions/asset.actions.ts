@@ -649,30 +649,26 @@ export async function importAssetsBatchAction(rawInput: ImportAssetsBatchInput) 
       });
     }
 
-    // Eksekusi insert massal dalam transaksi
+    // Eksekusi insert massal dalam satu batch createMany
     let importedCount = 0;
     if (validRowsToCreate.length > 0) {
-      await prisma.$transaction(async (tx) => {
-        for (const item of validRowsToCreate) {
-          await tx.asset.create({
-            data: {
-              category: item.category,
-              type: item.type,
-              name: item.name,
-              brand: item.brand,
-              model: item.model,
-              serialNumber: item.serialNumber,
-              assetTag: item.assetTag,
-              purchaseDate: item.purchaseDate,
-              purchasePrice: item.purchasePrice,
-              status: item.status,
-              location: item.location,
-              notes: item.notes,
-            },
-          });
-          importedCount += 1;
-        }
+      const created = await prisma.asset.createMany({
+        data: validRowsToCreate.map((item) => ({
+          category: item.category,
+          type: item.type,
+          name: item.name,
+          brand: item.brand,
+          model: item.model,
+          serialNumber: item.serialNumber,
+          assetTag: item.assetTag,
+          purchaseDate: item.purchaseDate,
+          purchasePrice: item.purchasePrice,
+          status: item.status,
+          location: item.location,
+          notes: item.notes,
+        })),
       });
+      importedCount = created.count;
     }
 
     // Tulis Audit Log

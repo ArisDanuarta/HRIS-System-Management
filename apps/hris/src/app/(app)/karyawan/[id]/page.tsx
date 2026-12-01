@@ -91,24 +91,13 @@ export default async function EmployeeDetailPage({
     redirect("/login");
   }
 
-  const actorProfile = await getUserProfile(session.user.id);
-  const actorRoleKeys = actorProfile?.roles.map((r) => r.role.key) || [];
-  const isSuperAdmin = actorRoleKeys.includes("super_admin");
-  const isAdminIt = actorRoleKeys.includes("admin_it");
-  const isAdminHr = actorRoleKeys.includes("admin_hr");
-  const isManager = actorRoleKeys.includes("manager");
-  const isHrOrAdmin = isSuperAdmin || isAdminHr;
-
-  const currentActorEmployee = actorProfile?.employee || null;
-  const managerTeamInfo =
-    isManager && currentActorEmployee ? await getManagerTeamInfo(currentActorEmployee.id) : null;
-
   // Waktu saat ini untuk absensi & cuti
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
 
   const [
+    actorProfile,
     employee,
     departments,
     managers,
@@ -116,6 +105,7 @@ export default async function EmployeeDetailPage({
     activeEmploymentTypes,
     attendanceOverview,
   ] = await Promise.all([
+    getUserProfile(session.user.id),
     getEmployeeById(id),
     getOrgStructureData(),
     getManagersList(),
@@ -128,15 +118,26 @@ export default async function EmployeeDetailPage({
     notFound();
   }
 
+  const actorRoleKeys = actorProfile?.roles.map((r) => r.role.key) || [];
+  const isSuperAdmin = actorRoleKeys.includes("super_admin");
+  const isAdminIt = actorRoleKeys.includes("admin_it");
+  const isAdminHr = actorRoleKeys.includes("admin_hr");
+  const isManager = actorRoleKeys.includes("manager");
+  const isHrOrAdmin = isSuperAdmin || isAdminHr;
+
+  const currentActorEmployee = actorProfile?.employee || null;
   const isAssetAssignmentActive = isModuleActive(moduleFlags, "asset_assignment");
 
-  const rawAssetAssignments = isAssetAssignmentActive
-    ? await prisma.assetAssignment.findMany({
-        where: { employeeId: id },
-        include: { asset: true },
-        orderBy: { assignedAt: "desc" },
-      })
-    : [];
+  const [managerTeamInfo, rawAssetAssignments] = await Promise.all([
+    isManager && currentActorEmployee ? getManagerTeamInfo(currentActorEmployee.id) : null,
+    isAssetAssignmentActive
+      ? prisma.assetAssignment.findMany({
+          where: { employeeId: id },
+          include: { asset: true },
+          orderBy: { assignedAt: "desc" },
+        })
+      : Promise.resolve([]),
+  ]);
 
   const activeAssets: SerializedEmployeeAssetAssignment[] = rawAssetAssignments
     .filter((a) => a.returnedAt === null)
