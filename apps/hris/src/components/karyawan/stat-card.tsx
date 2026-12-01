@@ -18,6 +18,11 @@ const TONES = {
     hint: "text-[#A8281C]",
     icon: "bg-red-50 text-[#A8281C]",
   },
+  slate: {
+    value: "text-slate-700",
+    hint: "text-slate-500",
+    icon: "bg-slate-100 text-slate-600",
+  },
 } as const;
 
 export function StatCard({

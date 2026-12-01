@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Plus, Upload, Users, UserCheck, Clock, Building2, Briefcase, Network } from "lucide-react";
+import { Plus, Upload, Users, UserCheck, UserX, Clock, Building2, Briefcase, Network } from "lucide-react";
 import { getSession, getUserProfile } from "@pspk/auth";
 import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
 import {
@@ -262,7 +262,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
         const base = isTeamView ? "/karyawan?view=team&" : "/karyawan?";
         const s = directoryData.stats;
         return (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full min-w-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full min-w-0">
             <StatCard
               label={isTeamView ? "Anggota Tim Aktif" : "Pegawai Aktif"}
               value={s.totalActive}
@@ -289,6 +289,15 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
               active={expiringSoonOnly}
               tone="red"
               icon={Clock}
+            />
+            <StatCard
+              label={isTeamView ? "Tim Nonaktif" : "Pegawai Nonaktif"}
+              value={s.totalInactive}
+              hint="Mengundurkan diri & berhenti"
+              href={`${base}status=INACTIVE`}
+              active={status === "INACTIVE"}
+              tone="slate"
+              icon={UserX}
             />
           </div>
         );

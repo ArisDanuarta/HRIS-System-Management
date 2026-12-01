@@ -158,6 +158,7 @@ export function EmployeeFilterBar({
             <option value="ON_LEAVE">Sedang Cuti</option>
             <option value="RESIGNED">Mengundurkan Diri</option>
             <option value="TERMINATED">Nonaktif / Berhenti</option>
+            <option value="INACTIVE">Semua Nonaktif (Resign + Berhenti)</option>
           </select>
 
           {/* Contract Type Filter */}

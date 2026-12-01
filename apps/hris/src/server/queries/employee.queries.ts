@@ -77,6 +77,10 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
     andConditions.push({
       status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] as EmployeeStatus[] },
     });
+  } else if (status === "INACTIVE") {
+    andConditions.push({
+      status: { in: ["RESIGNED", "TERMINATED"] as EmployeeStatus[] },
+    });
   } else if (status && status !== "ALL") {
     andConditions.push({ status: status as EmployeeStatus });
   }
@@ -166,31 +170,37 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
   };
 
   // Calculate stats respecting the team scope
-  const [totalActive, totalProbation, totalContractsExpiring, totalAll] = await Promise.all([
-    prisma.employee.count({
-      where: {
-        AND: [...baseStatsAnd, { status: "ACTIVE" }],
-      },
-    }),
-    prisma.employee.count({
-      where: {
-        AND: [...baseStatsAnd, { status: "PROBATION" }],
-      },
-    }),
-    prisma.employmentContract.count({
-      where: {
-        status: "ACTIVE",
-        endDate: {
-          gte: now,
-          lte: thirtyDaysFromNow,
+  const [totalActive, totalProbation, totalContractsExpiring, totalInactive, totalAll] =
+    await Promise.all([
+      prisma.employee.count({
+        where: {
+          AND: [...baseStatsAnd, { status: "ACTIVE" }],
         },
-        employee: baseStatsWhere,
-      },
-    }),
-    prisma.employee.count({
-      where: baseStatsWhere,
-    }),
-  ]);
+      }),
+      prisma.employee.count({
+        where: {
+          AND: [...baseStatsAnd, { status: "PROBATION" }],
+        },
+      }),
+      prisma.employmentContract.count({
+        where: {
+          status: "ACTIVE",
+          endDate: {
+            gte: now,
+            lte: thirtyDaysFromNow,
+          },
+          employee: baseStatsWhere,
+        },
+      }),
+      prisma.employee.count({
+        where: {
+          AND: [...baseStatsAnd, { status: { in: ["RESIGNED", "TERMINATED"] } }],
+        },
+      }),
+      prisma.employee.count({
+        where: baseStatsWhere,
+      }),
+    ]);
 
   const items = employees.map((emp) => {
     const activeContract = emp.contracts[0] || null;
@@ -252,6 +262,7 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
       totalActive,
       totalProbation,
       totalContractsExpiring,
+      totalInactive,
       totalAll,
     },
   };
