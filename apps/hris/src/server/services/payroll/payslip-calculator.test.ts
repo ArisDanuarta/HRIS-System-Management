@@ -43,6 +43,25 @@ const STANDARD_RATES: StatutoryRateInput[] = [
     effectiveFrom: new Date("2015-07-01"),
     effectiveTo: null,
   },
+  // JP 2024 (Mar 2024 - Feb 2025)
+  {
+    program: "JP",
+    party: "EMPLOYER",
+    riskClass: null,
+    rate: 0.02,
+    wageCap: 10042300,
+    effectiveFrom: new Date("2024-03-01"),
+    effectiveTo: new Date("2025-02-28"),
+  },
+  {
+    program: "JP",
+    party: "EMPLOYEE",
+    riskClass: null,
+    rate: 0.01,
+    wageCap: 10042300,
+    effectiveFrom: new Date("2024-03-01"),
+    effectiveTo: new Date("2025-02-28"),
+  },
   // JP 2025 (Mar 2025 - Feb 2026)
   {
     program: "JP",
@@ -322,7 +341,15 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
     expect(decWithEr.pph21Amount).toBe(decWithoutErPast.pph21Amount);
   });
 
-  it("Invarian 5: Perubahan tarif berversi — Feb 2026 memakai batas JP 10.547.400, Mar 2026 memakai batas JP 11.086.300", () => {
+  it("Invarian 5: Perubahan tarif berversi — Feb 2025 memakai JP 10.042.300, Feb 2026 memakai 10.547.400, Mar 2026 memakai 11.086.300", () => {
+    const feb2025 = calculateEmployeePayslip({
+      year: 2025,
+      month: 2,
+      employee: makeEmployee({ baseSalary: 15000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
     const feb2026 = calculateEmployeePayslip({
       year: 2026,
       month: 2,
@@ -340,6 +367,7 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
       jkkRiskClass: "VERY_LOW",
     });
 
+    expect(feb2025.lines.find((l) => l.code === "EE_JP")?.amount).toBe(100423);
     expect(feb2026.lines.find((l) => l.code === "EE_JP")?.amount).toBe(105474);
     expect(mar2026.lines.find((l) => l.code === "EE_JP")?.amount).toBe(110863);
   });
