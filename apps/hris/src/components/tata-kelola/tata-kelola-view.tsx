@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   ArrowLeft,
   Network,
+  Award,
 } from "lucide-react";
 import {
   OrganizationManagement,
@@ -25,7 +26,12 @@ import {
 import { EmploymentTypeManagement } from "@/components/karyawan/employment-type-management";
 import { LeaveSettingsView } from "@/components/cuti/leave-settings-view";
 import { SalaryComponentsTable } from "@/components/payroll/salary-components-table";
-import { PayrollSettingsView } from "@/components/payroll/payroll-settings-view";
+import {
+  PayrollSettingsView,
+  type StatutoryRateItem,
+} from "@/components/payroll/payroll-settings-view";
+import { GradeManagement } from "@/components/tata-kelola/grade-management";
+import type { GradeItem } from "@/server/queries/grade.queries";
 import type { EmploymentTypeDetail } from "@/server/queries/employment-type.queries";
 import type { LeaveTypeItem } from "@/components/cuti/leave-settings-view";
 import type { ActiveWorkSchedule } from "@/server/services/work-schedule.service";
@@ -36,6 +42,7 @@ import type { PayrollSettingsData } from "@/server/queries/payroll-settings.quer
 export type TataKelolaTab =
   // Group 1: Organisasi & Struktur
   | "organisasi"
+  | "grade"
   | "ikatan-kerja"
   // Group 2: Waktu & Aturan Cuti
   | "jadwal-kerja"
@@ -76,6 +83,8 @@ export interface TataKelolaViewProps {
   defaultLeaveType?: { id: string; name: string } | null;
   salaryComponents: SalaryComponentItem[];
   payrollSettings: PayrollSettingsData;
+  grades?: GradeItem[];
+  statutoryRates?: StatutoryRateItem[];
   canManage: boolean;
 }
 
@@ -86,6 +95,7 @@ const normalizeTab = (raw: string | null): TataKelolaTab => {
 
   const validTabs: TataKelolaTab[] = [
     "organisasi",
+    "grade",
     "ikatan-kerja",
     "jadwal-kerja",
     "jenis-cuti",
@@ -110,6 +120,8 @@ export function TataKelolaView({
   defaultLeaveType,
   salaryComponents,
   payrollSettings,
+  grades = [],
+  statutoryRates = [],
   canManage,
 }: TataKelolaViewProps) {
   const router = useRouter();
@@ -330,6 +342,7 @@ export function TataKelolaView({
           >
             <optgroup label="── ORGANISASI & JABATAN ──">
               <option value="organisasi">🏢 Struktur Organisasi ({orgStats.totalDepartments})</option>
+              <option value="grade">🏅 Master Grade ({grades.length})</option>
               <option value="ikatan-kerja">💼 Status Kepegawaian ({employmentTypes.length})</option>
             </optgroup>
             <optgroup label="── WAKTU & ATURAN CUTI ──">
@@ -426,7 +439,14 @@ export function TataKelolaView({
                 </Link>
               </div>
 
-              <OrganizationManagement initialDepartments={departments} />
+              <OrganizationManagement initialDepartments={departments} grades={grades} />
+            </div>
+          )}
+
+          {/* TAB 1b: MASTER GRADE */}
+          {activeTab === "grade" && (
+            <div className="space-y-6 animate-in fade-in duration-200">
+              <GradeManagement grades={grades} />
             </div>
           )}
 
@@ -531,6 +551,7 @@ export function TataKelolaView({
             <div className="space-y-6 animate-in fade-in duration-200">
               <PayrollSettingsView
                 initialSettings={payrollSettings}
+                statutoryRates={statutoryRates}
                 isEmbedded={true}
                 activeSubTab="document"
                 hideSubNav={true}

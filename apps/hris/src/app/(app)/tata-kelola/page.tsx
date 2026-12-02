@@ -12,8 +12,9 @@ import {
   getAllEmployeeLeaveBalances,
 } from "@/server/queries/leave.queries";
 import { getActiveWorkSchedule } from "@/server/services/work-schedule.service";
-import { getSalaryComponents } from "@/server/queries/payroll.queries";
+import { getSalaryComponents, getStatutoryRates } from "@/server/queries/payroll.queries";
 import { getPayrollSettings } from "@/server/queries/payroll-settings.queries";
+import { getGrades } from "@/server/queries/grade.queries";
 import { TataKelolaView } from "@/components/tata-kelola/tata-kelola-view";
 import type { Metadata } from "next";
 
@@ -73,6 +74,8 @@ export default async function TataKelolaPage() {
     leaveBalanceData,
     rawSalaryComponents,
     payrollSettings,
+    grades,
+    statutoryRates,
   ] = await Promise.all([
     getOrgStructureDetail(),
     getEmploymentTypes(),
@@ -82,6 +85,8 @@ export default async function TataKelolaPage() {
     getAllEmployeeLeaveBalances(currentYear),
     getSalaryComponents(),
     getPayrollSettings(),
+    getGrades(),
+    getStatutoryRates(),
   ]);
 
   const salaryComponents = rawSalaryComponents.map((c) => ({
@@ -101,6 +106,8 @@ export default async function TataKelolaPage() {
       defaultLeaveType={leaveBalanceData.defaultLeaveType}
       salaryComponents={salaryComponents}
       payrollSettings={payrollSettings}
+      grades={grades}
+      statutoryRates={statutoryRates}
       canManage={true}
     />
   );
