@@ -241,4 +241,25 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
     expect(sample.employee.fullName).toBe("Nama Pegawai Contoh");
     expect(sample.earningsRows.length).toBeGreaterThanOrEqual(10);
   });
+
+  it("9. Label legacy PPh Pasal 21 terpetakan ke baris tetap PPH21 dan kedua tabel sejajar dengan border kolom", () => {
+    const data = buildPayslipDocumentData(
+      makeBaseInput({
+        snapshot: null,
+        lines: [
+          { label: "Gaji Pokok", type: "EARNING", amount: 12500000 },
+          { label: "Tunjangan Transportasi & Mobilitas", type: "EARNING", amount: 500000 },
+          { label: "PPh Pasal 21 (Pajak Penghasilan)", type: "DEDUCTION", amount: 290000 },
+        ],
+      }),
+    );
+
+    const pphRows = data.deductionRows.filter((r) => r.code === "PPH21");
+    expect(pphRows).toHaveLength(1);
+    expect(pphRows[0]?.amount).toBe(290000);
+    expect(data.deductionRows.filter((r) => r.isSubRow)).toHaveLength(0);
+
+    const html = renderPayslipHtml(data);
+    expect(html).toContain("border-r border-slate-300");
+  });
 });

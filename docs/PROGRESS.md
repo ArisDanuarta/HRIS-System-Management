@@ -4,6 +4,37 @@ Dokumen ini diperbarui secara berkala pada setiap akhir fase/tugas.
 
 ---
 
+## [Rombakan Menyeluruh Slip Gaji HRIS PSPK (Fase 0–7)] — 2026-12-02
+
+- **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (`typecheck` 9/9 lolos, `lint` 3/3 task bersih, `test` 85/85 files 648/648 PASS, `build` 3/3 sukses)
+- **Acuan:** [`docs/PAYSLIP_REDESIGN_SPEC.md`](PAYSLIP_REDESIGN_SPEC.md) & [`docs/Acuan Payslip.pdf`](Acuan%20Payslip.pdf)
+- **Ringkasan Implementasi Fase 0–7:**
+  1. **Fase 0 — Analisis & Inventaris (`docs/PAYSLIP_REDESIGN_ANALYSIS.md`):**
+     - Mengaudit skema payroll, aset logo, dan 29 slip eksisting (`19 PUBLISHED`, `10 LOCKED`) yang wajib dijaga keutuhan angkanya.
+  2. **Fase 1 — Skema Prisma, Migrasi, & Seed (`packages/db`):**
+     - Menambahkan model `Grade` dan `StatutoryRate` (tarif BPJS berversi tanggal), serta metadata pada `SalaryComponent`, `EmployeeSalaryComponent`, `EmploymentTypeMaster` (`appliesBpjs`), `PayrollSetting` (`jkkRiskClass`, `showBankInfo`, catatan kaki), `Payslip` (`cashEarningsAmount`, `snapshot`), dan `PayslipLine` (`code`, `section`, `sortOrder`, `isPinned`, `taxTreatment`).
+     - Menerapkan migrasi `20261202114500_payslip_redesign_phase1` dan seed 19 komponen baku + 14 baris tarif `StatutoryRate`.
+  3. **Fase 2 — Mesin Kalkulasi Slip Gaji (`apps/hris/src/server/services/payroll/`):**
+     - Membangun `calculateEmployeePayslip` di `payslip-calculator.ts` dengan tarif BPJS dinamis dari `StatutoryRate`, premi Yayasan berpasangan (`ER_*`), pencocokan komponen berbasis `code`, serta perhitungan TER/Pasal 17 Desember.
+     - Menyamakan jalur `calculatePeriodPayroll` dan `updatePayslipTimesheet` di `payroll.service.ts` serta menyusun uji invarian di `payslip-calculator.test.ts`.
+  4. **Fase 3 — Komponen Dokumen Tunggal (`PayslipDocument`):**
+     - Membuat `PayslipDocument`, `payslip-labels.ts`, `payslip-document-types.ts`, dan `buildPayslipDocumentData` / `buildSamplePayslipDocumentData` di `payslip-document-builder.ts` lengkap dengan dukungan fallback arsip slip lama.
+     - Menambahkan 8 pengujian dan snapshot HTML di `payslip-document.test.ts`.
+  5. **Fase 4 — Integrasi Portal Pegawai, Admin, Pratinjau, & Route Cetak:**
+     - Mengintegrasikan `PayslipDocument` ke portal pegawai (`/slip-gaji`), modal rincian admin (`PayslipDetailModal`), pratinjau pengaturan (`PayrollDocumentPreview`), dan route cetak khusus (`/slip-gaji/[id]/cetak` & `/payroll/[id]/cetak/[payslipId]`).
+     - Memindahkan seluruh penyamaran nomor rekening bank (`maskBankAccountServer`) ke server tanpa memanggil `decryptField` di komponen klien.
+     - Menampilkan baik `cashEarningsAmount` maupun `grossAmount` pada ringkasan admin dan ekspor Excel `payroll-export.ts`.
+  6. **Fase 5 — Antarmuka Admin Dinamis:**
+     - Melengkapi manajemen metadata komponen gaji (dan proteksi komponen `isSystem`), Master Grade & relasi jabatan, `appliesBpjs` di master ikatan kerja, pengelolaan kelas risiko JKK + catatan kaki + tarif `StatutoryRate` di Pengaturan Payroll, serta panel kompensasi dinamis (termasuk opsi sekali bayar bulan berjalan) pada detail pegawai.
+  7. **Fase 6 — Optimasi Cetak A4 & Evaluasi PDF Server:**
+     - Membersihkan `@media print` di `apps/hris/src/app/globals.css` menjadi aturan `@page { size: A4 portrait; margin: 10mm 12mm; }` untuk `.payslip-print-root`, `.payslip-page-one`, dan `.payslip-attachment` (`break-before: page` + header tabel berulang), serta menambahkan `print:hidden` dan reset tata letak cetak pada komponen shell (`app-sidebar.tsx`, `app-topbar.tsx`, `mobile-bottom-nav.tsx`, `shell-container.tsx`, `pwa-installer.tsx`).
+     - Memutuskan tetap pada cetak browser Tahap 1 (tanpa Puppeteer/Chromium di container Docker VPS) sesuai Keputusan #14 di `docs/DECISIONS.md`.
+  8. **Fase 7 — Pembersihan & Dokumentasi HR:**
+     - Menghapus CSS cetak modal portal lama (`#payslip-modal-portal`, `#printable-payslip-sheet`, `body.payslip-modal-open`) dan fungsi BPJS hardcoded usang (`calculateCompanyTaxableBenefit` di `pph21-calculator.ts`).
+     - Menyusun panduan operasional HR di [`docs/PANDUAN_SLIP_GAJI_HR.md`](PANDUAN_SLIP_GAJI_HR.md).
+
+---
+
 ## [Fitur Upload & Pengelolaan Foto Aset Inventaris (System Management)] — 2026-11-23
 
 - **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (0 Error Typecheck, 0 Warning Lint, Test 63/63 Files 494/494 PASS, Production Build 100% Sukses)

@@ -36,38 +36,48 @@ function ComponentTable({
   rows,
   totalLabel,
   totalAmount,
+  minRows = 0,
   compact,
 }: {
   title: string;
   rows: PayslipDocumentRow[];
   totalLabel: string;
   totalAmount: number;
+  minRows?: number;
   compact?: boolean;
 }) {
   const cellPad = compact ? "py-1 px-2" : "py-1.5 px-2.5 print:py-1 print:px-2";
   const textSize = compact ? "text-[10px]" : "text-xs print:text-[10px]";
+  const amountColWidth = compact ? "w-28" : "w-32 print:w-28";
+  const fillerCount = Math.max(0, minRows - rows.length);
 
   return (
-    <div className="border border-slate-300 bg-white flex flex-col justify-between">
+    <div className="border border-slate-300 bg-white flex flex-col">
       <table className={`w-full border-collapse ${textSize}`}>
+        <colgroup>
+          <col />
+          <col className={amountColWidth} />
+        </colgroup>
         <thead>
           <tr className="bg-[#f0f4f8] text-[#102E50] border-b-2 border-[#102E50]">
-            <th className={`${cellPad} text-left font-bold tracking-wide`}>{title}</th>
+            <th className={`${cellPad} text-left font-bold tracking-wide border-r border-slate-300`}>
+              {title}
+            </th>
             <th className={`${cellPad} text-right font-bold tracking-wide whitespace-nowrap`}>
               {PAYSLIP_LABELS.amountColumn}
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200/80">
+        <tbody>
           {rows.map((row, idx) => {
             const isZero = row.amount === null || row.amount === undefined || row.amount === 0;
             return (
               <tr
                 key={`${row.code}-${idx}`}
-                className={row.isSubRow ? "bg-slate-50/60" : "bg-white"}
+                className={`border-b border-slate-200 ${row.isSubRow ? "bg-slate-50/60" : "bg-white"}`}
               >
                 <td
-                  className={`${cellPad} ${
+                  className={`${cellPad} border-r border-slate-300 ${
                     row.isSubRow ? "pl-5 text-slate-600 italic" : "text-slate-800"
                   }`}
                 >
@@ -83,10 +93,17 @@ function ComponentTable({
               </tr>
             );
           })}
+          {fillerCount > 0 &&
+            Array.from({ length: fillerCount }).map((_, idx) => (
+              <tr key={`filler-${idx}`} className="border-b border-slate-200 bg-white">
+                <td className={`${cellPad} border-r border-slate-300 select-none`}>{"\u00A0"}</td>
+                <td className={`${cellPad} select-none`}>{"\u00A0"}</td>
+              </tr>
+            ))}
         </tbody>
         <tfoot>
           <tr className="bg-[#f8fafc] border-t-2 border-slate-300 font-bold text-[#102E50]">
-            <td className={cellPad}>{totalLabel}</td>
+            <td className={`${cellPad} border-r border-slate-300`}>{totalLabel}</td>
             <td className={`${cellPad} text-right font-mono tabular-nums whitespace-nowrap`}>
               {formatRupiah(totalAmount)}
             </td>
@@ -305,22 +322,29 @@ export function PayslipDocument({ data, compact = false, className = "" }: Paysl
         </div>
 
         {/* 4. Dua Tabel Berdampingan: Pendapatan vs Potongan */}
-        <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 items-stretch">
-          <ComponentTable
-            title={PAYSLIP_LABELS.earningsTitle}
-            rows={data.earningsRows}
-            totalLabel={PAYSLIP_LABELS.totalGross}
-            totalAmount={data.grossAmount}
-            compact={compact}
-          />
-          <ComponentTable
-            title={PAYSLIP_LABELS.deductionsTitle}
-            rows={data.deductionRows}
-            totalLabel={PAYSLIP_LABELS.totalDeduction}
-            totalAmount={data.totalDeduction}
-            compact={compact}
-          />
-        </div>
+        {(() => {
+          const mainRowCount = Math.max(data.earningsRows.length, data.deductionRows.length);
+          return (
+            <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 items-stretch">
+              <ComponentTable
+                title={PAYSLIP_LABELS.earningsTitle}
+                rows={data.earningsRows}
+                totalLabel={PAYSLIP_LABELS.totalGross}
+                totalAmount={data.grossAmount}
+                minRows={mainRowCount}
+                compact={compact}
+              />
+              <ComponentTable
+                title={PAYSLIP_LABELS.deductionsTitle}
+                rows={data.deductionRows}
+                totalLabel={PAYSLIP_LABELS.totalDeduction}
+                totalAmount={data.totalDeduction}
+                minRows={mainRowCount}
+                compact={compact}
+              />
+            </div>
+          );
+        })()}
 
         {/* 5. Bar Total Gaji yang Diterima (Take Home Pay) */}
         <div className="border-2 border-[#102E50] bg-white">
@@ -332,7 +356,7 @@ export function PayslipDocument({ data, compact = false, className = "" }: Paysl
           <table className="w-full border-collapse text-xs print:text-[10px]">
             <tbody>
               <tr className="border-b border-slate-200">
-                <td className="py-1.5 px-3 text-slate-600 font-medium w-28">
+                <td className="py-1.5 px-3 text-slate-600 font-medium w-28 border-r border-slate-200">
                   {PAYSLIP_LABELS.takeHomePayAmount}
                 </td>
                 <td className="py-1.5 px-3 font-mono tabular-nums font-bold text-base sm:text-lg print:text-sm text-[#102E50]">
@@ -340,7 +364,7 @@ export function PayslipDocument({ data, compact = false, className = "" }: Paysl
                 </td>
               </tr>
               <tr>
-                <td className="py-1.5 px-3 text-slate-600 font-medium">
+                <td className="py-1.5 px-3 text-slate-600 font-medium border-r border-slate-200">
                   {PAYSLIP_LABELS.takeHomePayWords}
                 </td>
                 <td className="py-1.5 px-3 font-semibold uppercase tracking-wide text-[11px] print:text-[9.5px] text-slate-700 italic">
@@ -439,33 +463,41 @@ export function PayslipDocument({ data, compact = false, className = "" }: Paysl
             </span>
           </div>
 
-          {(data.overflowEarnings.length > 0 || data.overflowDeductions.length > 0) && (
-            <div className="space-y-2">
-              <h4 className="font-bold text-[#102E50] text-xs">
-                {PAYSLIP_LABELS.attachmentOverflowTitle}
-              </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4">
-                {data.overflowEarnings.length > 0 && (
-                  <ComponentTable
-                    title="Rincian Pendapatan Tambahan"
-                    rows={data.overflowEarnings}
-                    totalLabel="Subtotal Tambahan"
-                    totalAmount={data.overflowEarnings.reduce((s, r) => s + (r.amount ?? 0), 0)}
-                    compact={compact}
-                  />
-                )}
-                {data.overflowDeductions.length > 0 && (
-                  <ComponentTable
-                    title="Rincian Potongan Tambahan"
-                    rows={data.overflowDeductions}
-                    totalLabel="Subtotal Potongan Tambahan"
-                    totalAmount={data.overflowDeductions.reduce((s, r) => s + (r.amount ?? 0), 0)}
-                    compact={compact}
-                  />
-                )}
+          {(data.overflowEarnings.length > 0 || data.overflowDeductions.length > 0) && (() => {
+            const overflowRowCount =
+              data.overflowEarnings.length > 0 && data.overflowDeductions.length > 0
+                ? Math.max(data.overflowEarnings.length, data.overflowDeductions.length)
+                : 0;
+            return (
+              <div className="space-y-2">
+                <h4 className="font-bold text-[#102E50] text-xs">
+                  {PAYSLIP_LABELS.attachmentOverflowTitle}
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4">
+                  {data.overflowEarnings.length > 0 && (
+                    <ComponentTable
+                      title="Rincian Pendapatan Tambahan"
+                      rows={data.overflowEarnings}
+                      totalLabel="Subtotal Tambahan"
+                      totalAmount={data.overflowEarnings.reduce((s, r) => s + (r.amount ?? 0), 0)}
+                      minRows={overflowRowCount}
+                      compact={compact}
+                    />
+                  )}
+                  {data.overflowDeductions.length > 0 && (
+                    <ComponentTable
+                      title="Rincian Potongan Tambahan"
+                      rows={data.overflowDeductions}
+                      totalLabel="Subtotal Potongan Tambahan"
+                      totalAmount={data.overflowDeductions.reduce((s, r) => s + (r.amount ?? 0), 0)}
+                      minRows={overflowRowCount}
+                      compact={compact}
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {data.timesheetDailySummaries.length > 0 && (
             <div className="space-y-2">
@@ -476,18 +508,24 @@ export function PayslipDocument({ data, compact = false, className = "" }: Paysl
               <table className="w-full border-collapse border border-slate-300 text-[10px]">
                 <thead>
                   <tr className="bg-[#f0f4f8] text-[#102E50] border-b border-[#102E50]">
-                    <th className="py-1.5 px-2 text-left">Tanggal</th>
-                    <th className="py-1.5 px-2 text-left">Proyek</th>
-                    <th className="py-1.5 px-2 text-left">Uraian Pekerjaan</th>
+                    <th className="py-1.5 px-2 text-left border-r border-slate-300">Tanggal</th>
+                    <th className="py-1.5 px-2 text-left border-r border-slate-300">Proyek</th>
+                    <th className="py-1.5 px-2 text-left border-r border-slate-300">Uraian Pekerjaan</th>
                     <th className="py-1.5 px-2 text-right">Durasi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {data.timesheetDailySummaries.map((entry, idx) => (
                     <tr key={`${entry.workDate}-${idx}`}>
-                      <td className="py-1 px-2 font-mono whitespace-nowrap">{entry.workDate}</td>
-                      <td className="py-1 px-2 text-slate-600">{entry.projectTag || "-"}</td>
-                      <td className="py-1 px-2 text-slate-800">{entry.description}</td>
+                      <td className="py-1 px-2 font-mono whitespace-nowrap border-r border-slate-200">
+                        {entry.workDate}
+                      </td>
+                      <td className="py-1 px-2 text-slate-600 border-r border-slate-200">
+                        {entry.projectTag || "-"}
+                      </td>
+                      <td className="py-1 px-2 text-slate-800 border-r border-slate-200">
+                        {entry.description}
+                      </td>
                       <td className="py-1 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                         {(entry.durationMinutes / 60).toFixed(2).replace(/\.00$/, "")} j
                       </td>

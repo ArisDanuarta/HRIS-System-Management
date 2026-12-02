@@ -129,7 +129,9 @@ function mapLegacyLineToCode(line: PayslipBuilderLineInput): string | null {
     if (lower.includes("tunjangan pph 21")) return "ALW_TAX";
     return null;
   } else {
-    if (lower.includes("pph 21") || lower.includes("pph21")) return "PPH21";
+    if (lower.includes("pph 21") || lower.includes("pph21") || lower.includes("pph pasal 21")) {
+      return "PPH21";
+    }
     if (lower.includes("bpjs kes") || lower.includes("kesehatan")) return "EE_KES";
     if (lower.includes("jht") || lower.includes("ketenagakerjaan")) return "EE_JHT";
     if (lower.includes("jp") || lower.includes("pensiun")) return "EE_JP";
