@@ -11,6 +11,8 @@ const {
   mockPayslipCreate,
   mockPayslipUpdate,
   mockPayslipLineDeleteMany,
+  mockStatutoryRateFindMany,
+  mockPayrollSettingFindFirst,
   mockTimesheetSubmissionFindFirst,
   mockTimesheetSubmissionFindMany,
   mockTimesheetSubmissionUpdate,
@@ -29,6 +31,8 @@ const {
   mockPayslipCreate: vi.fn(),
   mockPayslipUpdate: vi.fn(),
   mockPayslipLineDeleteMany: vi.fn(),
+  mockStatutoryRateFindMany: vi.fn(),
+  mockPayrollSettingFindFirst: vi.fn(),
   mockTimesheetSubmissionFindFirst: vi.fn(),
   mockTimesheetSubmissionFindMany: vi.fn(),
   mockTimesheetSubmissionUpdate: vi.fn(),
@@ -64,6 +68,12 @@ vi.mock("@pspk/db", () => {
     payslipLine: {
       deleteMany: (...args: unknown[]) => mockPayslipLineDeleteMany(...args),
     },
+    statutoryRate: {
+      findMany: (...args: unknown[]) => mockStatutoryRateFindMany(...args),
+    },
+    payrollSetting: {
+      findFirst: (...args: unknown[]) => mockPayrollSettingFindFirst(...args),
+    },
     timesheetSubmission: {
       findFirst: (...args: unknown[]) => mockTimesheetSubmissionFindFirst(...args),
       findMany: (...args: unknown[]) => mockTimesheetSubmissionFindMany(...args),
@@ -98,6 +108,100 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTimesheetValidation.mockResolvedValue({ canProceed: true, blockers: [] });
+    mockStatutoryRateFindMany.mockResolvedValue([
+      {
+        program: "BPJS_KES",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.04,
+        wageCap: 12000000,
+        effectiveFrom: new Date("2020-01-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "BPJS_KES",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.01,
+        wageCap: 12000000,
+        effectiveFrom: new Date("2020-01-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JHT",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.037,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JHT",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.02,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JP",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.02,
+        wageCap: 11086300,
+        effectiveFrom: new Date("2026-03-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JP",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.01,
+        wageCap: 11086300,
+        effectiveFrom: new Date("2026-03-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JKK",
+        party: "EMPLOYER",
+        riskClass: "VERY_LOW",
+        rate: 0.0024,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JKM",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.003,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+    ]);
+    mockPayrollSettingFindFirst.mockResolvedValue({
+      institutionName: "PSPK",
+      subHeader: "HR & Finance",
+      addressLine: null,
+      logoKey: null,
+      headerBannerKey: null,
+      borderStyle: "NAVY_SOLID",
+      disclaimerText: "Sah secara elektronik",
+      senderBankName: "BCA",
+      senderBankAccountEnc: null,
+      senderAccountName: "PSPK",
+      authorizedSignerName: null,
+      authorizedSignerTitle: null,
+      signatureKey: null,
+      stampKey: null,
+      jkkRiskClass: "VERY_LOW",
+      showBankInfo: true,
+      bpjsFootnoteText: null,
+      nettTaxFootnoteText: null,
+    });
     mockPayslipFindMany.mockResolvedValue([]);
     mockTimesheetSubmissionFindMany.mockResolvedValue([]);
     mockPayslipDeleteMany.mockResolvedValue({ count: 0 });
@@ -203,11 +307,13 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
     expect(mockPayslipCreate).toHaveBeenCalledTimes(1);
     const createdData = mockPayslipCreate.mock.calls[0]![0].data;
 
-    // 1. Verifikasi Penghasilan Tunai (Cash Gross): 8 jt + 1 jt = 9.000.000
-    expect(createdData.grossAmount).toBe(9000000);
+    // 1. Verifikasi Penghasilan Tunai (Cash Earnings): 8 jt + 1 jt = 9.000.000
+    //    Total Gross (termasuk 5 premi Yayasan: Kes 320rb + JHT 296rb + JP 160rb + JKK 19.2rb + JKM 24rb = 819.200) = 9.819.200
+    expect(createdData.cashEarningsAmount).toBe(9000000);
+    expect(createdData.grossAmount).toBe(9819200);
 
     // 2. Verifikasi Dasar Pengenaan Pajak (DPP / Taxable Gross):
-    // Tunai 9.000.000 + Premi Lembaga 363.200 (Kes 320 rb + JKK 19.200 + JKM 24 rb) = 9.363.200
+    // Tunai 9.000.000 + Premi Lembaga Objek Pajak 363.200 (Kes 320 rb + JKK 19.200 + JKM 24 rb) = 9.363.200
     expect(createdData.taxableGross).toBe(9363200);
 
     // 3. Verifikasi PPh 21: TER A 1.75% dari 9.363.200 = Tepat Rp163.856
@@ -216,10 +322,10 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
     expect(createdData.terRate).toBe(0.0175);
 
     // 4. Verifikasi Potongan Total:
-    // BPJS Kes (80.000) + JHT (160.000) + JP (80.000) + PPh 21 (163.856) = Rp483.856
-    expect(createdData.totalDeduction).toBe(483856);
+    // BPJS Karyawan (80.000 + 160.000 + 80.000) + Premi Yayasan (819.200) + PPh 21 (163.856) = Rp1.303.056
+    expect(createdData.totalDeduction).toBe(1303056);
 
-    // 5. Verifikasi Take Home Pay (THP):
+    // 5. Verifikasi Take Home Pay (THP) tetap sama:
     // 9.000.000 - 483.856 = Tepat Rp8.516.144
     expect(createdData.netAmount).toBe(8516144);
 
@@ -272,9 +378,10 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
     const createdData = mockPayslipCreate.mock.calls[0]![0].data;
     const lines = createdData.lines.create;
 
-    // Ada baris Tunjangan PPh 21 (Gross Up) di EARNING
-    const allowanceLine = lines.find((l: { label: string }) =>
-      l.label.includes("Tunjangan PPh 21 (Gross Up)"),
+    // Ada baris Tunjangan PPh 21 (ALW_TAX) di EARNING
+    const allowanceLine = lines.find(
+      (l: { code?: string; label: string }) =>
+        l.code === "ALW_TAX" || l.label.includes("Tunjangan PPh 21"),
     );
     expect(allowanceLine).toBeDefined();
     expect(allowanceLine.type).toBe("EARNING");
@@ -288,8 +395,8 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
     expect(deductionLine).toBeDefined();
     expect(deductionLine.amount).toBe(createdData.pph21Amount);
 
-    // THP pegawai utuh sebesar Gaji Pokok (8.000.000)
-    expect(createdData.netAmount).toBe(8000000);
+    // THP pegawai sebesar Gaji Pokok dikurangi iuran BPJS karyawan (8.000.000 - 320.000 = 7.680.000)
+    expect(createdData.netAmount).toBe(7680000);
   });
 
   it("Metode NETT: Mencatat metadata pajak tanpa memotong gaji tunai pegawai", async () => {
@@ -489,16 +596,18 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
 
     const createdData = mockPayslipCreate.mock.calls[0]![0].data;
 
-    // Gaji pokok 12.000.000
-    expect(createdData.grossAmount).toBe(12000000);
-    // Premi lembaga: BPJS Kes (max base 12 jt x 4% = 480.000) + JKK (12 jt x 0.24% = 28.800) + JKM (12 jt x 0.30% = 36.000) = 544.800
+    // Gaji pokok tunai 12.000.000 + premi Yayasan 1.228.800 (Kes 480rb + JHT 444rb + JP 221.726 + JKK 28.800 + JKM 36.000 = 1.210.526)
+    expect(createdData.cashEarningsAmount).toBe(12000000);
+    expect(createdData.grossAmount).toBe(13210526);
+    // Premi lembaga objek pajak: BPJS Kes (480.000) + JKK (28.800) + JKM (36.000) = 544.800
     // DPP = 12.000.000 + 544.800 = 12.544.800
     expect(createdData.taxableGross).toBe(12544800);
     expect(createdData.terCategory).toBe("TER_B");
     expect(createdData.terRate).toBe(0.03); // 3%
     // PPh 21 = 12.544.800 x 3% = 376.344
     expect(createdData.pph21Amount).toBe(376344);
-    expect(createdData.netAmount).toBe(12000000 - 376344);
+    // THP = 12.000.000 - PPh21 (376.344) - BPJS Karyawan (Kes 120rb + JHT 240rb + JP 110.863)
+    expect(createdData.netAmount).toBe(12000000 - 376344 - 120000 - 240000 - 110863);
   });
 
   it("Kompensasi Satu Pintu: Menghitung tunjangan perorangan dari salaryComponents dan mencegah kebocoran ke staf lain", async () => {
@@ -596,14 +705,14 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
     expect(callLead).toBeDefined();
     expect(callStaff).toBeDefined();
 
-    // Lead: Gaji pokok 10 jt + TJ Jabatan 2.5 jt + TJ Transport 750k = 13.250.000
-    expect(callLead![0].data.grossAmount).toBe(13250000);
+    // Lead: Gaji pokok 10 jt + TJ Jabatan 2.5 jt + TJ Transport 750k = 13.250.000 (cash earnings)
+    expect(callLead![0].data.cashEarningsAmount).toBe(13250000);
     const leadLines = callLead![0].data.lines.create;
     expect(leadLines.some((l: { label: string; amount: number }) => l.label === "Tunjangan Jabatan" && l.amount === 2500000)).toBe(true);
     expect(leadLines.some((l: { label: string; amount: number }) => l.label === "Tunjangan Transportasi" && l.amount === 750000)).toBe(true);
 
     // Staff: Gaji pokok 6 jt saja, tidak boleh mendapat tunjangan jabatan atau transport
-    expect(callStaff![0].data.grossAmount).toBe(6000000);
+    expect(callStaff![0].data.cashEarningsAmount).toBe(6000000);
     const staffLines = callStaff![0].data.lines.create;
     expect(staffLines.some((l: { label: string }) => l.label === "Tunjangan Jabatan")).toBe(false);
     expect(staffLines.some((l: { label: string }) => l.label === "Tunjangan Transportasi")).toBe(false);
@@ -614,6 +723,100 @@ describe("payroll.service - Timesheet v2 & Override HR", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTimesheetValidation.mockResolvedValue({ canProceed: true, blockers: [] });
+    mockStatutoryRateFindMany.mockResolvedValue([
+      {
+        program: "BPJS_KES",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.04,
+        wageCap: 12000000,
+        effectiveFrom: new Date("2020-01-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "BPJS_KES",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.01,
+        wageCap: 12000000,
+        effectiveFrom: new Date("2020-01-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JHT",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.037,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JHT",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.02,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JP",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.02,
+        wageCap: 11086300,
+        effectiveFrom: new Date("2026-03-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JP",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.01,
+        wageCap: 11086300,
+        effectiveFrom: new Date("2026-03-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JKK",
+        party: "EMPLOYER",
+        riskClass: "VERY_LOW",
+        rate: 0.0024,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JKM",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.003,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+    ]);
+    mockPayrollSettingFindFirst.mockResolvedValue({
+      institutionName: "PSPK",
+      subHeader: "HR & Finance",
+      addressLine: null,
+      logoKey: null,
+      headerBannerKey: null,
+      borderStyle: "NAVY_SOLID",
+      disclaimerText: "Sah secara elektronik",
+      senderBankName: "BCA",
+      senderBankAccountEnc: null,
+      senderAccountName: "PSPK",
+      authorizedSignerName: null,
+      authorizedSignerTitle: null,
+      signatureKey: null,
+      stampKey: null,
+      jkkRiskClass: "VERY_LOW",
+      showBankInfo: true,
+      bpjsFootnoteText: null,
+      nettTaxFootnoteText: null,
+    });
     mockPayslipFindMany.mockResolvedValue([]);
     mockTimesheetSubmissionFindMany.mockResolvedValue([]);
     mockPayslipDeleteMany.mockResolvedValue({ count: 0 });

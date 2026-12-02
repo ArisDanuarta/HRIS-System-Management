@@ -220,7 +220,13 @@ export async function calculatePeriodPayroll(
         taxableGross: unknown;
         grossAmount: unknown;
         pph21Amount: unknown;
-        lines: Array<{ type: string; label: string; amount: unknown }>;
+        lines: Array<{
+          code?: string | null;
+          type: string;
+          label: string;
+          taxTreatment?: import("@pspk/db").SalaryTaxTreatment | null;
+          amount: unknown;
+        }>;
       }>
     >();
 
@@ -239,8 +245,10 @@ export async function calculatePeriodPayroll(
           pph21Amount: true,
           lines: {
             select: {
+              code: true,
               type: true,
               label: true,
+              taxTreatment: true,
               amount: true,
             },
           },
@@ -316,262 +324,81 @@ export async function calculatePeriodPayroll(
         });
       }
 
-      // Kumpulkan komponen earnings & deductions
-      const linesData: {
-        componentId: string | null;
-        label: string;
-        type: "EARNING" | "DEDUCTION";
-        amount: number;
-      }[] = [];
-
-      let baseForCalculation = 0;
-
       if (wageType === "HOURLY") {
         if (!activeContract || effectiveHourlyRate <= 0) {
           skippedWithoutContract.push(
             `${emp.fullName} (${emp.employeeNo}) - Tarif per jam belum diatur pada kontrak`,
           );
         }
-
-        const hourlyPay =
-          !preserveAdjusted && approvedTs?.source === "ENTRY" && approvedTs.totalMinutes != null
-            ? Math.round((approvedTs.totalMinutes / 60) * effectiveHourlyRate)
-            : Math.round(totalHours * effectiveHourlyRate);
-        baseForCalculation = hourlyPay;
-
-        if (hourlyPay > 0) {
-          linesData.push({
-            componentId: null,
-            label: `Upah Jam Kerja Timesheet (${totalHours} jam @ Rp ${effectiveHourlyRate.toLocaleString("id-ID")})`,
-            type: "EARNING",
-            amount: hourlyPay,
-          });
-        }
-      } else {
-        // MONTHLY
-        if (!activeContract || baseSalary <= 0) {
-          skippedWithoutContract.push(`${emp.fullName} (${emp.employeeNo})`);
-        }
-
-        baseForCalculation = baseSalary;
-
-        if (baseSalary > 0) {
-          linesData.push({
-            componentId: baseSalaryComp?.id ?? null,
-            label: "Gaji Pokok",
-            type: "EARNING",
-            amount: baseSalary,
-          });
-        }
+      } else if (!activeContract || baseSalary <= 0) {
+        skippedWithoutContract.push(`${emp.fullName} (${emp.employeeNo})`);
       }
 
-      // 2. Komponen Organisasi & Komponen Khusus Pegawai
-      const empComponentMap = new Map(emp.salaryComponents.map((sc) => [sc.componentId, sc]));
+      const hourlyPayOverride =
+        wageType === "HOURLY" &&
+        !preserveAdjusted &&
+        approvedTs?.source === "ENTRY" &&
+        approvedTs.totalMinutes != null
+          ? Math.round((approvedTs.totalMinutes / 60) * effectiveHourlyRate)
+          : undefined;
 
-      for (const comp of masterComponents) {
-        // A. Komponen Gaji Pokok sudah dihitung dari kontrak pegawai di atas.
-        // Mencegah duplikasi Gaji Pokok untuk pegawai bulanan dan mencegah pegawai per jam mendapatkan Gaji Pokok.
-        if (comp.code === "BASE_SALARY" || comp.name.toLowerCase().includes("gaji pokok")) {
-          continue;
-        }
+      const appliesBpjs =
+        activeContract?.employmentTypeMaster?.appliesBpjs !== undefined
+          ? activeContract.employmentTypeMaster.appliesBpjs
+          : wageType === "MONTHLY";
 
-        // B. Abaikan master PPh 21 lama karena pajak dihitung otomatis oleh Tax Engine (PP 58/2023 & Ps 17)
-        if (
-          comp.code === "POT_PPH21" ||
-          comp.code === "PPH_21" ||
-          comp.code === "PPH21" ||
-          comp.name.toLowerCase().includes("pph 21") ||
-          comp.name.toLowerCase().includes("pph21")
-        ) {
-          continue;
-        }
+      const gradeCode = emp.gradeOverride?.code ?? emp.currentPosition?.grade?.code ?? null;
+      const gradeName = emp.gradeOverride?.name ?? emp.currentPosition?.grade?.name ?? null;
+      const employmentTypeName =
+        activeContract?.employmentTypeMaster?.name ??
+        activeContract?.type ??
+        (wageType === "HOURLY" ? "PKWT Per Jam" : "Bulanan Tetap");
 
-        // C. Pegawai Per Jam / Freelance (HOURLY):
-        // Sesuai prinsip "No Work, No Pay", kompensasi pegawai per jam hanya berasal dari jam kerja timesheet.
-        // Tunjangan tetap bulanan dan iuran BPJS reguler tidak berlaku untuk kontrak per jam.
-        if (wageType === "HOURLY") {
-          // Hanya izinkan komponen MANUAL jika ada override khusus pegawai (misal bonus/potongan proyek khusus)
-          if (comp.calcType !== "MANUAL") {
-            continue;
-          }
-        }
+      const calculated = calculateEmployeePayslip({
+        year: period.year,
+        month: period.month,
+        employee: {
+          id: emp.id,
+          employeeNo: emp.employeeNo,
+          fullName: emp.fullName,
+          joinDate: emp.joinDate,
+          ptkpStatus: emp.ptkpStatus,
+          taxMethod: emp.taxMethod,
+          bankName: emp.bankName,
+          bankAccountEnc: emp.bankAccountEnc,
+          departmentName: emp.currentDepartment?.name || "Unit Riset / Staf",
+          positionTitle: emp.currentPosition?.title || "Pegawai",
+          gradeCode,
+          gradeName,
+          employmentTypeName,
+          appliesBpjs,
+          wageType,
+          baseSalary,
+          hourlyRate: effectiveHourlyRate,
+          totalHours,
+          hourlyPayOverride,
+          salaryComponents: emp.salaryComponents,
+        },
+        masterComponents,
+        statutoryRates,
+        jkkRiskClass,
+        pastPayslips: pastPayslipsByEmp.get(emp.id) ?? [],
+        institutionSnapshot,
+      });
 
-        const empOverride = empComponentMap.get(comp.id);
-
-        let amount = 0;
-        if (comp.calcType === "FIXED") {
-          // Komponen fixed default kantor hanya otomatis untuk pegawai bulanan,
-          // kecuali ada override khusus yang dikonfigurasi admin
-          if (empOverride) {
-            amount = Number(empOverride.amount);
-          } else if (wageType === "MONTHLY") {
-            amount = Number(comp.defaultValue || 0);
-          }
-        } else if (comp.calcType === "PERCENT_OF_BASE") {
-          // Komponen persentase default (seperti BPJS) hanya untuk pegawai bulanan tetap
-          if (empOverride) {
-            const val = Number(empOverride.amount);
-            // Defensif: jika nilai di database berupa nominal rupiah (> 100, misal hasil input/seed nominal 120.000),
-            // gunakan langsung sebagai nominal rupiah. Jika <= 100 (misal 1 atau 2), hitung persentase dari gaji pokok!
-            amount = val > 100 ? val : Math.round((val / 100) * baseForCalculation);
-          } else if (wageType === "MONTHLY") {
-            const percent = Number(comp.defaultValue || 0);
-            amount = Math.round((percent / 100) * baseForCalculation);
-          }
-        } else if (comp.calcType === "MANUAL") {
-          amount = empOverride ? Number(empOverride.amount) : 0;
-        }
-
-        if (amount > 0) {
-          linesData.push({
-            componentId: comp.id,
-            label: comp.name,
-            type: comp.type,
-            amount,
-          });
-        }
-      }
-
-      // 3. Kalkulasi Pajak Penghasilan (PPh 21 Metode Gross)
-      // A. Total penghasilan tunai bruto (Cash Earnings)
-      const cashEarnings = linesData
-        .filter((l) => l.type === "EARNING")
-        .reduce((sum, l) => sum + l.amount, 0);
-
-      // B. Premi asuransi tanggungan lembaga (JKK 0.24%, JKM 0.30%, BPJS Kes 4%) sebagai penambah bruto pajak
-      const companyBenefit =
-        wageType === "MONTHLY"
-          ? calculateCompanyTaxableBenefit(baseSalary)
-          : { bpjsKesehatan: 0, jkk: 0, jkm: 0, totalBenefit: 0 };
-      const companyTaxBenefit = companyBenefit.totalBenefit;
-
-      // C. Dasar Pengenaan Pajak (DPP / Taxable Gross)
-      const taxableGross = cashEarnings + companyTaxBenefit;
-
-      // D. Hitung PPh 21 (Bulan 1-11: TER PP 58/2023, Bulan 12: Pasal 17 UU HPP)
-      let pph21 = 0;
-      let terCategory: string | null = null;
-      let terRate: number | null = null;
-
-      if (period.month <= 11) {
-        const monthlyResult = calculateMonthlyPph21Ter(taxableGross, emp.ptkpStatus);
-        pph21 = monthlyResult.pph21;
-        terCategory = monthlyResult.terCategory;
-        terRate = monthlyResult.terRate;
-      } else {
-        // Bulan 12 (Desember) - Rekonsiliasi Tahunan Pasal 17
-        const pastSlips = pastPayslipsByEmp.get(emp.id) ?? [];
-        let pastTaxableGross = 0;
-        let pastPph21Paid = 0;
-        let pastPensionDeductions = 0;
-
-        for (const p of pastSlips) {
-          pastTaxableGross += p.taxableGross ? Number(p.taxableGross) : Number(p.grossAmount);
-          if (p.pph21Amount) {
-            pastPph21Paid += Number(p.pph21Amount);
-          } else {
-            const pphLine = p.lines
-              .filter(
-                (l) =>
-                  l.type === "DEDUCTION" &&
-                  (l.label.toLowerCase().includes("pph 21") ||
-                    l.label.toLowerCase().includes("pph21")),
-              )
-              .reduce((s, l) => s + Number(l.amount), 0);
-            pastPph21Paid += pphLine;
-          }
-
-          const pensionLine = p.lines
-            .filter(
-              (l) =>
-                l.type === "DEDUCTION" &&
-                (l.label.toLowerCase().includes("jht") ||
-                  l.label.toLowerCase().includes("jp") ||
-                  l.label.toLowerCase().includes("pensiun")),
-            )
-            .reduce((s, l) => s + Number(l.amount), 0);
-          pastPensionDeductions += pensionLine;
-        }
-
-        const currentPensionDeductions = linesData
-          .filter(
-            (l) =>
-              l.type === "DEDUCTION" &&
-              (l.label.toLowerCase().includes("jht") ||
-                l.label.toLowerCase().includes("jp") ||
-                l.label.toLowerCase().includes("pensiun")),
-          )
-          .reduce((sum, l) => sum + l.amount, 0);
-
-        const annualResult = calculateAnnualPph21Pasal17({
-          annualTaxableGross: pastTaxableGross + taxableGross,
-          ptkp: emp.ptkpStatus,
-          annualPensionDeductions: pastPensionDeductions + currentPensionDeductions,
-          monthsWorked: Math.min(12, pastSlips.length + 1),
-          previousPph21Paid: pastPph21Paid,
-        });
-
-        pph21 = Math.max(0, annualResult.pph21December);
-        terCategory = "PASAL_17";
-        terRate = null;
-      }
-
-      // E. Terapkan PPh 21 ke rincian slip sesuai Metode Pajak Pegawai
-      const taxMethod = emp.taxMethod || "GROSS";
-
-      if (pph21 > 0) {
-        const taxLabel =
-          period.month === 12
-            ? "PPh 21 (Pasal 17 Desember)"
-            : `PPh 21 (${(terCategory ?? "").replace("_", " ")} ${((terRate ?? 0) * 100).toFixed(2).replace(/\.00$/, "")}%)`;
-
-        if (taxMethod === "GROSS") {
-          linesData.push({
-            componentId: null,
-            label: taxLabel,
-            type: "DEDUCTION",
-            amount: pph21,
-          });
-        } else if (taxMethod === "GROSS_UP") {
-          linesData.push({
-            componentId: null,
-            label: "Tunjangan PPh 21 (Gross Up)",
-            type: "EARNING",
-            amount: pph21,
-          });
-          linesData.push({
-            componentId: null,
-            label: taxLabel,
-            type: "DEDUCTION",
-            amount: pph21,
-          });
-        }
-        // Jika NETT: PPh 21 ditanggung kantor tanpa memotong gaji tunai pegawai
-      }
-
-      // F. Hitung total penghasilan tunai (grossAmount), potongan (totalDeduction), dan THP (netAmount)
-      const grossAmount = linesData
-        .filter((l) => l.type === "EARNING")
-        .reduce((sum, l) => sum + l.amount, 0);
-
-      const totalDeduction = linesData
-        .filter((l) => l.type === "DEDUCTION")
-        .reduce((sum, l) => sum + l.amount, 0);
-
-      const netAmount = Math.max(0, grossAmount - totalDeduction);
-
-      grandGross += grossAmount;
-      grandDeduction += totalDeduction;
-      grandNet += netAmount;
+      grandGross += calculated.grossAmount;
+      grandDeduction += calculated.totalDeduction;
+      grandNet += calculated.netAmount;
 
       // G. Simpan Payslip dan baris-baris rinciannya
       await tx.payslip.create({
         data: {
           periodId: period.id,
           employeeId: emp.id,
-          grossAmount,
-          totalDeduction,
-          netAmount,
+          grossAmount: calculated.grossAmount,
+          cashEarningsAmount: calculated.cashEarningsAmount,
+          totalDeduction: calculated.totalDeduction,
+          netAmount: calculated.netAmount,
           wageType,
           totalHours: wageType === "HOURLY" ? totalHours : null,
           originalTotalHours: wageType === "HOURLY" ? originalTotalHours : null,
@@ -580,16 +407,22 @@ export async function calculatePeriodPayroll(
           hourlyRate: wageType === "HOURLY" ? effectiveHourlyRate : null,
           timesheetKey,
           timesheetSubmissionId: wageType === "HOURLY" ? timesheetSubmissionId : null,
-          taxableGross,
-          pph21Amount: pph21,
-          terCategory,
-          terRate,
+          taxableGross: calculated.taxableGross,
+          pph21Amount: calculated.pph21Amount,
+          terCategory: calculated.terCategory,
+          terRate: calculated.terRate,
+          snapshot: calculated.snapshot as Prisma.InputJsonValue,
           status: "CALCULATED",
           lines: {
-            create: linesData.map((l) => ({
+            create: calculated.lines.map((l) => ({
               componentId: l.componentId,
+              code: l.code,
               label: l.label,
               type: l.type,
+              section: l.section,
+              sortOrder: l.sortOrder,
+              isPinned: l.isPinned,
+              taxTreatment: l.taxTreatment,
               amount: l.amount,
             })),
           },
@@ -704,17 +537,40 @@ export async function publishPeriodPayroll(periodId: string) {
   }
 
   const now = new Date();
+  const { institutionSnapshot } = await loadPayrollConfigContext();
 
-  await prisma.$transaction([
-    prisma.payrollPeriod.update({
+  await prisma.$transaction(async (tx) => {
+    if (institutionSnapshot && tx.payslip?.findMany && tx.payslip?.update) {
+      const periodSlips = await tx.payslip.findMany({
+        where: { periodId: period.id },
+        select: { id: true, snapshot: true },
+      });
+      for (const slip of periodSlips) {
+        const currentSnap =
+          slip.snapshot && typeof slip.snapshot === "object" && !Array.isArray(slip.snapshot)
+            ? (slip.snapshot as Record<string, unknown>)
+            : {};
+        await tx.payslip.update({
+          where: { id: slip.id },
+          data: {
+            snapshot: {
+              ...currentSnap,
+              institution: institutionSnapshot,
+            } as unknown as Prisma.InputJsonValue,
+          },
+        });
+      }
+    }
+
+    await tx.payrollPeriod.update({
       where: { id: period.id },
       data: { status: "PUBLISHED" },
-    }),
-    prisma.payslip.updateMany({
+    });
+    await tx.payslip.updateMany({
       where: { periodId: period.id },
       data: { status: "PUBLISHED", publishedAt: now },
-    }),
-  ]);
+    });
+  });
 
   return { ok: true };
 }
@@ -921,10 +777,23 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
             where: { status: "ACTIVE" },
             orderBy: { startDate: "desc" },
             take: 1,
+            include: {
+              employmentTypeMaster: {
+                select: { name: true, appliesBpjs: true },
+              },
+            },
           },
           salaryComponents: {
             include: { component: true },
           },
+          currentDepartment: { select: { name: true } },
+          currentPosition: {
+            select: {
+              title: true,
+              grade: { select: { code: true, name: true } },
+            },
+          },
+          gradeOverride: { select: { code: true, name: true } },
         },
       },
       lines: true,
@@ -1010,202 +879,74 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     throw new Error("Tarif upah per jam belum ditentukan pada kontrak pegawai.");
   }
 
-  const hourlyPay =
+  const hourlyPayOverride =
     !hoursAdjusted &&
     linkedTimesheet?.source === "ENTRY" &&
     linkedTimesheet.totalMinutes != null
       ? Math.round((linkedTimesheet.totalMinutes / 60) * effectiveHourlyRate)
-      : Math.round(targetTotalHours * effectiveHourlyRate);
+      : undefined;
 
-  // Ambil master komponen untuk menghitung ulang komponen khusus pegawai
-  const masterComponents = await prisma.salaryComponent.findMany({
-    where: { isActive: true },
+  const { masterComponents, statutoryRates, jkkRiskClass, institutionSnapshot } =
+    await loadPayrollConfigContext();
+
+  const pastSlipsForDec =
+    payslip.period.month === 12
+      ? await prisma.payslip.findMany({
+          where: {
+            employeeId: payslip.employeeId,
+            id: { not: payslip.id },
+            period: {
+              year: payslip.period.year,
+              month: { lt: 12 },
+            },
+          },
+          include: { lines: true },
+        })
+      : [];
+
+  const appliesBpjs =
+    activeContract?.employmentTypeMaster?.appliesBpjs !== undefined
+      ? activeContract.employmentTypeMaster.appliesBpjs
+      : false;
+
+  const gradeCode =
+    payslip.employee.gradeOverride?.code ?? payslip.employee.currentPosition?.grade?.code ?? null;
+  const gradeName =
+    payslip.employee.gradeOverride?.name ?? payslip.employee.currentPosition?.grade?.name ?? null;
+  const employmentTypeName =
+    activeContract?.employmentTypeMaster?.name ?? activeContract?.type ?? "PKWT Per Jam";
+
+  const calculated = calculateEmployeePayslip({
+    year: payslip.period.year,
+    month: payslip.period.month,
+    employee: {
+      id: payslip.employee.id,
+      employeeNo: payslip.employee.employeeNo,
+      fullName: payslip.employee.fullName,
+      joinDate: payslip.employee.joinDate,
+      ptkpStatus: payslip.employee.ptkpStatus,
+      taxMethod: payslip.employee.taxMethod,
+      bankName: payslip.employee.bankName,
+      bankAccountEnc: payslip.employee.bankAccountEnc,
+      departmentName: payslip.employee.currentDepartment?.name || "Unit Riset / Staf",
+      positionTitle: payslip.employee.currentPosition?.title || "Pegawai",
+      gradeCode,
+      gradeName,
+      employmentTypeName,
+      appliesBpjs,
+      wageType: "HOURLY",
+      baseSalary: 0,
+      hourlyRate: effectiveHourlyRate,
+      totalHours: targetTotalHours,
+      hourlyPayOverride,
+      salaryComponents: payslip.employee.salaryComponents,
+    },
+    masterComponents,
+    statutoryRates,
+    jkkRiskClass,
+    pastPayslips: pastSlipsForDec,
+    institutionSnapshot,
   });
-
-  const empComponentMap = new Map(
-    payslip.employee.salaryComponents.map((sc) => [sc.componentId, sc]),
-  );
-
-  const linesData: {
-    componentId: string | null;
-    label: string;
-    type: "EARNING" | "DEDUCTION";
-    amount: number;
-  }[] = [];
-
-  // 1. Upah jam kerja
-  if (hourlyPay > 0) {
-    linesData.push({
-      componentId: null,
-      label: `Upah Jam Kerja Timesheet (${targetTotalHours} jam @ Rp ${effectiveHourlyRate.toLocaleString("id-ID")})`,
-      type: "EARNING",
-      amount: hourlyPay,
-    });
-  }
-
-  // 2. Komponen khusus pegawai (jika ada)
-  for (const comp of masterComponents) {
-    // Skip Gaji Pokok untuk pekerja per jam
-    if (comp.code === "BASE_SALARY" || comp.name.toLowerCase().includes("gaji pokok")) {
-      continue;
-    }
-    // Abaikan master PPh 21 lama karena pajak dihitung otomatis oleh Tax Engine
-    if (
-      comp.code === "POT_PPH21" ||
-      comp.code === "PPH_21" ||
-      comp.code === "PPH21" ||
-      comp.name.toLowerCase().includes("pph 21") ||
-      comp.name.toLowerCase().includes("pph21")
-    ) {
-      continue;
-    }
-    // Pegawai per jam tidak mendapatkan tunjangan tetap atau iuran BPJS bulanan kantor
-    if (comp.calcType !== "MANUAL") {
-      continue;
-    }
-
-    const empOverride = empComponentMap.get(comp.id);
-
-    let amount = 0;
-    if (comp.calcType === "MANUAL") {
-      amount = empOverride ? Number(empOverride.amount) : 0;
-    }
-
-    if (amount > 0) {
-      linesData.push({
-        componentId: comp.id,
-        label: comp.name,
-        type: comp.type,
-        amount,
-      });
-    }
-  }
-
-  // 3. Kalkulasi PPh 21 Pegawai Per Jam (Gross Method)
-  const cashEarnings = linesData
-    .filter((l) => l.type === "EARNING")
-    .reduce((sum, l) => sum + l.amount, 0);
-
-  // Untuk pegawai per jam (HOURLY), tidak ada iuran BPJS porsi lembaga bulanan
-  const taxableGross = cashEarnings;
-
-  let pph21 = 0;
-  let terCategory: string | null = null;
-  let terRate: number | null = null;
-
-  if (payslip.period.month <= 11) {
-    const monthlyResult = calculateMonthlyPph21Ter(taxableGross, payslip.employee.ptkpStatus);
-    pph21 = monthlyResult.pph21;
-    terCategory = monthlyResult.terCategory;
-    terRate = monthlyResult.terRate;
-  } else {
-    // Bulan 12
-    const pastSlips = await prisma.payslip.findMany({
-      where: {
-        employeeId: payslip.employeeId,
-        id: { not: payslip.id },
-        period: {
-          year: payslip.period.year,
-          month: { lt: 12 },
-        },
-      },
-      include: { lines: true },
-    });
-
-    let pastTaxableGross = 0;
-    let pastPph21Paid = 0;
-    let pastPensionDeductions = 0;
-
-    for (const p of pastSlips) {
-      pastTaxableGross += p.taxableGross ? Number(p.taxableGross) : Number(p.grossAmount);
-      if (p.pph21Amount) {
-        pastPph21Paid += Number(p.pph21Amount);
-      } else {
-        const pphLine = p.lines
-          .filter(
-            (l) =>
-              l.type === "DEDUCTION" &&
-              (l.label.toLowerCase().includes("pph 21") ||
-                l.label.toLowerCase().includes("pph21")),
-          )
-          .reduce((s, l) => s + Number(l.amount), 0);
-        pastPph21Paid += pphLine;
-      }
-      const pensionLine = p.lines
-        .filter(
-          (l) =>
-            l.type === "DEDUCTION" &&
-            (l.label.toLowerCase().includes("jht") ||
-              l.label.toLowerCase().includes("jp") ||
-              l.label.toLowerCase().includes("pensiun")),
-        )
-        .reduce((s, l) => s + Number(l.amount), 0);
-      pastPensionDeductions += pensionLine;
-    }
-
-    const currentPensionDeductions = linesData
-      .filter(
-        (l) =>
-          l.type === "DEDUCTION" &&
-          (l.label.toLowerCase().includes("jht") ||
-            l.label.toLowerCase().includes("jp") ||
-            l.label.toLowerCase().includes("pensiun")),
-      )
-      .reduce((sum, l) => sum + l.amount, 0);
-
-    const annualResult = calculateAnnualPph21Pasal17({
-      annualTaxableGross: pastTaxableGross + taxableGross,
-      ptkp: payslip.employee.ptkpStatus,
-      annualPensionDeductions: pastPensionDeductions + currentPensionDeductions,
-      monthsWorked: Math.min(12, pastSlips.length + 1),
-      previousPph21Paid: pastPph21Paid,
-    });
-
-    pph21 = Math.max(0, annualResult.pph21December);
-    terCategory = "PASAL_17";
-    terRate = null;
-  }
-
-  const taxMethod = payslip.employee.taxMethod || "GROSS";
-
-  if (pph21 > 0) {
-    const taxLabel =
-      payslip.period.month === 12
-        ? "PPh 21 (Pasal 17 Desember)"
-        : `PPh 21 (${(terCategory ?? "").replace("_", " ")} ${((terRate ?? 0) * 100).toFixed(2).replace(/\.00$/, "")}%)`;
-
-    if (taxMethod === "GROSS") {
-      linesData.push({
-        componentId: null,
-        label: taxLabel,
-        type: "DEDUCTION",
-        amount: pph21,
-      });
-    } else if (taxMethod === "GROSS_UP") {
-      linesData.push({
-        componentId: null,
-        label: "Tunjangan PPh 21 (Gross Up)",
-        type: "EARNING",
-        amount: pph21,
-      });
-      linesData.push({
-        componentId: null,
-        label: taxLabel,
-        type: "DEDUCTION",
-        amount: pph21,
-      });
-    }
-  }
-
-  const grossAmount = linesData
-    .filter((l) => l.type === "EARNING")
-    .reduce((sum, l) => sum + l.amount, 0);
-
-  const totalDeduction = linesData
-    .filter((l) => l.type === "DEDUCTION")
-    .reduce((sum, l) => sum + l.amount, 0);
-
-  const netAmount = Math.max(0, grossAmount - totalDeduction);
 
   const finalTimesheetKey =
     input.timesheetKey !== undefined ? input.timesheetKey : payslip.timesheetKey;
@@ -1229,18 +970,25 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
         timesheetSubmissionId: linkedTimesheet?.id ?? payslip.timesheetSubmissionId,
         hourlyRate: effectiveHourlyRate,
         timesheetKey: finalTimesheetKey,
-        grossAmount,
-        totalDeduction,
-        netAmount,
-        taxableGross,
-        pph21Amount: pph21,
-        terCategory,
-        terRate,
+        grossAmount: calculated.grossAmount,
+        cashEarningsAmount: calculated.cashEarningsAmount,
+        totalDeduction: calculated.totalDeduction,
+        netAmount: calculated.netAmount,
+        taxableGross: calculated.taxableGross,
+        pph21Amount: calculated.pph21Amount,
+        terCategory: calculated.terCategory,
+        terRate: calculated.terRate,
+        snapshot: calculated.snapshot as Prisma.InputJsonValue,
         lines: {
-          create: linesData.map((l) => ({
+          create: calculated.lines.map((l) => ({
             componentId: l.componentId,
+            code: l.code,
             label: l.label,
             type: l.type,
+            section: l.section,
+            sortOrder: l.sortOrder,
+            isPinned: l.isPinned,
+            taxTreatment: l.taxTreatment,
             amount: l.amount,
           })),
         },
@@ -1292,10 +1040,11 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
         hoursAdjusted,
         hoursAdjustmentNote,
         hourlyRate: effectiveHourlyRate,
-        grossAmount,
-        netAmount,
-        taxableGross,
-        pph21Amount: pph21,
+        grossAmount: calculated.grossAmount,
+        cashEarningsAmount: calculated.cashEarningsAmount,
+        netAmount: calculated.netAmount,
+        taxableGross: calculated.taxableGross,
+        pph21Amount: calculated.pph21Amount,
         timesheetKey: finalTimesheetKey,
       },
       ip: input.actor.ip,

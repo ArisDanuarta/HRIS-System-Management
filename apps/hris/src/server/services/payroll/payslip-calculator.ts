@@ -183,12 +183,16 @@ function getPeriodBounds(year: number, month: number) {
 }
 
 function isEffectiveInPeriod(
-  effectiveFrom: Date,
-  effectiveTo: Date | null,
+  effectiveFrom: Date | string | null | undefined,
+  effectiveTo: Date | string | null | undefined,
   periodStart: Date,
   periodEnd: Date,
 ): boolean {
-  return effectiveFrom <= periodEnd && (effectiveTo === null || effectiveTo >= periodStart);
+  const start = effectiveFrom ? new Date(effectiveFrom) : null;
+  const end = effectiveTo ? new Date(effectiveTo) : null;
+  if (start && start > periodEnd) return false;
+  if (end && end < periodStart) return false;
+  return true;
 }
 
 /**
