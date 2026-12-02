@@ -485,6 +485,7 @@ export function buildSamplePayslipDocumentData(
     terCategory: "TER_A",
     terRate: 0.0175,
     wageType: "MONTHLY",
+    snapshot: { version: 2 },
     employee: {
       fullName: "Nama Pegawai Contoh",
       employeeNo: "PSPK-000",

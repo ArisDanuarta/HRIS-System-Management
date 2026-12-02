@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   Network,
   Award,
+  Percent,
 } from "lucide-react";
 import {
   OrganizationManagement,
@@ -51,6 +52,7 @@ export type TataKelolaTab =
   | "saldo-cuti"
   // Group 3: Penggajian (Payroll)
   | "payroll-komponen"
+  | "payroll-tarif"
   | "bank-pengirim"
   | "kop-dokumen"
   // Alias untuk kompatibilitas tautan lama
@@ -93,7 +95,7 @@ const normalizeTab = (raw: string | null): TataKelolaTab => {
   if (raw === "jadwal-cuti") return "jenis-cuti";
   if (raw === "dokumen-bank") return "bank-pengirim";
   if (raw === "komponen") return "payroll-komponen";
-  if (raw === "payroll-settings") return "kop-dokumen";
+  if (raw === "payroll-settings" || raw === "tarif-bpjs") return "payroll-tarif";
 
   const validTabs: TataKelolaTab[] = [
     "organisasi",
@@ -104,6 +106,7 @@ const normalizeTab = (raw: string | null): TataKelolaTab => {
     "hari-libur",
     "saldo-cuti",
     "payroll-komponen",
+    "payroll-tarif",
     "bank-pengirim",
     "kop-dokumen",
   ];
@@ -208,6 +211,12 @@ export function TataKelolaView({
           label: "Komponen Gaji",
           icon: Receipt,
           badge: String(salaryComponents.length),
+        },
+        {
+          id: "payroll-tarif" as TataKelolaTab,
+          label: "Tarif BPJS & JKK",
+          icon: Percent,
+          badge: String(statutoryRates.length),
         },
         {
           id: "bank-pengirim" as TataKelolaTab,
@@ -539,6 +548,19 @@ export function TataKelolaView({
           {activeTab === "payroll-komponen" && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <SalaryComponentsTable components={salaryComponents} isEmbedded={true} />
+            </div>
+          )}
+
+          {/* TAB 7b: TARIF BPJS & RISIKO JKK */}
+          {activeTab === "payroll-tarif" && (
+            <div className="space-y-6 animate-in fade-in duration-200">
+              <PayrollSettingsView
+                initialSettings={payrollSettings}
+                statutoryRates={statutoryRates}
+                isEmbedded={true}
+                activeSubTab="rates"
+                hideSubNav={true}
+              />
             </div>
           )}
 

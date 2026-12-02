@@ -17,6 +17,7 @@ import {
   ArrowLeft,
   RefreshCw,
   Sparkles,
+  Percent,
 } from "lucide-react";
 import { PayrollSettingsData } from "@/server/queries/payroll-settings.queries";
 import {
@@ -41,11 +42,32 @@ export interface StatutoryRateItem {
   sourceRef: string | null;
 }
 
+const PROGRAM_LABELS: Record<string, string> = {
+  BPJS_KES: "BPJS Kesehatan",
+  JHT: "JHT (Jaminan Hari Tua)",
+  JP: "JP (Jaminan Pensiun)",
+  JKK: "JKK (Kecelakaan Kerja)",
+  JKM: "JKM (Jaminan Kematian)",
+};
+
+const PARTY_LABELS: Record<string, string> = {
+  EMPLOYER: "Yayasan",
+  EMPLOYEE: "Pegawai",
+};
+
+const RISK_CLASS_LABELS: Record<string, string> = {
+  VERY_LOW: "Sangat Rendah",
+  LOW: "Rendah",
+  MEDIUM: "Sedang",
+  HIGH: "Tinggi",
+  VERY_HIGH: "Sangat Tinggi",
+};
+
 interface PayrollSettingsViewProps {
   initialSettings: PayrollSettingsData;
   statutoryRates?: StatutoryRateItem[];
   isEmbedded?: boolean;
-  activeSubTab?: "bank" | "document";
+  activeSubTab?: "bank" | "document" | "rates";
   hideSubNav?: boolean;
 }
 
@@ -96,7 +118,9 @@ export function PayrollSettingsView({
   activeSubTab,
   hideSubNav = false,
 }: PayrollSettingsViewProps) {
-  const [internalTab, setInternalTab] = useState<"bank" | "document">(activeSubTab || "bank");
+  const [internalTab, setInternalTab] = useState<"bank" | "document" | "rates">(
+    activeSubTab || "bank",
+  );
   const activeTab = hideSubNav && activeSubTab ? activeSubTab : internalTab;
   const setActiveTab = setInternalTab;
   const [isPending, startTransition] = useTransition();
@@ -350,32 +374,47 @@ export function PayrollSettingsView({
           >
             {hideSubNav && activeTab === "bank"
               ? "Rekening Bank Pengirim Gaji"
-              : hideSubNav && activeTab === "document"
-                ? "Kop Dokumen Resmi & Format Slip"
-                : "Pengaturan Penggajian & Dokumen Resmi"}
+              : hideSubNav && activeTab === "rates"
+                ? "Tarif BPJS, Batas Upah & Kelas JKK"
+                : hideSubNav && activeTab === "document"
+                  ? "Kop Dokumen Resmi & Format Slip"
+                  : "Pengaturan Penggajian & Dokumen Resmi"}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             {hideSubNav && activeTab === "bank"
               ? "Informasi rekening bank resmi operasional PSPK untuk penyaluran gaji dan pencatatan payroll."
-              : hideSubNav && activeTab === "document"
-                ? "Kustomisasi logo lembaga, alamat kop surat, gaya garis pemisah, dan format cetak slip gaji."
-                : "Konfigurasi rekening bank operasional penyalur gaji PSPK, identitas kop surat, logo, dan gaya dokumen cetak slip gaji."}
+              : hideSubNav && activeTab === "rates"
+                ? "Konfigurasi kelas risiko JKK lembaga dan tabel tarif serta batas upah BPJS berversi sesuai tanggal berlaku."
+                : hideSubNav && activeTab === "document"
+                  ? "Kustomisasi logo lembaga, alamat kop surat, gaya garis pemisah, dan format cetak slip gaji."
+                  : "Konfigurasi rekening bank operasional, tarif BPJS berversi, identitas kop surat, dan format cetak slip gaji."}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={isPending}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#102E50] text-white hover:bg-[#0c233d] transition-all text-xs font-bold shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-50"
-        >
-          {isPending ? (
-            <RefreshCw className="w-4 h-4 animate-spin text-[#F2AF3E]" />
-          ) : (
-            <Save className="w-4 h-4 text-[#F2AF3E]" />
+        <div className="flex flex-wrap items-center gap-2">
+          {activeTab === "document" && (
+            <a
+              href="#pratinjau-slip-a4"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-[#102E50] hover:bg-slate-50 transition-all text-xs font-bold shadow-xs"
+            >
+              <Eye className="w-4 h-4 text-slate-500" />
+              <span>Lihat Pratinjau A4</span>
+            </a>
           )}
-          <span>{isPending ? "Menyimpan..." : "Simpan Pengaturan"}</span>
-        </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={isPending}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#102E50] text-white hover:bg-[#0c233d] transition-all text-xs font-bold shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-50"
+          >
+            {isPending ? (
+              <RefreshCw className="w-4 h-4 animate-spin text-[#F2AF3E]" />
+            ) : (
+              <Save className="w-4 h-4 text-[#F2AF3E]" />
+            )}
+            <span>{isPending ? "Menyimpan..." : "Simpan Pengaturan"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Alert Status Banner */}
@@ -405,13 +444,11 @@ export function PayrollSettingsView({
         </div>
       )}
 
-      {/* Main 2-Column Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Form Settings (7 cols) */}
-        <div className="lg:col-span-7 flex flex-col gap-6">
+      {/* Full-Width Single-Column Form Stack */}
+      <div className="w-full flex flex-col gap-6">
           {/* Tab Navigation Segmented Control - Only shown when hideSubNav is false */}
           {!hideSubNav && (
-            <div className="flex p-1 bg-slate-100 rounded-xl border border-slate-200 w-full sm:w-fit">
+            <div className="flex flex-wrap p-1 bg-slate-100 rounded-xl border border-slate-200 w-full sm:w-fit gap-1">
               <button
                 type="button"
                 onClick={() => setActiveTab("bank")}
@@ -423,6 +460,18 @@ export function PayrollSettingsView({
               >
                 <Landmark className="w-4 h-4 text-emerald-600" />
                 <span>Rekening Bank Pengirim</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("rates")}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === "rates"
+                    ? "bg-white text-[#102E50] shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Percent className="w-4 h-4 text-blue-600" />
+                <span>Tarif BPJS & JKK</span>
               </button>
               <button
                 type="button"
@@ -792,201 +841,48 @@ export function PayrollSettingsView({
                 </p>
               </div>
 
-              {/* Opsi Slip Gaji & Aturan BPJS */}
-              <div className="space-y-3 pt-2 border-t border-slate-100">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      Kelas Risiko JKK Lembaga
-                    </label>
-                    <select
-                      value={jkkRiskClass}
-                      onChange={(e) =>
-                        setJkkRiskClass(
-                          e.target.value as
-                            | "VERY_LOW"
-                            | "LOW"
-                            | "MEDIUM"
-                            | "HIGH"
-                            | "VERY_HIGH",
-                        )
-                      }
-                      className="w-full text-xs font-medium px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
-                    >
-                      <option value="VERY_LOW">Sangat Rendah (0,24% — Pekerjaan Kantor)</option>
-                      <option value="LOW">Rendah (0,54%)</option>
-                      <option value="MEDIUM">Sedang (0,89%)</option>
-                      <option value="HIGH">Tinggi (1,27%)</option>
-                      <option value="VERY_HIGH">Sangat Tinggi (1,74%)</option>
-                    </select>
-                  </div>
-                  <div className="flex items-end pb-1">
-                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={showBankInfo}
-                        onChange={(e) => setShowBankInfo(e.target.checked)}
-                        className="w-4 h-4 rounded text-[#102E50] border-slate-300"
-                      />
-                      <span>Tampilkan Rekening Tujuan di Slip Gaji</span>
-                    </label>
-                  </div>
-                </div>
+              {/* Opsi Tampilan Slip Gaji */}
+              <div className="space-y-4 pt-3 border-t border-slate-100">
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer w-fit">
+                  <input
+                    type="checkbox"
+                    checked={showBankInfo}
+                    onChange={(e) => setShowBankInfo(e.target.checked)}
+                    className="w-4 h-4 rounded text-[#102E50] border-slate-300"
+                  />
+                  <span>Tampilkan Rekening Tujuan Pegawai di Slip Gaji</span>
+                </label>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 block">
                       Catatan Kaki BPJS Yayasan (Opsional)
                     </label>
                     <input
                       type="text"
                       value={bpjsFootnoteText}
                       onChange={(e) => setBpjsFootnoteText(e.target.value)}
-                      placeholder="Default: Premi BPJS porsi Yayasan dicatat..."
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                      placeholder="Bawaan: Premi BPJS porsi Yayasan dicatat pada pendapatan dan potongan..."
+                      className="w-full text-xs font-medium px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 block">
                       Catatan Kaki Pajak NETT (Opsional)
                     </label>
                     <input
                       type="text"
                       value={nettTaxFootnoteText}
                       onChange={(e) => setNettTaxFootnoteText(e.target.value)}
-                      placeholder="Default: Pajak PPh 21 ditanggung oleh Yayasan."
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                      placeholder="Bawaan: Pajak PPh 21 ditanggung oleh Yayasan."
+                      className="w-full text-xs font-medium px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Manajemen Tarif BPJS Berversi (StatutoryRate) */}
-              <div className="space-y-3 pt-3 border-t border-slate-100">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-xs font-bold text-[#102E50]">
-                      Tarif & Batas Upah BPJS Berversi
-                    </h4>
-                    <p className="text-[11px] text-slate-500">
-                      Dipakai otomatis saat kalkulasi payroll sesuai tanggal periode (mis. batas upah JP tiap Maret).
-                    </p>
-                  </div>
-                </div>
-
-                {statutoryRates.length > 0 && (
-                  <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-xl">
-                    <table className="w-full text-[11px] text-left">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0">
-                        <tr>
-                          <th className="py-1.5 px-2.5">Program</th>
-                          <th className="py-1.5 px-2.5">Pihak</th>
-                          <th className="py-1.5 px-2.5 text-right">Tarif</th>
-                          <th className="py-1.5 px-2.5 text-right">Batas Upah</th>
-                          <th className="py-1.5 px-2.5">Berlaku</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {statutoryRates.map((r) => (
-                          <tr key={r.id}>
-                            <td className="py-1.5 px-2.5 font-semibold text-[#102E50]">
-                              {r.program}
-                              {r.riskClass ? ` (${r.riskClass})` : ""}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-slate-600">{r.party}</td>
-                            <td className="py-1.5 px-2.5 text-right font-mono">
-                              {(r.rate * 100).toFixed(2).replace(/\.00$/, "")}%
-                            </td>
-                            <td className="py-1.5 px-2.5 text-right font-mono">
-                              {r.wageCap ? `Rp ${r.wageCap.toLocaleString("id-ID")}` : "Tanpa batas"}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-slate-500 font-mono">
-                              {r.effectiveFrom}
-                              {r.effectiveTo ? ` s/d ${r.effectiveTo}` : " — kini"}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                  <select
-                    value={rateProgram}
-                    onChange={(e) =>
-                      setRateProgram(
-                        e.target.value as "BPJS_KES" | "JHT" | "JP" | "JKK" | "JKM",
-                      )
-                    }
-                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white"
-                  >
-                    <option value="JP">JP</option>
-                    <option value="BPJS_KES">BPJS_KES</option>
-                    <option value="JHT">JHT</option>
-                    <option value="JKK">JKK</option>
-                    <option value="JKM">JKM</option>
-                  </select>
-                  <select
-                    value={rateParty}
-                    onChange={(e) => setRateParty(e.target.value as "EMPLOYER" | "EMPLOYEE")}
-                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white"
-                  >
-                    <option value="EMPLOYEE">Karyawan</option>
-                    <option value="EMPLOYER">Yayasan</option>
-                  </select>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={ratePercent}
-                    onChange={(e) => setRatePercent(e.target.value)}
-                    placeholder="Tarif (%)"
-                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
-                  />
-                  <input
-                    type="number"
-                    value={rateWageCap}
-                    onChange={(e) => setRateWageCap(e.target.value)}
-                    placeholder="Batas Rp (opsional)"
-                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
-                  />
-                  <input
-                    type="date"
-                    value={rateEffectiveFrom}
-                    onChange={(e) => setRateEffectiveFrom(e.target.value)}
-                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
-                  />
-                  <button
-                    type="button"
-                    disabled={isSavingRate}
-                    onClick={() => {
-                      setStatusMessage(null);
-                      startSavingRate(async () => {
-                        const res = await createStatutoryRateAction({
-                          program: rateProgram,
-                          party: rateParty,
-                          ratePercent: Number(ratePercent) || 0,
-                          wageCap: rateWageCap ? Number(rateWageCap) : null,
-                          effectiveFrom: rateEffectiveFrom,
-                          note: rateNote || null,
-                        });
-                        if (res.ok) {
-                          setStatusMessage({ type: "success", text: res.message });
-                          setRateNote("");
-                        } else {
-                          setStatusMessage({ type: "error", text: res.error });
-                        }
-                      });
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#102E50] text-white text-[11px] font-semibold hover:bg-[#0c233d] cursor-pointer disabled:opacity-50"
-                  >
-                    {isSavingRate ? "..." : "+ Tarif"}
-                  </button>
-                </div>
-              </div>
-
               {/* Teks Disclaimer Legalitas */}
-              <div className="space-y-1.5 pt-2 border-t border-slate-100">
+              <div className="space-y-1.5 pt-3 border-t border-slate-100">
                 <label className="text-xs font-bold text-slate-700 block">
                   Teks Disclaimer / Catatan Kaki Legalitas <span className="text-rose-500">*</span>
                 </label>
@@ -995,8 +891,237 @@ export function PayrollSettingsView({
                   value={disclaimerText}
                   onChange={(e) => setDisclaimerText(e.target.value)}
                   placeholder="Teks pernyataan keabsahan dokumen elektronik..."
-                  className="w-full text-xs font-medium px-3.5 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                  className="w-full text-xs font-medium px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
                 />
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: TARIF BPJS, BATAS UPAH & KELAS RISIKO JKK */}
+          {activeTab === "rates" && (
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs flex flex-col gap-6 animate-in fade-in duration-150">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center">
+                    <Percent className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 font-serif">
+                      Kelas Risiko JKK & Tarif BPJS Berversi
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Referensi tarif dan batas upah BPJS yang dipakai otomatis saat kalkulasi payroll sesuai tanggal periode.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Kelas Risiko JKK Lembaga */}
+              <div className="max-w-md space-y-1.5">
+                <label className="text-xs font-bold text-slate-700 block">
+                  Kelas Risiko JKK Lembaga
+                </label>
+                <select
+                  value={jkkRiskClass}
+                  onChange={(e) =>
+                    setJkkRiskClass(
+                      e.target.value as
+                        | "VERY_LOW"
+                        | "LOW"
+                        | "MEDIUM"
+                        | "HIGH"
+                        | "VERY_HIGH",
+                    )
+                  }
+                  className="w-full text-xs font-medium px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                >
+                  <option value="VERY_LOW">Sangat Rendah (0,24% — Pekerjaan Kantor)</option>
+                  <option value="LOW">Rendah (0,54%)</option>
+                  <option value="MEDIUM">Sedang (0,89%)</option>
+                  <option value="HIGH">Tinggi (1,27%)</option>
+                  <option value="VERY_HIGH">Sangat Tinggi (1,74%)</option>
+                </select>
+                <p className="text-[11px] text-slate-500">
+                  Klik <strong>Simpan Pengaturan</strong> jika Anda mengubah kelas risiko JKK lembaga.
+                </p>
+              </div>
+
+              {/* Daftar Tarif & Batas Upah BPJS Berversi */}
+              <div className="space-y-3 pt-4 border-t border-slate-100">
+                <div>
+                  <h4 className="text-xs font-bold text-[#102E50]">
+                    Daftar Tarif & Batas Upah BPJS Berversi
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Perubahan batas upah berkala (misalnya batas upah Jaminan Pensiun setiap Maret) dapat ditambahkan sebagai baris versi baru tanpa menimpa riwayat periode lama.
+                  </p>
+                </div>
+
+                {statutoryRates.length > 0 ? (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <tr>
+                          <th className="py-2.5 px-3.5 font-semibold whitespace-nowrap">Program</th>
+                          <th className="py-2.5 px-3.5 font-semibold whitespace-nowrap">Ditanggung</th>
+                          <th className="py-2.5 px-3.5 font-semibold text-right whitespace-nowrap">Tarif</th>
+                          <th className="py-2.5 px-3.5 font-semibold text-right whitespace-nowrap">Batas Upah</th>
+                          <th className="py-2.5 px-3.5 font-semibold whitespace-nowrap">Masa Berlaku</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {statutoryRates.map((r) => (
+                          <tr key={r.id} className="hover:bg-slate-50/60">
+                            <td className="py-2.5 px-3.5 font-semibold text-[#102E50] whitespace-nowrap">
+                              {PROGRAM_LABELS[r.program] ?? r.program}
+                              {r.riskClass
+                                ? ` (${RISK_CLASS_LABELS[r.riskClass] ?? r.riskClass})`
+                                : ""}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-slate-700 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                  r.party === "EMPLOYER"
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "bg-amber-50 text-amber-800"
+                                }`}
+                              >
+                                {PARTY_LABELS[r.party] ?? r.party}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-mono tabular-nums whitespace-nowrap text-slate-800">
+                              {(r.rate * 100).toFixed(2).replace(/\.00$/, "")}%
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-mono tabular-nums whitespace-nowrap text-slate-800">
+                              {r.wageCap ? `Rp ${r.wageCap.toLocaleString("id-ID")}` : "Tanpa batas"}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-slate-600 font-mono tabular-nums whitespace-nowrap">
+                              {r.effectiveFrom}
+                              {r.effectiveTo ? ` s/d ${r.effectiveTo}` : " — kini"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+                    Belum ada baris tarif BPJS tercatat. Tambahkan tarif di bawah.
+                  </p>
+                )}
+
+                {/* Form Tambah Versi Tarif Baru */}
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                  <div className="text-xs font-bold text-[#102E50]">
+                    Tambah Versi Tarif / Batas Upah Baru
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Program BPJS
+                      </label>
+                      <select
+                        value={rateProgram}
+                        onChange={(e) =>
+                          setRateProgram(
+                            e.target.value as "BPJS_KES" | "JHT" | "JP" | "JKK" | "JKM",
+                          )
+                        }
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                      >
+                        <option value="JP">JP (Jaminan Pensiun)</option>
+                        <option value="BPJS_KES">BPJS Kesehatan</option>
+                        <option value="JHT">JHT (Jaminan Hari Tua)</option>
+                        <option value="JKK">JKK (Kecelakaan Kerja)</option>
+                        <option value="JKM">JKM (Jaminan Kematian)</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Ditanggung Oleh
+                      </label>
+                      <select
+                        value={rateParty}
+                        onChange={(e) => setRateParty(e.target.value as "EMPLOYER" | "EMPLOYEE")}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                      >
+                        <option value="EMPLOYEE">Pegawai</option>
+                        <option value="EMPLOYER">Yayasan</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Tarif (%)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={ratePercent}
+                        onChange={(e) => setRatePercent(e.target.value)}
+                        placeholder="1"
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Batas Upah (Rp, opsional)
+                      </label>
+                      <input
+                        type="number"
+                        value={rateWageCap}
+                        onChange={(e) => setRateWageCap(e.target.value)}
+                        placeholder="Contoh: 10547400"
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Berlaku Mulai
+                      </label>
+                      <input
+                        type="date"
+                        value={rateEffectiveFrom}
+                        onChange={(e) => setRateEffectiveFrom(e.target.value)}
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <input
+                      type="text"
+                      value={rateNote}
+                      onChange={(e) => setRateNote(e.target.value)}
+                      placeholder="Catatan dasar hukum / nomor surat edaran BPJS (opsional)"
+                      className="flex-1 text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSavingRate}
+                      onClick={() => {
+                        setStatusMessage(null);
+                        startSavingRate(async () => {
+                          const res = await createStatutoryRateAction({
+                            program: rateProgram,
+                            party: rateParty,
+                            ratePercent: Number(ratePercent) || 0,
+                            wageCap: rateWageCap ? Number(rateWageCap) : null,
+                            effectiveFrom: rateEffectiveFrom,
+                            note: rateNote || null,
+                          });
+                          if (res.ok) {
+                            setStatusMessage({ type: "success", text: res.message });
+                            setRateNote("");
+                          } else {
+                            setStatusMessage({ type: "error", text: res.error });
+                          }
+                        });
+                      }}
+                      className="px-4 py-2 rounded-lg bg-[#102E50] text-white text-xs font-bold hover:bg-[#0c233d] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {isSavingRate ? "Menyimpan..." : "+ Tambah Tarif Baru"}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -1017,12 +1142,11 @@ export function PayrollSettingsView({
               <span>{isPending ? "Menyimpan Perubahan..." : "Simpan Pengaturan"}</span>
             </button>
           </div>
-        </div>
 
-        {/* Right Column: Interactive Live Preview (5 cols) */}
-        <div className="lg:col-span-5">
-          <PayrollDocumentPreview settings={previewSettings} />
-        </div>
+          {/* Interactive Live Preview - Full Width below Document Settings */}
+          {activeTab === "document" && (
+            <PayrollDocumentPreview settings={previewSettings} />
+          )}
       </div>
     </div>
   );

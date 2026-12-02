@@ -28,28 +28,32 @@ export function PayrollDocumentPreview({ settings }: PayrollDocumentPreviewProps
     borderStyle: settings.borderStyle || "NAVY_SOLID",
     disclaimerText:
       settings.disclaimerText ||
-      "Dokumen ini diterbitkan secara elektronik oleh Divisi SDM & Keuangan Pusat Studi Pendidikan dan Kebijakan (PSPK). Sah tanpa tanda tangan basah.",
-    authorizedSignerName: settings.authorizedSignerName || null,
-    authorizedSignerTitle: settings.authorizedSignerTitle || null,
-    signatureUrl: settings.signatureUrl || null,
-    stampUrl: settings.stampUrl || null,
+      "Dokumen ini diterbitkan secara elektronik oleh Divisi SDM & Keuangan Pusat Studi Pendidikan dan Kebijakan (PSPK). Sah tanpa tanda tangan basah maupun stempel.",
+    authorizedSignerName: null,
+    authorizedSignerTitle: null,
+    signatureUrl: null,
+    stampUrl: null,
     showBankInfo: settings.showBankInfo ?? true,
     bpjsFootnoteText: settings.bpjsFootnoteText ?? null,
     nettTaxFootnoteText: settings.nettTaxFootnoteText ?? null,
   });
 
   return (
-    <div className="sticky top-6 flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
+    <div id="pratinjau-slip-a4" className="flex flex-col gap-3 w-full">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-bold text-[#102E50] uppercase tracking-wider">
           <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span>Pratinjau Slip Gaji A4</span>
+          <span>Pratinjau Slip Gaji (A4)</span>
         </div>
-        <span className="text-[11px] text-slate-400">Data Contoh Netral • Real-Time</span>
+        <span className="text-[11px] text-slate-500">
+          Data Contoh Netral • Pembaruan Real-Time
+        </span>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-300 shadow-md overflow-hidden select-none">
-        <PayslipDocument data={sampleData} compact={true} />
+      <div className="w-full overflow-x-auto rounded-2xl border border-slate-200 bg-slate-100/80 p-3 sm:p-5">
+        <div className="min-w-[660px] max-w-[780px] mx-auto bg-white border border-slate-300 shadow-sm">
+          <PayslipDocument data={sampleData} compact={false} />
+        </div>
       </div>
     </div>
   );
