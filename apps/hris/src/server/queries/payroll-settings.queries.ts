@@ -24,6 +24,10 @@ export interface PayrollSettingsData {
   signatureUrl: string | null;
   stampKey: string | null;
   stampUrl: string | null;
+  jkkRiskClass: string;
+  showBankInfo: boolean;
+  bpjsFootnoteText: string | null;
+  nettTaxFootnoteText: string | null;
   isDefault: boolean;
   updatedAt: string;
 }
@@ -46,6 +50,10 @@ export type PayrollSettingRecord = {
   authorizedSignerTitle: string | null;
   signatureKey: string | null;
   stampKey: string | null;
+  jkkRiskClass: string;
+  showBankInfo: boolean;
+  bpjsFootnoteText: string | null;
+  nettTaxFootnoteText: string | null;
   isDefault: boolean;
   updatedByUserId: string | null;
   createdAt: Date;
@@ -148,6 +156,10 @@ export async function getPayrollSettings(): Promise<PayrollSettingsData> {
     signatureUrl,
     stampKey: setting.stampKey,
     stampUrl,
+    jkkRiskClass: setting.jkkRiskClass || "VERY_LOW",
+    showBankInfo: setting.showBankInfo ?? true,
+    bpjsFootnoteText: setting.bpjsFootnoteText ?? null,
+    nettTaxFootnoteText: setting.nettTaxFootnoteText ?? null,
     isDefault: setting.isDefault,
     updatedAt: setting.updatedAt.toISOString(),
   };

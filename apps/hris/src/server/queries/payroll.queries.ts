@@ -344,7 +344,6 @@ export async function getPayrollPeriodById(periodId: string) {
     totalDeduction,
     totalNet,
     institutionSettings,
-    totalNet,
     payslips: formattedPayslips,
     timesheetValidation,
   };
