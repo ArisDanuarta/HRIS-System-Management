@@ -16,6 +16,7 @@ import {
 import { useEmployeeForm } from "../employee-form.context";
 import { formatRupiah, formatDate } from "@pspk/shared";
 import { StatusBadge } from "../../status-badge";
+import { buildFormCompensationPreview } from "../compensation-simulation";
 
 export function Step5ReviewConfirm() {
   const {
@@ -28,6 +29,11 @@ export function Step5ReviewConfirm() {
     employmentTypesList,
     workLocations,
     legalEntities,
+    masterSalaryComponents,
+    grades,
+    statutoryRates,
+    jkkRiskClass,
+    dynamicSalaryComponents,
     goToStep,
     familyMembers,
     educations,
@@ -54,14 +60,32 @@ export function Step5ReviewConfirm() {
   const selectedLocation = workLocations.find((l) => l.id === formData.workLocationId);
   const selectedEntity = legalEntities.find((e) => e.id === formData.legalEntityId);
 
+  const appliesBpjs =
+    selectedEmpType?.appliesBpjs ?? formData.employmentType !== "PART_TIME_PROJECT";
+  const resolvedGrade = formData.gradeOverrideId
+    ? grades.find((g) => g.id === formData.gradeOverrideId) || selectedPos?.grade || null
+    : selectedPos?.grade || null;
+
   const baseSalaryNum =
     formData.wageType === "HOURLY" ? 0 : Number(formData.baseSalary) || 0;
-  const posAllowance = Number(formData.allowancePosition) || 0;
-  const transAllowance = Number(formData.allowanceTransport) || 0;
-  const commAllowance = Number(formData.allowanceCommunication) || 0;
-  const otherAllowance = Number(formData.allowanceOther) || 0;
-  const totalAllowances = posAllowance + transAllowance + commAllowance + otherAllowance;
-  const totalGross = baseSalaryNum + totalAllowances;
+
+  const preview = buildFormCompensationPreview({
+    wageType: formData.wageType,
+    baseSalary: baseSalaryNum,
+    hourlyRate: Number(formData.hourlyRate) || 0,
+    appliesBpjs,
+    ptkpStatus: formData.ptkpStatus,
+    taxMethod: formData.taxMethod,
+    dynamicSalaryComponents,
+    masterSalaryComponents,
+    statutoryRates,
+    jkkRiskClass,
+  });
+
+  const compNameById = new Map(masterSalaryComponents.map((c) => [c.id, c]));
+  const activeExtraComps = dynamicSalaryComponents.filter(
+    (r) => r.componentId && Number(r.amount) > 0,
+  );
 
   // Documents checklist across all 4 domains
   const docsList = [
@@ -427,23 +451,30 @@ export function Step5ReviewConfirm() {
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
               <div className="flex flex-col">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Total Kompensasi Bruto
+                  Penghasilan Tunai / Bulan
                 </span>
                 <span className="text-base font-bold font-mono text-[#102E50]">
-                  {formatRupiah(totalGross)}
+                  {formatRupiah(preview.cashEarnings)}
                 </span>
               </div>
               <div className="text-right">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Metode Pajak
+                  Pajak & Status BPJS
                 </span>
                 <span className="font-semibold text-slate-800">
-                  {formData.ptkpStatus.replace("_", "/")} · {formData.taxMethod}
+                  {formData.ptkpStatus.replace("_", "/")} · {formData.taxMethod} ·{" "}
+                  {appliesBpjs ? "BPJS Aktif" : "Non-BPJS"}
                 </span>
               </div>
             </div>
 
             <div className="divide-y divide-slate-100">
+              <div className="py-1.5 flex items-center justify-between">
+                <span className="text-slate-500">Grade Jabatan:</span>
+                <span className="font-semibold text-slate-900">
+                  {resolvedGrade ? `${resolvedGrade.code} - ${resolvedGrade.name}` : "—"}
+                </span>
+              </div>
               <div className="py-1.5 flex items-center justify-between">
                 <span className="text-slate-500">Gaji Pokok / Upah:</span>
                 <span className="font-semibold font-mono text-slate-900">
@@ -453,11 +484,36 @@ export function Step5ReviewConfirm() {
                 </span>
               </div>
               <div className="py-1.5 flex items-center justify-between">
-                <span className="text-slate-500">Total Tunjangan Bulanan:</span>
+                <span className="text-slate-500">Komponen Tunjangan/Potongan:</span>
                 <span className="font-semibold font-mono text-emerald-700">
-                  + {formatRupiah(totalAllowances)}
+                  {activeExtraComps.length > 0
+                    ? `${activeExtraComps.length} item (${formatRupiah(preview.allowancesAndExtras)})`
+                    : formatRupiah(preview.allowancesAndExtras)}
                 </span>
               </div>
+              {activeExtraComps.length > 0 && (
+                <div className="py-1.5 flex flex-col gap-1 bg-slate-50/70 px-2 rounded">
+                  {activeExtraComps.map((r, idx) => {
+                    const comp = compNameById.get(r.componentId);
+                    return (
+                      <div key={r.id || idx} className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-600">
+                          • {comp?.name || "Komponen"} {r.note ? `(${r.note})` : ""}
+                        </span>
+                        <span
+                          className={`font-mono font-medium ${
+                            comp?.type === "DEDUCTION" ? "text-rose-700" : "text-slate-800"
+                          }`}
+                        >
+                          {r.valueType === "PERCENT"
+                            ? `${r.amount}%`
+                            : formatRupiah(Number(r.amount) || 0)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="py-1.5 flex items-center justify-between">
                 <span className="text-slate-500">Nomor NPWP:</span>
                 <span className="font-semibold font-mono text-slate-800">{formData.npwp || "—"}</span>
@@ -471,7 +527,7 @@ export function Step5ReviewConfirm() {
               <div className="py-1.5 flex items-center justify-between">
                 <span className="text-slate-500">Bank & Rekening Payroll:</span>
                 <span className="font-semibold text-slate-800">
-                  {formData.bankName || "Mandiri"}{" "}
+                  {formData.bankName || "—"}{" "}
                   {formData.bankAccount && `(${formData.bankAccount})`}
                 </span>
               </div>

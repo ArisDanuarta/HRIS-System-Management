@@ -444,6 +444,83 @@ export function EmployeeFormProvider({
     [markDirty],
   );
 
+  // Dynamic salary components state (unified between Create/Edit wizard and Detail Pegawai)
+  const [dynamicSalaryComponents, setDynamicSalaryComponents] = useState<DynamicSalaryComponentRow[]>(
+    () =>
+      (initialData?.salaryComponents || []).map((sc) => ({
+        id: sc.id,
+        componentId: sc.componentId,
+        valueType: (sc.valueType as "AMOUNT" | "PERCENT") || "AMOUNT",
+        amount: sc.amount,
+        effectiveFrom:
+          sc.effectiveFrom ||
+          (initialActiveContract?.startDate
+            ? toDateString(initialActiveContract.startDate)
+            : toDateString(new Date())),
+        effectiveTo: sc.effectiveTo || "",
+        note: sc.note || "",
+      })),
+  );
+
+  const setPinnedComponentAmount = useCallback(
+    (componentId: string, amountStr: string, noteVal?: string) => {
+      markDirty("kompensasi");
+      setDynamicSalaryComponents((prev) => {
+        const idx = prev.findIndex((r) => r.componentId === componentId);
+        const parsedAmount = amountStr === "" ? "" : Number(amountStr);
+        if (idx >= 0) {
+          const next = [...prev];
+          const existing = next[idx]!;
+          next[idx] = {
+            ...existing,
+            valueType: "AMOUNT",
+            amount: parsedAmount,
+            note: noteVal !== undefined ? noteVal : existing.note,
+          };
+          return next;
+        }
+        return [
+          ...prev,
+          {
+            componentId,
+            valueType: "AMOUNT",
+            amount: parsedAmount,
+            effectiveFrom: formData.contractStartDate || toDateString(new Date()),
+            effectiveTo: "",
+            note: noteVal ?? "",
+          },
+        ];
+      });
+    },
+    [formData.contractStartDate, markDirty],
+  );
+
+  const addDynamicSalaryComponentRow = useCallback(
+    (row: DynamicSalaryComponentRow) => {
+      markDirty("kompensasi");
+      setDynamicSalaryComponents((prev) => [...prev, row]);
+    },
+    [markDirty],
+  );
+
+  const updateDynamicSalaryComponentRow = useCallback(
+    (index: number, patch: Partial<DynamicSalaryComponentRow>) => {
+      markDirty("kompensasi");
+      setDynamicSalaryComponents((prev) =>
+        prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
+      );
+    },
+    [markDirty],
+  );
+
+  const removeDynamicSalaryComponentRow = useCallback(
+    (index: number) => {
+      markDirty("kompensasi");
+      setDynamicSalaryComponents((prev) => prev.filter((_, idx) => idx !== index));
+    },
+    [markDirty],
+  );
+
   // Address states
   const initialKtp = initialData?.addresses?.find((a) => a.type === "KTP");
   const initialDomicile = initialData?.addresses?.find((a) => a.type === "DOMICILE");
@@ -1092,11 +1169,24 @@ export function EmployeeFormProvider({
         contractStartDate: baseContractStart,
         contractEndDate: formData.contractEndDate || undefined,
         baseSalary: formData.wageType === "HOURLY" ? 0 : Number(formData.baseSalary) || 0,
+        gradeOverrideId: formData.gradeOverrideId || null,
         allowancePosition: Number(formData.allowancePosition) || 0,
         allowanceTransport: Number(formData.allowanceTransport) || 0,
         allowanceCommunication: Number(formData.allowanceCommunication) || 0,
         allowanceOther: Number(formData.allowanceOther) || 0,
         allowanceOtherNote: formData.allowanceOtherNote?.trim() || undefined,
+        dynamicSalaryComponents: dynamicSalaryComponents
+          .filter((row) => row.componentId && Number(row.amount) > 0)
+          .map((row) => ({
+            ...(row.id ? { id: row.id } : {}),
+            componentId: row.componentId,
+            valueType: row.valueType,
+            amount: Number(row.amount) || 0,
+            effectiveFrom: row.effectiveFrom || baseContractStart,
+            effectiveTo: row.effectiveTo || null,
+            note: row.note.trim() || null,
+          })),
+        syncSalaryComponents: true,
         contractNumber: formData.contractNumber.trim() || undefined,
         contractDocumentKey: effectiveContractDocumentKey,
         contractNotes: formData.contractNotes.trim() || undefined,
@@ -1426,11 +1516,24 @@ export function EmployeeFormProvider({
         contractStartDate: formData.contractStartDate,
         contractEndDate: formData.contractEndDate || undefined,
         baseSalary: formData.wageType === "HOURLY" ? 0 : Number(formData.baseSalary) || 0,
+        gradeOverrideId: formData.gradeOverrideId || null,
         allowancePosition: Number(formData.allowancePosition) || 0,
         allowanceTransport: Number(formData.allowanceTransport) || 0,
         allowanceCommunication: Number(formData.allowanceCommunication) || 0,
         allowanceOther: Number(formData.allowanceOther) || 0,
         allowanceOtherNote: formData.allowanceOtherNote?.trim() || undefined,
+        dynamicSalaryComponents: dynamicSalaryComponents
+          .filter((row) => row.componentId && Number(row.amount) > 0)
+          .map((row) => ({
+            ...(row.id ? { id: row.id } : {}),
+            componentId: row.componentId,
+            valueType: row.valueType,
+            amount: Number(row.amount) || 0,
+            effectiveFrom: row.effectiveFrom || formData.contractStartDate,
+            effectiveTo: row.effectiveTo || null,
+            note: row.note.trim() || null,
+          })),
+        syncSalaryComponents: dirtyCategories.has("kompensasi"),
         contractNumber: formData.contractNumber.trim() || undefined,
         contractDocumentKey: effectiveContractDocumentKey,
         contractNotes: formData.contractNotes.trim() || undefined,
@@ -1735,6 +1838,17 @@ export function EmployeeFormProvider({
         setEmploymentTypesList,
         workLocations,
         legalEntities,
+        initialData,
+        masterSalaryComponents,
+        grades,
+        statutoryRates,
+        jkkRiskClass,
+
+        dynamicSalaryComponents,
+        setPinnedComponentAmount,
+        addDynamicSalaryComponentRow,
+        updateDynamicSalaryComponentRow,
+        removeDynamicSalaryComponentRow,
 
         dirtyCategories,
         isDirty,

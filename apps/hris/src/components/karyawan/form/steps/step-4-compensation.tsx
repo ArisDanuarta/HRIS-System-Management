@@ -1,18 +1,28 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Receipt,
   CreditCard,
   Calculator,
   HeartPulse,
+  Plus,
+  Trash2,
+  Award,
+  ShieldCheck,
+  ExternalLink,
 } from "lucide-react";
 import { useEmployeeForm } from "../employee-form.context";
 import { FormSection } from "../../components/FormSection";
 import { DocumentUploadCard } from "../../components/DocumentUploadCard";
-import { formatRupiah } from "@pspk/shared";
+import { formatRupiah, toDateString } from "@pspk/shared";
 import { getPtkpExplanation } from "@/lib/tax-explanation";
 import { PtkpStatus, TaxMethod } from "@pspk/db";
+import {
+  buildFormCompensationPreview,
+  filterEmployeeAssignableComponents,
+} from "../compensation-simulation";
 
 interface Step4CompensationProps {
   /** Menampilkan seluruh bagian (wizard tambah) atau bagian spesifik di form edit. */
@@ -23,8 +33,21 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
   const showCompensation = section === "all" || section === "kompensasi";
   const showTaxAndBank = section === "all" || section === "pajak_bank";
   const {
+    mode,
+    initialData,
     formData,
     updateField,
+    departments,
+    employmentTypesList,
+    masterSalaryComponents,
+    grades,
+    statutoryRates,
+    jkkRiskClass,
+    dynamicSalaryComponents,
+    setPinnedComponentAmount,
+    addDynamicSalaryComponentRow,
+    updateDynamicSalaryComponentRow,
+    removeDynamicSalaryComponentRow,
     docNpwp,
     setDocNpwp,
     docBankBook,
@@ -35,387 +58,770 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
     setDocBpjsTk,
   } = useEmployeeForm();
 
-  // Calculations
+  const [simulatedHours, setSimulatedHours] = useState<string>("80");
+
+  // Komponen yang boleh diinput ke pegawai (berdasarkan kategori non-otomatis)
+  const assignableComponents = useMemo(
+    () => filterEmployeeAssignableComponents(masterSalaryComponents),
+    [masterSalaryComponents],
+  );
+  const pinnedComponents = useMemo(
+    () => assignableComponents.filter((c) => c.isPinned),
+    [assignableComponents],
+  );
+  const pinnedIdSet = useMemo(
+    () => new Set(pinnedComponents.map((c) => c.id)),
+    [pinnedComponents],
+  );
+  const compById = useMemo(
+    () => new Map(assignableComponents.map((c) => [c.id, c])),
+    [assignableComponents],
+  );
+
+  // Indeks baris pada dynamicSalaryComponents yang dikelola di daftar dinamis (non-pinned, persen, atau bertanggal/multi-baris)
+  const pinnedRowCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of dynamicSalaryComponents) {
+      counts.set(r.componentId, (counts.get(r.componentId) || 0) + 1);
+    }
+    return counts;
+  }, [dynamicSalaryComponents]);
+
+  const extraRowEntries = useMemo(
+    () =>
+      dynamicSalaryComponents
+        .map((row, index) => ({ row, index }))
+        .filter(({ row }) => {
+          if (!pinnedIdSet.has(row.componentId)) return true;
+          const count = pinnedRowCounts.get(row.componentId) || 0;
+          return count > 1 || row.valueType === "PERCENT" || Boolean(row.effectiveTo);
+        }),
+    [dynamicSalaryComponents, pinnedIdSet, pinnedRowCounts],
+  );
+
+  const nonPinnedAssignable = useMemo(
+    () => assignableComponents.filter((c) => !c.isPinned),
+    [assignableComponents],
+  );
+
+  // Resolusi Jabatan -> Grade & Ikatan Kerja -> Status BPJS
+  const selectedDept = departments.find((d) => d.id === formData.currentDepartmentId);
+  const selectedPosition = selectedDept?.positions.find((p) => p.id === formData.currentPositionId);
+  const positionGrade = selectedPosition?.grade ?? null;
+  const activeGrade = formData.gradeOverrideId
+    ? grades.find((g) => g.id === formData.gradeOverrideId) || positionGrade
+    : positionGrade;
+
+  const selectedEmploymentType = employmentTypesList.find(
+    (t) => t.id === formData.employmentTypeId,
+  );
+  const appliesBpjs =
+    selectedEmploymentType?.appliesBpjs ?? formData.employmentType !== "PART_TIME_PROJECT";
+
   const baseSalaryNum =
     formData.wageType === "HOURLY" ? 0 : Number(formData.baseSalary) || 0;
-  const posAllowance = Number(formData.allowancePosition) || 0;
-  const transAllowance = Number(formData.allowanceTransport) || 0;
-  const commAllowance = Number(formData.allowanceCommunication) || 0;
-  const otherAllowance = Number(formData.allowanceOther) || 0;
 
-  const totalAllowances = posAllowance + transAllowance + commAllowance + otherAllowance;
-  const totalGrossMonthly = baseSalaryNum + totalAllowances;
-
-  // BPJS estimates
-  const estBpjsKes = Math.round(baseSalaryNum * 0.01);
-  const estBpjsTk = Math.round(baseSalaryNum * 0.02);
-  const totalDeductions = estBpjsKes + estBpjsTk;
-  const estThp = Math.max(0, totalGrossMonthly - totalDeductions);
+  // Simulasi sinkron dengan engine kalkulasi slip gaji
+  const preview = useMemo(
+    () =>
+      buildFormCompensationPreview({
+        wageType: formData.wageType,
+        baseSalary: baseSalaryNum,
+        hourlyRate: Number(formData.hourlyRate) || 0,
+        simulatedHours: Number(simulatedHours) || 0,
+        appliesBpjs,
+        ptkpStatus: formData.ptkpStatus,
+        taxMethod: formData.taxMethod,
+        dynamicSalaryComponents,
+        masterSalaryComponents,
+        statutoryRates,
+        jkkRiskClass,
+      }),
+    [
+      formData.wageType,
+      baseSalaryNum,
+      formData.hourlyRate,
+      simulatedHours,
+      appliesBpjs,
+      formData.ptkpStatus,
+      formData.taxMethod,
+      dynamicSalaryComponents,
+      masterSalaryComponents,
+      statutoryRates,
+      jkkRiskClass,
+    ],
+  );
 
   const ptkpInfo = getPtkpExplanation(formData.ptkpStatus);
 
+  const handleAddExtraComponent = () => {
+    const defaultComp = nonPinnedAssignable[0] || assignableComponents[0];
+    if (!defaultComp) return;
+    addDynamicSalaryComponentRow({
+      componentId: defaultComp.id,
+      valueType: defaultComp.calcType === "PERCENT_OF_BASE" ? "PERCENT" : "AMOUNT",
+      amount: defaultComp.defaultValue > 0 ? defaultComp.defaultValue : "",
+      effectiveFrom: formData.contractStartDate || toDateString(new Date()),
+      effectiveTo: "",
+      note: "",
+    });
+  };
+
   return (
     <div className="w-full flex flex-col gap-6 animate-in fade-in duration-200">
-      {/* 4.1 Struktur Kompensasi & Simulasi THP */}
+      {/* 4.1 Struktur Kompensasi, Grade, Komponen Dinamis & Simulasi THP */}
       {showCompensation && (
-      <FormSection
-        id="seksi-kompensasi"
-        title="4.1 Struktur Kompensasi, Tunjangan & Simulasi THP"
-        subtitle="Rincian gaji pokok, tunjangan jabatan/operasional, serta estimasi penerimaan bersih bulanan"
-        icon={Receipt}
-        defaultOpen={true}
-      >
-        <div className="flex flex-col gap-5">
-          {/* Main Compensation Inputs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
-            {formData.wageType === "HOURLY" ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="hourlyRate" className="font-bold text-slate-700">
-                  Tarif Upah Per Jam (Rp) <span className="text-[#A8281C]">*</span>
-                </label>
-                <input
-                  id="hourlyRate"
-                  type="number"
-                  value={formData.hourlyRate}
-                  onChange={(e) => updateField("hourlyRate", e.target.value)}
-                  placeholder="30000"
-                  className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-                />
+        <FormSection
+          id="seksi-kompensasi"
+          title="4.1 Struktur Kompensasi, Tunjangan & Simulasi Gaji"
+          subtitle="Gaji pokok, grade, tunjangan/potongan dari katalog lembaga, serta estimasi rincian slip gaji"
+          icon={Receipt}
+          defaultOpen={true}
+        >
+          <div className="flex flex-col gap-5">
+            {/* Strip Keterhubungan Otomatis: Grade Jabatan & Status BPJS */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#102E50]">
+                    <Award className="w-4 h-4 text-[#F2AF3E]" />
+                    Grade Pegawai
+                  </span>
+                  <span className="text-[10.5px] text-slate-500">
+                    Bawaan Jabatan:{" "}
+                    <strong>
+                      {positionGrade ? `${positionGrade.code} - ${positionGrade.name}` : "Belum diatur"}
+                    </strong>
+                  </span>
+                </div>
+                <select
+                  aria-label="Penyesuaian Grade Pegawai"
+                  value={formData.gradeOverrideId}
+                  onChange={(e) => updateField("gradeOverrideId", e.target.value)}
+                  className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20"
+                >
+                  <option value="">
+                    Ikuti Grade Jabatan ({positionGrade ? positionGrade.code : "Belum ada"})
+                  </option>
+                  {grades
+                    .filter((g) => g.isActive)
+                    .map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.code} - {g.name}
+                      </option>
+                    ))}
+                </select>
+                {activeGrade && (activeGrade.salaryMin || activeGrade.salaryMax) && (
+                  <p className="text-[10.5px] text-slate-500">
+                    Rentang acuan Grade: {activeGrade.salaryMin ? formatRupiah(activeGrade.salaryMin) : "—"} s.d.{" "}
+                    {activeGrade.salaryMax ? formatRupiah(activeGrade.salaryMax) : "—"}
+                  </p>
+                )}
               </div>
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="baseSalary" className="font-bold text-slate-700">
-                  Gaji Pokok Bulanan (Rp) <span className="text-[#A8281C]">*</span>
-                </label>
-                <input
-                  id="baseSalary"
-                  type="number"
-                  value={formData.baseSalary}
-                  onChange={(e) => updateField("baseSalary", e.target.value)}
-                  placeholder="8000000"
-                  className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-                />
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#102E50]">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    Status BPJS Otomatis
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      appliesBpjs
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : "bg-slate-200 text-slate-700 border-slate-300"
+                    }`}
+                  >
+                    {appliesBpjs ? "Ikut BPJS Otomatis" : "Non-BPJS"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  Mengikuti pengaturan ikatan kerja{" "}
+                  <strong>{selectedEmploymentType?.name || formData.employmentType}</strong>.
+                  {appliesBpjs
+                    ? " Iuran BPJS Kesehatan, JHT, JP, JKK, dan JKM dihitung otomatis saat penggajian dari tarif aktif lembaga."
+                    : " Pegawai ini tidak dikenai potongan maupun premi BPJS otomatis saat penggajian."}
+                </p>
               </div>
-            )}
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="allowancePosition" className="font-bold text-slate-700">
-                Tunjangan Jabatan (Rp)
-              </label>
-              <input
-                id="allowancePosition"
-                type="number"
-                value={formData.allowancePosition}
-                onChange={(e) => updateField("allowancePosition", e.target.value)}
-                placeholder="0"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="allowanceTransport" className="font-bold text-slate-700">
-                Tunjangan Transport (Rp)
-              </label>
-              <input
-                id="allowanceTransport"
-                type="number"
-                value={formData.allowanceTransport}
-                onChange={(e) => updateField("allowanceTransport", e.target.value)}
-                placeholder="0"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
+            {/* Upah Pokok + Komponen Pinned Utama */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+              {formData.wageType === "HOURLY" ? (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="hourlyRate" className="font-bold text-slate-700">
+                      Tarif Upah Per Jam (Rp) <span className="text-[#A8281C]">*</span>
+                    </label>
+                    <input
+                      id="hourlyRate"
+                      type="number"
+                      value={formData.hourlyRate}
+                      onChange={(e) => updateField("hourlyRate", e.target.value)}
+                      placeholder="30000"
+                      className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="simulatedHours" className="font-bold text-slate-600">
+                      Simulasi Jam Kerja/Bulan (Preview)
+                    </label>
+                    <input
+                      id="simulatedHours"
+                      type="number"
+                      min={0}
+                      value={simulatedHours}
+                      onChange={(e) => setSimulatedHours(e.target.value)}
+                      className="h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="baseSalary" className="font-bold text-slate-700">
+                    Gaji Pokok Bulanan (Rp) <span className="text-[#A8281C]">*</span>
+                  </label>
+                  <input
+                    id="baseSalary"
+                    type="number"
+                    min={0}
+                    value={formData.baseSalary}
+                    onChange={(e) => updateField("baseSalary", e.target.value)}
+                    placeholder="8000000"
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
+              )}
+
+              {/* Render Tunjangan Pokok dari Master (Tunjangan Jabatan, Komunikasi, Harian, Lainnya) */}
+              {pinnedComponents.map((comp) => {
+                const matchingRows = dynamicSalaryComponents.filter(
+                  (r) => r.componentId === comp.id,
+                );
+                const firstRow = matchingRows[0];
+                const isComplexInExtraList =
+                  matchingRows.length > 1 ||
+                  firstRow?.valueType === "PERCENT" ||
+                  Boolean(firstRow?.effectiveTo);
+
+                return (
+                  <div key={comp.id} className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <label htmlFor={`comp-${comp.id}`} className="font-bold text-slate-700 truncate">
+                        {comp.name} (Rp)
+                      </label>
+                      {comp.inBpjsBase && (
+                        <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                          Dasar BPJS
+                        </span>
+                      )}
+                    </div>
+                    {isComplexInExtraList ? (
+                      <div className="h-10 px-3 rounded-lg border border-amber-200 bg-amber-50 flex items-center text-[11px] font-medium text-amber-800">
+                        Diatur di daftar komponen dinamis di bawah
+                      </div>
+                    ) : (
+                      <input
+                        id={`comp-${comp.id}`}
+                        type="number"
+                        min={0}
+                        value={firstRow?.amount ?? ""}
+                        onChange={(e) => setPinnedComponentAmount(comp.id, e.target.value)}
+                        placeholder={
+                          comp.defaultValue > 0
+                            ? `Default Master: ${formatRupiah(comp.defaultValue)}`
+                            : "0"
+                        }
+                        className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="allowanceCommunication" className="font-bold text-slate-700">
-                Tunjangan Komunikasi (Rp)
-              </label>
-              <input
-                id="allowanceCommunication"
-                type="number"
-                value={formData.allowanceCommunication}
-                onChange={(e) => updateField("allowanceCommunication", e.target.value)}
-                placeholder="0"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
+            {/* Komponen Tambahan & Potongan Dinamis dari Katalog Master */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold text-[#102E50]">
+                    Tunjangan & Potongan Tambahan (Katalog Master)
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Tambahkan tunjangan atau potongan lain dari Master Komponen (mis. Transportasi, Bonus, atau Potongan Koperasi).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    href="/tata-kelola?tab=komponen"
+                    target="_blank"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:text-[#102E50] hover:bg-slate-50"
+                  >
+                    <span>Kelola Katalog</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={assignableComponents.length === 0}
+                    onClick={handleAddExtraComponent}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#102E50] text-white text-[11px] font-semibold hover:bg-[#0c233d] cursor-pointer disabled:opacity-50"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#F2AF3E]" />
+                    <span>Tambah Komponen</span>
+                  </button>
+                </div>
+              </div>
+
+              {extraRowEntries.length === 0 ? (
+                <p className="text-[11px] text-slate-400 italic py-1">
+                  Belum ada komponen tambahan atau potongan khusus. Klik &ldquo;Tambah Komponen&rdquo; bila diperlukan.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {extraRowEntries.map(({ row, index }) => {
+                    const compInfo = compById.get(row.componentId);
+                    return (
+                      <div
+                        key={row.id || `extra-${index}`}
+                        className="bg-white border border-slate-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center text-xs"
+                      >
+                        <div className="sm:col-span-4">
+                          <select
+                            aria-label="Pilih komponen gaji"
+                            value={row.componentId}
+                            onChange={(e) =>
+                              updateDynamicSalaryComponentRow(index, {
+                                componentId: e.target.value,
+                              })
+                            }
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                          >
+                            {assignableComponents.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name} ({c.type === "EARNING" ? "Pendapatan +" : "Potongan -"})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <select
+                            aria-label="Jenis nilai komponen"
+                            value={row.valueType}
+                            onChange={(e) =>
+                              updateDynamicSalaryComponentRow(index, {
+                                valueType: e.target.value as "AMOUNT" | "PERCENT",
+                              })
+                            }
+                            className="w-full h-9 px-2 rounded-lg border border-slate-200 bg-white"
+                          >
+                            <option value="AMOUNT">Nominal (Rp)</option>
+                            <option value="PERCENT">Persen (%)</option>
+                          </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label="Nominal atau persen komponen"
+                            value={row.amount}
+                            onChange={(e) =>
+                              updateDynamicSalaryComponentRow(index, {
+                                amount: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            placeholder={row.valueType === "PERCENT" ? "Persen" : "Nominal Rp"}
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 font-mono"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <input
+                            type="date"
+                            title="Berlaku Mulai"
+                            value={row.effectiveFrom}
+                            onChange={(e) =>
+                              updateDynamicSalaryComponentRow(index, {
+                                effectiveFrom: e.target.value,
+                              })
+                            }
+                            className="w-full h-9 px-2 rounded-lg border border-slate-200 font-mono text-[11px]"
+                          />
+                        </div>
+                        <div className="sm:col-span-2 flex items-center gap-1.5">
+                          <input
+                            type="date"
+                            title="Berlaku Sampai (kosongkan jika berulang)"
+                            value={row.effectiveTo}
+                            onChange={(e) =>
+                              updateDynamicSalaryComponentRow(index, {
+                                effectiveTo: e.target.value,
+                              })
+                            }
+                            className="w-full h-9 px-2 rounded-lg border border-slate-200 font-mono text-[11px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeDynamicSalaryComponentRow(index)}
+                            className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer shrink-0"
+                            title="Hapus baris komponen"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className="sm:col-span-12 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <input
+                            type="text"
+                            value={row.note}
+                            onChange={(e) =>
+                              updateDynamicSalaryComponentRow(index, { note: e.target.value })
+                            }
+                            placeholder="Catatan komponen (opsional, mis. Tunjangan proyek atau Cicilan ke-1)"
+                            className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 text-[11px]"
+                          />
+                          {compInfo && (
+                            <span className="text-[10.5px] text-slate-500 shrink-0">
+                              {compInfo.type === "EARNING" ? "Menambah pendapatan" : "Memotong gaji"} •{" "}
+                              {compInfo.taxTreatment === "TAXABLE_CASH"
+                                ? "Kena PPh 21"
+                                : "Tidak kena pajak"}
+                              {compInfo.inBpjsBase ? " • Masuk dasar BPJS" : ""}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="allowanceOther" className="font-bold text-slate-700">
-                Tunjangan Lain-lain (Rp)
-              </label>
-              <input
-                id="allowanceOther"
-                type="number"
-                value={formData.allowanceOther}
-                onChange={(e) => updateField("allowanceOther", e.target.value)}
-                placeholder="0"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
-            </div>
+            {/* Simulasi Rincian Slip Gaji Real-Time (Sama persis dengan kalkulator slip) */}
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Penghasilan Tunai
+                  </span>
+                  <span className="text-base font-bold font-mono text-[#102E50]">
+                    {formatRupiah(preview.cashEarnings)}
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    Upah pokok + {formatRupiah(preview.allowancesAndExtras)} tunjangan
+                  </span>
+                </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="allowanceOtherNote" className="font-bold text-slate-700">
-                Keterangan Tunjangan Lain
-              </label>
-              <input
-                id="allowanceOtherNote"
-                type="text"
-                value={formData.allowanceOtherNote}
-                onChange={(e) => updateField("allowanceOtherNote", e.target.value)}
-                placeholder="Misal: Tunjangan Kehadiran Khusus"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                    Potongan BPJS & Lainnya
+                  </span>
+                  <span className="text-base font-bold font-mono text-rose-600">
+                    - {formatRupiah(preview.employeeBpjsTotal + preview.otherDeductionsTotal)}
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    {appliesBpjs
+                      ? `BPJS Pegawai ${formatRupiah(preview.employeeBpjsTotal)} (Dasar ${formatRupiah(preview.bpjsBaseWage)})`
+                      : "Non-BPJS"}
+                    {preview.otherDeductionsTotal > 0
+                      ? ` • Potongan lain ${formatRupiah(preview.otherDeductionsTotal)}`
+                      : ""}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                    Estimasi PPh 21 ({formData.taxMethod})
+                  </span>
+                  <span className="text-base font-bold font-mono text-amber-800">
+                    {formData.taxMethod === "NETT"
+                      ? "Rp 0"
+                      : `- ${formatRupiah(preview.pph21Deducted)}`}
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    {preview.terCategory ? `${preview.terCategory.replace("_", " ")}` : "TER"}
+                    {preview.terRate !== null
+                      ? ` (${(preview.terRate * 100).toFixed(2).replace(/\.00$/, "")}%)`
+                      : ""}
+                    {formData.taxMethod === "NETT" && preview.pph21Computed > 0
+                      ? ` • Ditanggung Yayasan ${formatRupiah(preview.pph21Computed)}`
+                      : ""}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                    Estimasi Take Home Pay
+                  </span>
+                  <span className="text-base font-bold font-mono text-emerald-700">
+                    {formatRupiah(preview.estimatedTakeHomePay)}
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    Dihitung sesuai aturan TER & tarif aktif DB
+                  </span>
+                </div>
+              </div>
+
+              {appliesBpjs && preview.employerBpjsTotal > 0 && (
+                <p className="text-[10.5px] text-slate-500 pt-2 border-t border-slate-200/80">
+                  Info BPJS Porsi Yayasan: estimasi premi ditanggung lembaga sebesar{" "}
+                  <strong className="font-mono text-slate-700">
+                    {formatRupiah(preview.employerBpjsTotal)}
+                  </strong>{" "}
+                  (akan tampil berpasangan di slip tanpa memotong gaji bersih).
+                </p>
+              )}
             </div>
           </div>
-
-          {/* Real-time Compensation Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Total Gaji Bruto
-              </span>
-              <span className="text-base font-bold font-mono text-[#102E50]">
-                {formatRupiah(totalGrossMonthly)}
-              </span>
-              <span className="text-[10px] text-slate-500">
-                Gaji Pokok + {totalAllowances > 0 ? formatRupiah(totalAllowances) : "0"} Tunjangan
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
-                Estimasi Potongan BPJS (3%)
-              </span>
-              <span className="text-base font-bold font-mono text-rose-600">
-                - {formatRupiah(totalDeductions)}
-              </span>
-              <span className="text-[10px] text-slate-500">
-                BPJS Kes (1%) + BPJS TK (2%)
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                Estimasi Gaji Bersih (THP)
-              </span>
-              <span className="text-base font-bold font-mono text-emerald-700">
-                {formatRupiah(estThp)}
-              </span>
-              <span className="text-[10px] text-slate-500">
-                Sebelum perhitungan PPh 21 TER
-              </span>
-            </div>
-          </div>
-        </div>
-      </FormSection>
+        </FormSection>
       )}
 
       {/* 4.2 Identitas Perpajakan (PPh 21) & NPWP */}
       {showTaxAndBank && (
-      <>
-      <FormSection
-        id="seksi-pajak-pph21"
-        title="4.2 Identitas Perpajakan (PPh 21) & Berkas NPWP"
-        subtitle="Nomor NPWP, status PTKP PP 58/2023, metode pemotongan pajak, serta unggahan kartu NPWP resmi"
-        icon={Calculator}
-        defaultOpen={true}
-      >
-        <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
-            {/* Status PTKP */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <label htmlFor="ptkpStatus" className="font-bold text-slate-700">
-                  Status PTKP
-                </label>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                  {ptkpInfo?.terCategory || "TER A"}
-                </span>
+        <>
+          <FormSection
+            id="seksi-pajak-pph21"
+            title="4.2 Identitas Perpajakan (PPh 21) & Berkas NPWP"
+            subtitle="Nomor NPWP, status PTKP PP 58/2023, metode pemotongan pajak, serta unggahan kartu NPWP resmi"
+            icon={Calculator}
+            defaultOpen={true}
+          >
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
+                {/* Status PTKP */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="ptkpStatus" className="font-bold text-slate-700">
+                      Status PTKP
+                    </label>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                      {ptkpInfo?.terCategory || "TER A"}
+                    </span>
+                  </div>
+                  <select
+                    id="ptkpStatus"
+                    value={formData.ptkpStatus}
+                    onChange={(e) => updateField("ptkpStatus", e.target.value as PtkpStatus)}
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  >
+                    <option value="TK_0">TK/0 - Tidak Kawin, 0 Tanggungan (TER A)</option>
+                    <option value="TK_1">TK/1 - Tidak Kawin, 1 Tanggungan (TER A)</option>
+                    <option value="TK_2">TK/2 - Tidak Kawin, 2 Tanggungan (TER B)</option>
+                    <option value="TK_3">TK/3 - Tidak Kawin, 3 Tanggungan (TER B)</option>
+                    <option value="K_0">K/0 - Kawin, 0 Tanggungan (TER A)</option>
+                    <option value="K_1">K/1 - Kawin, 1 Tanggungan (TER B)</option>
+                    <option value="K_2">K/2 - Kawin, 2 Tanggungan (TER B)</option>
+                    <option value="K_3">K/3 - Kawin, 3 Tanggungan (TER C)</option>
+                  </select>
+                </div>
+
+                {/* Metode Pajak */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="taxMethod" className="font-bold text-slate-700">
+                    Metode Perhitungan Pajak
+                  </label>
+                  <select
+                    id="taxMethod"
+                    value={formData.taxMethod}
+                    onChange={(e) => updateField("taxMethod", e.target.value as TaxMethod)}
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  >
+                    <option value="GROSS">GROSS (Pajak Ditanggung Pegawai)</option>
+                    <option value="GROSS_UP">GROSS UP (Tunjangan Pajak Lembaga)</option>
+                    <option value="NETT">NETT (Pajak Ditanggung Yayasan)</option>
+                  </select>
+                </div>
+
+                {/* NPWP */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="npwp" className="font-bold text-slate-700">
+                      Nomor Pokok Wajib Pajak (NPWP)
+                    </label>
+                    {mode === "edit" && initialData?.hasNpwp && (
+                      <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                        Tersimpan ({initialData.npwpMasked || "Terenkripsi"})
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="npwp"
+                    type="text"
+                    value={formData.npwp}
+                    onChange={(e) => updateField("npwp", e.target.value)}
+                    placeholder={
+                      mode === "edit" && initialData?.hasNpwp
+                        ? "Kosongkan bila tidak ingin mengubah"
+                        : "16 digit format baru (atau NIK)"
+                    }
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
               </div>
-              <select
-                id="ptkpStatus"
-                value={formData.ptkpStatus}
-                onChange={(e) => updateField("ptkpStatus", e.target.value as PtkpStatus)}
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              >
-                <option value="TK_0">TK/0 - Tidak Kawin, 0 Tanggungan (TER A)</option>
-                <option value="TK_1">TK/1 - Tidak Kawin, 1 Tanggungan (TER A)</option>
-                <option value="TK_2">TK/2 - Tidak Kawin, 2 Tanggungan (TER B)</option>
-                <option value="TK_3">TK/3 - Tidak Kawin, 3 Tanggungan (TER B)</option>
-                <option value="K_0">K/0 - Kawin, 0 Tanggungan (TER A)</option>
-                <option value="K_1">K/1 - Kawin, 1 Tanggungan (TER B)</option>
-                <option value="K_2">K/2 - Kawin, 2 Tanggungan (TER B)</option>
-                <option value="K_3">K/3 - Kawin, 3 Tanggungan (TER C)</option>
-              </select>
+
+              {/* Upload Kartu NPWP */}
+              <div className="pt-2 border-t border-slate-100">
+                <DocumentUploadCard
+                  label="Kartu NPWP Resmi"
+                  description="Salinan kartu NPWP fisik atau bukti cetak resmi DJP Online (Format PDF / Gambar, maks. 5MB)"
+                  value={docNpwp}
+                  onChange={setDocNpwp}
+                />
+              </div>
             </div>
+          </FormSection>
 
-            {/* Metode Pajak */}
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="taxMethod" className="font-bold text-slate-700">
-                Metode Perhitungan Pajak
-              </label>
-              <select
-                id="taxMethod"
-                value={formData.taxMethod}
-                onChange={(e) => updateField("taxMethod", e.target.value as TaxMethod)}
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              >
-                <option value="GROSS">GROSS (Pajak Ditanggung Pegawai)</option>
-                <option value="GROSS_UP">GROSS UP (Tunjangan Pajak Lembaga)</option>
-                <option value="NET">NETT (Pajak Ditanggung Lembaga)</option>
-              </select>
+          {/* 4.3 Kepesertaan Jaminan Sosial (BPJS) */}
+          <FormSection
+            id="seksi-jaminan-sosial"
+            title="4.3 Kepesertaan Jaminan Sosial (BPJS)"
+            subtitle="Nomor kepesertaan BPJS Kesehatan dan BPJS Ketenagakerjaan beserta salinan kartu resmi"
+            icon={HeartPulse}
+            defaultOpen={true}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+              {/* BPJS Kesehatan */}
+              <div className="flex flex-col gap-3 p-4 rounded-xl bg-slate-50/70 border border-slate-200">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="bpjsKesehatanNo" className="font-bold text-slate-700">
+                      Nomor Kartu BPJS Kesehatan
+                    </label>
+                    {mode === "edit" && initialData?.hasBpjsKes && (
+                      <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                        Sudah tersimpan
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="bpjsKesehatanNo"
+                    type="text"
+                    value={formData.bpjsKesehatanNo}
+                    onChange={(e) => updateField("bpjsKesehatanNo", e.target.value)}
+                    placeholder={
+                      mode === "edit" && initialData?.hasBpjsKes
+                        ? "Kosongkan bila tidak ingin mengubah"
+                        : "13 digit nomor kartu BPJS Kesehatan"
+                    }
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
+                <DocumentUploadCard
+                  label="Kartu BPJS Kesehatan"
+                  description="Kartu fisik atau tangkapan layar kartu digital dari aplikasi JKN Mobile"
+                  value={docBpjsKes}
+                  onChange={setDocBpjsKes}
+                />
+              </div>
+
+              {/* BPJS Ketenagakerjaan */}
+              <div className="flex flex-col gap-3 p-4 rounded-xl bg-slate-50/70 border border-slate-200">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="bpjsKetenagakerjaanNo" className="font-bold text-slate-700">
+                      Nomor BPJS Ketenagakerjaan (KPJ)
+                    </label>
+                    {mode === "edit" && initialData?.hasBpjsTk && (
+                      <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                        Sudah tersimpan
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="bpjsKetenagakerjaanNo"
+                    type="text"
+                    value={formData.bpjsKetenagakerjaanNo}
+                    onChange={(e) => updateField("bpjsKetenagakerjaanNo", e.target.value)}
+                    placeholder={
+                      mode === "edit" && initialData?.hasBpjsTk
+                        ? "Kosongkan bila tidak ingin mengubah"
+                        : "11 digit nomor kartu peserta (KPJ)"
+                    }
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
+                <DocumentUploadCard
+                  label="Kartu BPJS Ketenagakerjaan (KPJ)"
+                  description="Kartu BPJS Ketenagakerjaan fisik atau kartu digital dari aplikasi JMO"
+                  value={docBpjsTk}
+                  onChange={setDocBpjsTk}
+                />
+              </div>
             </div>
+          </FormSection>
 
-            {/* NPWP */}
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="npwp" className="font-bold text-slate-700">
-                Nomor Pokok Wajib Pajak (NPWP)
-              </label>
-              <input
-                id="npwp"
-                type="text"
-                value={formData.npwp}
-                onChange={(e) => updateField("npwp", e.target.value)}
-                placeholder="16 digit format baru (atau NIK)"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
+          {/* 4.4 Rekening Bank Penyaluran Gaji (Payroll) */}
+          <FormSection
+            id="seksi-rekening-bank"
+            title="4.4 Rekening Bank Penyaluran Gaji (Payroll)"
+            subtitle="Rekening bank terdaftar untuk transfer penggajian bulanan dan unggahan buku tabungan"
+            icon={CreditCard}
+            defaultOpen={true}
+          >
+            <div className="flex flex-col gap-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="bankName" className="font-bold text-slate-700">
+                    Nama Bank Payroll
+                  </label>
+                  <input
+                    id="bankName"
+                    type="text"
+                    value={formData.bankName}
+                    onChange={(e) => updateField("bankName", e.target.value)}
+                    placeholder="Contoh: Bank Mandiri (Utama PSPK)"
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="bankAccount" className="font-bold text-slate-700">
+                      Nomor Rekening Bank
+                    </label>
+                    {mode === "edit" && initialData?.hasBankAccount && (
+                      <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                        {initialData.bankAccountMasked || "Tersimpan"}
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="bankAccount"
+                    type="text"
+                    value={formData.bankAccount}
+                    onChange={(e) => updateField("bankAccount", e.target.value)}
+                    placeholder={
+                      mode === "edit" && initialData?.hasBankAccount
+                        ? "Kosongkan bila tidak ingin mengubah"
+                        : "Nomor rekening tanpa spasi/tanda hubung"
+                    }
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="bankAccountName" className="font-bold text-slate-700">
+                    Nama Pemilik Rekening (Sesuai Buku Tabungan)
+                  </label>
+                  <input
+                    id="bankAccountName"
+                    type="text"
+                    value={formData.bankAccountName}
+                    onChange={(e) => updateField("bankAccountName", e.target.value)}
+                    placeholder="Nama pemilik buku tabungan"
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100">
+                <DocumentUploadCard
+                  label="Buku Tabungan / Informasi Rekening Payroll"
+                  description="Halaman depan buku tabungan atau screenshot m-banking yang memuat nama bank, nomor rekening, dan nama pemilik rekening"
+                  value={docBankBook}
+                  onChange={setDocBankBook}
+                />
+              </div>
             </div>
-          </div>
-
-          {/* Upload Kartu NPWP */}
-          <div className="pt-2 border-t border-slate-100">
-            <DocumentUploadCard
-              label="Kartu NPWP Resmi"
-              description="Salinan kartu NPWP fisik atau bukti cetak resmi DJP Online (Format PDF / Gambar, maks. 5MB)"
-              value={docNpwp}
-              onChange={setDocNpwp}
-            />
-          </div>
-        </div>
-      </FormSection>
-
-      {/* 4.3 Kepesertaan Jaminan Sosial (BPJS) */}
-      <FormSection
-        id="seksi-jaminan-sosial"
-        title="4.3 Kepesertaan Jaminan Sosial (BPJS)"
-        subtitle="Nomor kepesertaan BPJS Kesehatan dan BPJS Ketenagakerjaan beserta salinan kartu resmi"
-        icon={HeartPulse}
-        defaultOpen={true}
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-          {/* BPJS Kesehatan */}
-          <div className="flex flex-col gap-3 p-4 rounded-xl bg-slate-50/70 border border-slate-200">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="bpjsKesehatanNo" className="font-bold text-slate-700">
-                Nomor Kartu BPJS Kesehatan
-              </label>
-              <input
-                id="bpjsKesehatanNo"
-                type="text"
-                value={formData.bpjsKesehatanNo}
-                onChange={(e) => updateField("bpjsKesehatanNo", e.target.value)}
-                placeholder="13 digit nomor kartu BPJS Kesehatan"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
-            </div>
-            <DocumentUploadCard
-              label="Kartu BPJS Kesehatan"
-              description="Kartu fisik atau tangkapan layar kartu digital dari aplikasi JKN Mobile"
-              value={docBpjsKes}
-              onChange={setDocBpjsKes}
-            />
-          </div>
-
-          {/* BPJS Ketenagakerjaan */}
-          <div className="flex flex-col gap-3 p-4 rounded-xl bg-slate-50/70 border border-slate-200">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="bpjsKetenagakerjaanNo" className="font-bold text-slate-700">
-                Nomor BPJS Ketenagakerjaan (KPJ)
-              </label>
-              <input
-                id="bpjsKetenagakerjaanNo"
-                type="text"
-                value={formData.bpjsKetenagakerjaanNo}
-                onChange={(e) => updateField("bpjsKetenagakerjaanNo", e.target.value)}
-                placeholder="11 digit nomor kartu peserta (KPJ)"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
-            </div>
-            <DocumentUploadCard
-              label="Kartu BPJS Ketenagakerjaan (KPJ)"
-              description="Kartu BPJS Ketenagakerjaan fisik atau kartu digital dari aplikasi JMO"
-              value={docBpjsTk}
-              onChange={setDocBpjsTk}
-            />
-          </div>
-        </div>
-      </FormSection>
-
-      {/* 4.4 Rekening Bank Penyaluran Gaji (Payroll) */}
-      <FormSection
-        id="seksi-rekening-bank"
-        title="4.4 Rekening Bank Penyaluran Gaji (Payroll)"
-        subtitle="Rekening bank terdaftar untuk transfer penggajian bulanan dan unggahan buku tabungan"
-        icon={CreditCard}
-        defaultOpen={true}
-      >
-        <div className="flex flex-col gap-4 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="bankName" className="font-bold text-slate-700">
-                Nama Bank Payroll
-              </label>
-              <input
-                id="bankName"
-                type="text"
-                value={formData.bankName}
-                onChange={(e) => updateField("bankName", e.target.value)}
-                placeholder="Contoh: Bank Mandiri (Utama PSPK)"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="bankAccount" className="font-bold text-slate-700">
-                Nomor Rekening Bank
-              </label>
-              <input
-                id="bankAccount"
-                type="text"
-                value={formData.bankAccount}
-                onChange={(e) => updateField("bankAccount", e.target.value)}
-                placeholder="Nomor rekening tanpa spasi/tanda hubung"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="bankAccountName" className="font-bold text-slate-700">
-                Nama Pemilik Rekening (Sesuai Buku Tabungan)
-              </label>
-              <input
-                id="bankAccountName"
-                type="text"
-                value={formData.bankAccountName}
-                onChange={(e) => updateField("bankAccountName", e.target.value)}
-                placeholder="Nama pemilik buku tabungan"
-                className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-              />
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100">
-            <DocumentUploadCard
-              label="Buku Tabungan / Informasi Rekening Payroll"
-              description="Halaman depan buku tabungan atau screenshot m-banking yang memuat nama bank, nomor rekening, dan nama pemilik rekening"
-              value={docBankBook}
-              onChange={setDocBankBook}
-            />
-          </div>
-        </div>
-      </FormSection>
-      </>
+          </FormSection>
+        </>
       )}
     </div>
   );
