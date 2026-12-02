@@ -44,7 +44,7 @@ export const PAYSLIP_LABELS = {
   electronicApproval: "Disahkan Secara Elektronik:",
   digitalValidated: "Tervalidasi Digital",
   defaultDisclaimer:
-    "Dokumen ini diterbitkan secara elektronik oleh Divisi SDM & Keuangan Pusat Studi Pendidikan dan Kebijakan (PSPK). Sah tanpa tanda tangan basah.",
+    "Dokumen ini diterbitkan secara elektronik oleh Divisi SDM & Keuangan Pusat Studi Pendidikan dan Kebijakan (PSPK). Sah tanpa tanda tangan basah maupun stempel.",
   confidentialNotice:
     "Informasi slip gaji ini bersifat rahasia dan hanya ditujukan untuk pegawai yang bersangkutan.",
 

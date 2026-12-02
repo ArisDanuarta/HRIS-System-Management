@@ -262,4 +262,26 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
     const html = renderPayslipHtml(data);
     expect(html).toContain("border-r border-slate-300");
   });
+
+  it("10. Menghilangkan blok TTD & cap dan selalu menampilkan keterangan penerbitan elektronik", () => {
+    const base = makeBaseInput();
+    const data = buildPayslipDocumentData({
+      ...base,
+      institutionSettings: {
+        ...base.institutionSettings!,
+        authorizedSignerName: "Vinda Permata Andini",
+        authorizedSignerTitle: "Human Resources",
+        signatureUrl: "/api/documents/signature.png",
+        stampUrl: "/api/documents/stamp.png",
+        disclaimerText: "",
+      },
+    });
+    const html = renderPayslipHtml(data);
+
+    expect(html).not.toContain("Vinda Permata Andini");
+    expect(html).not.toContain("signature.png");
+    expect(html).not.toContain("stamp.png");
+    expect(html).not.toContain("Disahkan Secara Elektronik");
+    expect(html).toContain("Dokumen ini diterbitkan secara elektronik");
+  });
 });

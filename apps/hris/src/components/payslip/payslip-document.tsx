@@ -402,47 +402,11 @@ export function PayslipDocument({ data, compact = false, className = "" }: Paysl
           )}
         </div>
 
-        {/* 7. Penandatangan Elektronik (Opsional) + Disclaimer */}
-        {data.institution.authorizedSignerName && (
-          <div className="flex justify-end pt-1">
-            <div className="flex flex-col items-center text-center min-w-[140px]">
-              <span className="text-[9.5px] text-slate-500 mb-1">
-                {PAYSLIP_LABELS.electronicApproval}
-              </span>
-              <div className="relative min-w-[100px] min-h-[40px] flex items-center justify-center mb-1">
-                {data.institution.stampUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={data.institution.stampUrl}
-                    alt="Stempel Lembaga"
-                    className="w-12 h-12 object-contain opacity-85 absolute -left-3 -top-1 pointer-events-none"
-                  />
-                )}
-                {data.institution.signatureUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={data.institution.signatureUrl}
-                    alt="Tanda Tangan"
-                    className="w-24 h-10 object-contain relative z-10"
-                  />
-                ) : !data.institution.stampUrl ? (
-                  <div className="px-2 py-1 border border-dashed border-slate-300 text-[9px] font-serif italic text-slate-400">
-                    {PAYSLIP_LABELS.digitalValidated}
-                  </div>
-                ) : null}
-              </div>
-              <span className="font-bold text-[#102E50] text-[11px]">
-                {data.institution.authorizedSignerName}
-              </span>
-              <span className="text-[9.5px] text-slate-500">
-                {data.institution.authorizedSignerTitle || "Divisi SDM & Keuangan"}
-              </span>
-            </div>
-          </div>
-        )}
-
-        <div className="border-t border-slate-200 pt-2 text-center space-y-0.5 text-[9.5px] print:text-[8.5px] text-slate-500">
-          <p>{data.institution.disclaimerText}</p>
+        {/* 7. Keterangan Penerbitan Elektronik & Kerahasiaan */}
+        <div className="border-t border-slate-200 pt-2.5 text-center space-y-1 text-[9.5px] print:text-[8.5px] text-slate-600">
+          <p className="font-medium text-slate-700">
+            {data.institution.disclaimerText || PAYSLIP_LABELS.defaultDisclaimer}
+          </p>
           <p className="text-slate-400">{PAYSLIP_LABELS.confidentialNotice}</p>
         </div>
       </div>
