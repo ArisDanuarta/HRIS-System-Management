@@ -156,6 +156,12 @@ export function TataKelolaView({
           badge: String(orgStats.totalDepartments),
         },
         {
+          id: "grade" as TataKelolaTab,
+          label: "Master Grade",
+          icon: Award,
+          badge: String(grades.length),
+        },
+        {
           id: "ikatan-kerja" as TataKelolaTab,
           label: "Status Kepegawaian",
           icon: Briefcase,

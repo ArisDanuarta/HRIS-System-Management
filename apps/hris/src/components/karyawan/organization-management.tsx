@@ -26,6 +26,7 @@ import {
   deletePositionAction,
 } from "@/server/actions/organization.actions";
 import { DepartmentType, DEPT_TYPE_LABEL, TYPE_ORDER } from "@/server/schemas/organization.schema";
+import type { GradeItem } from "@/server/queries/grade.queries";
 
 export interface DepartmentItem {
   id: string;
@@ -41,6 +42,7 @@ export interface DepartmentItem {
     id: string;
     title: string;
     departmentId: string;
+    gradeId?: string | null;
     isUnitHead: boolean;
     createdAt: Date;
     _count: {
@@ -51,6 +53,7 @@ export interface DepartmentItem {
 
 interface OrganizationManagementProps {
   initialDepartments: DepartmentItem[];
+  grades?: GradeItem[];
 }
 
 // Badge tipe unit
@@ -88,7 +91,10 @@ function DeptTypeBadge({ type }: { type: DepartmentType }) {
   );
 }
 
-export function OrganizationManagement({ initialDepartments }: OrganizationManagementProps) {
+export function OrganizationManagement({
+  initialDepartments,
+  grades = [],
+}: OrganizationManagementProps) {
   const [departments, setDepartments] = useState<DepartmentItem[]>(initialDepartments);
   const [selectedDeptId, setSelectedDeptId] = useState<string>(initialDepartments[0]?.id || "");
   const [deptSearch, setDeptSearch] = useState("");
@@ -111,8 +117,16 @@ export function OrganizationManagement({ initialDepartments }: OrganizationManag
     id?: string;
     title: string;
     departmentId: string;
+    gradeId: string;
     isUnitHead: boolean;
-  }>({ isOpen: false, mode: "create", title: "", departmentId: "", isUnitHead: false });
+  }>({
+    isOpen: false,
+    mode: "create",
+    title: "",
+    departmentId: "",
+    gradeId: "",
+    isUnitHead: false,
+  });
 
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
@@ -216,6 +230,7 @@ export function OrganizationManagement({ initialDepartments }: OrganizationManag
       mode: "create",
       title: "",
       departmentId: selectedDeptId,
+      gradeId: "",
       isUnitHead: false,
     });
   };
@@ -224,6 +239,7 @@ export function OrganizationManagement({ initialDepartments }: OrganizationManag
     id: string;
     title: string;
     departmentId: string;
+    gradeId?: string | null;
     isUnitHead: boolean;
   }) => {
     setPosModal({
@@ -232,6 +248,7 @@ export function OrganizationManagement({ initialDepartments }: OrganizationManag
       id: pos.id,
       title: pos.title,
       departmentId: pos.departmentId,
+      gradeId: pos.gradeId || "",
       isUnitHead: pos.isUnitHead,
     });
   };
@@ -760,6 +777,27 @@ export function OrganizationManagement({ initialDepartments }: OrganizationManag
                 />
               </div>
 
+              {/* Grade Jabatan */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Grade Jabatan (Opsional)
+                </label>
+                <select
+                  value={posModal.gradeId}
+                  onChange={(e) => setPosModal((prev) => ({ ...prev, gradeId: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs bg-slate-50/70 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]"
+                >
+                  <option value="">-- Belum Diatur --</option>
+                  {grades
+                    .filter((g) => g.isActive)
+                    .map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.code} - {g.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
@@ -834,6 +872,27 @@ export function OrganizationManagement({ initialDepartments }: OrganizationManag
                   autoFocus
                   className="w-full px-3 py-2 text-xs bg-slate-50/70 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]"
                 />
+              </div>
+
+              {/* Grade Jabatan */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Grade Jabatan (Opsional)
+                </label>
+                <select
+                  value={posModal.gradeId}
+                  onChange={(e) => setPosModal((prev) => ({ ...prev, gradeId: e.target.value }))}
+                  className="w-full px-3 py-2 text-xs bg-slate-50/70 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]"
+                >
+                  <option value="">-- Belum Diatur --</option>
+                  {grades
+                    .filter((g) => g.isActive)
+                    .map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.code} - {g.name}
+                      </option>
+                    ))}
+                </select>
               </div>
 
               {/* Pimpinan Unit toggle */}
