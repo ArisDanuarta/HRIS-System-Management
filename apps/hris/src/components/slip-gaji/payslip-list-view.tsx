@@ -1,11 +1,14 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
   FileText,
   TrendingUp,
   Receipt,
   Eye,
+  Printer,
   Filter,
   RefreshCw,
   AlertCircle,
@@ -36,11 +39,28 @@ const MONTH_NAMES = [
 interface PayslipListViewProps {
   summary: MyPayslipsSummary;
   employeeName: string;
+  initialYear?: string;
+  initialKind?: string;
 }
 
-export function PayslipListView({ summary, employeeName }: PayslipListViewProps) {
-  const [selectedYear, setSelectedYear] = useState<string>("ALL");
-  const [selectedKind, setSelectedKind] = useState<string>("ALL");
+export function PayslipListView({
+  summary,
+  employeeName,
+  initialYear = "ALL",
+  initialKind = "ALL",
+}: PayslipListViewProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [selectedYear, setSelectedYear] = useState<string>(initialYear);
+  const [selectedKind, setSelectedKind] = useState<string>(initialKind);
+
+  const syncFilterUrl = (nextYear: string, nextKind: string) => {
+    const params = new URLSearchParams();
+    if (nextYear !== "ALL") params.set("year", nextYear);
+    if (nextKind !== "ALL") params.set("kind", nextKind);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const [activeModalPayslip, setActiveModalPayslip] = useState<MyPayslipDetail | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loadingPayslipId, setLoadingPayslipId] = useState<string | null>(null);
@@ -215,7 +235,7 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
             <div className="mt-3">
               <span className="text-2xl sm:text-3xl font-extrabold text-[#102E50] font-mono block leading-none">
                 {summary.totalCount}{" "}
-                <span className="text-base font-normal font-sans text-slate-500">Bulan</span>
+                <span className="text-base font-normal font-sans text-slate-500">Dokumen</span>
               </span>
               <span className="text-xs text-slate-600 font-medium mt-1.5 block">
                 Arsip slip siap cetak / unduh PDF
@@ -244,7 +264,11 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
             <span className="text-xs text-slate-500">Tahun:</span>
             <select
               value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedYear(val);
+                syncFilterUrl(val, selectedKind);
+              }}
               className="text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50] cursor-pointer"
             >
               <option value="ALL">Semua Tahun</option>
@@ -261,7 +285,11 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
             <span className="text-xs text-slate-500">Jenis:</span>
             <select
               value={selectedKind}
-              onChange={(e) => setSelectedKind(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedKind(val);
+                syncFilterUrl(selectedYear, val);
+              }}
               className="text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50] cursor-pointer"
             >
               <option value="ALL">Semua Jenis</option>
@@ -326,10 +354,16 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
                       </div>
                     </div>
 
-                    {/* Body Finansial: Bruto, Potongan, & THP */}
+                    {/* Body Finansial: Tunai, Gross, Potongan, & THP */}
                     <div className="bg-slate-50/70 p-3 rounded-xl border border-slate-100 flex flex-col gap-2 text-xs">
                       <div className="flex items-center justify-between text-slate-600">
-                        <span>Penerimaan Bruto</span>
+                        <span>Penghasilan Tunai</span>
+                        <span className="font-mono">
+                          {formatRupiah(p.cashEarningsAmount ?? p.grossAmount)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-500 text-[11px]">
+                        <span>Total (Gross)</span>
                         <span className="font-mono">{formatRupiah(p.grossAmount)}</span>
                       </div>
                       <div className="flex items-center justify-between text-rose-600">
@@ -352,19 +386,28 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
                     </div>
 
                     {/* Tombol Aksi */}
-                    <button
-                      type="button"
-                      disabled={isLoading || isPending}
-                      onClick={() => handleOpenPayslip(p.id)}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-[#102E50] text-white hover:bg-[#0c233d] transition-all text-xs font-semibold shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-50"
-                    >
-                      {isLoading ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5 text-[#ffddb0]" />
-                      )}
-                      <span>Buka & Cetak Slip Gaji</span>
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isLoading || isPending}
+                        onClick={() => handleOpenPayslip(p.id)}
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#102E50] text-white hover:bg-[#0c233d] transition-all text-xs font-semibold shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-50"
+                      >
+                        {isLoading ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5 text-[#ffddb0]" />
+                        )}
+                        <span>Lihat</span>
+                      </button>
+                      <Link
+                        href={`/slip-gaji/${p.id}/cetak?auto=1`}
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-slate-200 bg-white text-[#102E50] hover:bg-slate-50 transition-all text-xs font-semibold shadow-xs"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Cetak</span>
+                      </Link>
+                    </div>
                   </div>
                 );
               })}
@@ -378,7 +421,8 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
                   <th className="py-3.5 px-4">Periode</th>
                   <th className="py-3.5 px-4">Jenis</th>
                   <th className="py-3.5 px-4">Tanggal Terbit</th>
-                  <th className="py-3.5 px-4 text-right">Penerimaan Bruto</th>
+                  <th className="py-3.5 px-4 text-right">Penghasilan Tunai</th>
+                  <th className="py-3.5 px-4 text-right">Total (Gross)</th>
                   <th className="py-3.5 px-4 text-right">Total Potongan</th>
                   <th className="py-3.5 px-4 text-right">Gaji Bersih (THP)</th>
                   <th className="py-3.5 px-4 text-center">Aksi</th>
@@ -430,8 +474,13 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
                         {p.publishedAt ? formatDate(p.publishedAt) : "-"}
                       </td>
 
-                      {/* Bruto */}
+                      {/* Tunai */}
                       <td className="py-3.5 px-4 text-right font-mono text-slate-700">
+                        {formatRupiah(p.cashEarningsAmount ?? p.grossAmount)}
+                      </td>
+
+                      {/* Total Gross */}
+                      <td className="py-3.5 px-4 text-right font-mono text-slate-500">
                         {formatRupiah(p.grossAmount)}
                       </td>
 
@@ -459,8 +508,16 @@ export function PayslipListView({ summary, employeeName }: PayslipListViewProps)
                             ) : (
                               <Eye className="w-3.5 h-3.5 text-[#ffddb0]" />
                             )}
-                            <span>Lihat Slip</span>
+                            <span>Lihat</span>
                           </button>
+                          <Link
+                            href={`/slip-gaji/${p.id}/cetak?auto=1`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[#102E50] hover:bg-slate-50 transition-all text-xs font-semibold shadow-2xs"
+                            title="Cetak / Simpan PDF"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Cetak</span>
+                          </Link>
                         </div>
                       </td>
                     </tr>
