@@ -1,4 +1,4 @@
-import { PtkpStatus } from "@pspk/db";
+import type { PtkpStatus } from "@pspk/db";
 import {
   BIAYA_JABATAN_RATE,
   MAX_BIAYA_JABATAN_ANNUAL,

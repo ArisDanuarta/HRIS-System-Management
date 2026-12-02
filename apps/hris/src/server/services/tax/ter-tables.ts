@@ -1,4 +1,4 @@
-import { PtkpStatus } from "@pspk/db";
+import type { PtkpStatus } from "@pspk/db";
 
 export type TerCategory = "TER_A" | "TER_B" | "TER_C";
 
