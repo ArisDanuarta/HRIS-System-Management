@@ -48,11 +48,11 @@ export function EmployeeWorkspaceEdit() {
   } = useEmployeeForm();
 
   return (
-    <div className="w-full min-w-0 max-w-6xl mx-auto pb-16 flex flex-col gap-6">
+    <div className="w-full min-w-0 pb-16 flex flex-col gap-6">
       {/* Top Header & Breadcrumb */}
       <div className="flex flex-col gap-2 w-full min-w-0">
         <Link
-          href={`/karyawan/${formData.employeeNo ? "" : ""}`}
+          href="/karyawan"
           onClick={(e) => {
             e.preventDefault();
             window.history.back();
@@ -73,23 +73,21 @@ export function EmployeeWorkspaceEdit() {
                 Ubah Data: {formData.fullName}
               </h1>
               <p className="text-xs text-slate-500 line-clamp-2 sm:line-clamp-none">
-                Pilih kategori data di sebelah kiri untuk memperbarui informasi pegawai. Anda dapat menyimpan perubahan kapan saja dari bilah bawah.
+                Pilih kategori data di atas untuk memperbarui informasi pegawai. Anda dapat menyimpan perubahan kapan saja dari bilah bawah.
               </p>
             </div>
           </div>
         </div>
       </div>
 
+      {/* Top Horizontal Category Bar */}
+      <EditCategorySidebar />
+
       {/* Focusable Error Summary Banner */}
       <ErrorSummaryBanner />
 
-      {/* Dual Column Layout: Sidebar + Form Area */}
-      <div className="flex flex-col lg:flex-row gap-6 items-start w-full min-w-0">
-        {/* Left Sticky Category Sidebar */}
-        <EditCategorySidebar />
-
-        {/* Right Main Content Editor */}
-        <main className="flex-1 min-w-0 w-full bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-7 flex flex-col">
+      {/* Full-Width Main Content Editor */}
+      <main className="w-full min-w-0 bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-7 flex flex-col">
           {activeCategory === "identitas" && <Step1Identity />}
 
           {activeCategory === "riwayat" && <Step2HistoryDocs />}
@@ -215,7 +213,6 @@ export function EmployeeWorkspaceEdit() {
           {/* Sticky Bottom Action Bar with Dirty State Tracker */}
           <StickyActionBar />
         </main>
-      </div>
 
       {/* Quick Create Employment Type Modal */}
       <QuickCreateEmploymentTypeModal />

@@ -24,7 +24,7 @@ export function EmployeeWizardCreate() {
   } = useEmployeeForm();
 
   return (
-    <div className="w-full min-w-0 max-w-5xl mx-auto pb-16 flex flex-col gap-6">
+    <div className="w-full min-w-0 pb-16 flex flex-col gap-6">
       {/* Top Header & Breadcrumb */}
       <div className="flex flex-col gap-2 w-full min-w-0">
         <Link
