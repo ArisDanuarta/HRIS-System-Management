@@ -92,6 +92,8 @@ const normalizeTab = (raw: string | null): TataKelolaTab => {
   if (!raw) return "organisasi";
   if (raw === "jadwal-cuti") return "jenis-cuti";
   if (raw === "dokumen-bank") return "bank-pengirim";
+  if (raw === "komponen") return "payroll-komponen";
+  if (raw === "payroll-settings") return "kop-dokumen";
 
   const validTabs: TataKelolaTab[] = [
     "organisasi",

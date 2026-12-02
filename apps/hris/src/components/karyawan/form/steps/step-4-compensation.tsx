@@ -353,7 +353,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Link
-                    href="/tata-kelola?tab=komponen"
+                    href="/tata-kelola?tab=payroll-komponen"
                     target="_blank"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:text-[#102E50] hover:bg-slate-50"
                   >
