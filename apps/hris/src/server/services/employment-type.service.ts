@@ -12,6 +12,7 @@ export interface CreateEmploymentTypeDTO {
   name: string;
   category: "PERMANENT" | "FIXED_TERM" | "PART_TIME_PROJECT";
   wageType: "MONTHLY" | "HOURLY";
+  appliesBpjs?: boolean;
   defaultHourlyRate?: number | null;
   description?: string | null;
   isActive?: boolean;
@@ -22,6 +23,7 @@ export interface UpdateEmploymentTypeDTO {
   name: string;
   category: "PERMANENT" | "FIXED_TERM" | "PART_TIME_PROJECT";
   wageType: "MONTHLY" | "HOURLY";
+  appliesBpjs?: boolean;
   defaultHourlyRate?: number | null;
   description?: string | null;
   isActive?: boolean;
@@ -55,6 +57,7 @@ export async function createEmploymentType(dto: CreateEmploymentTypeDTO, actor: 
       name: dto.name.trim(),
       category: dto.category,
       wageType: dto.wageType,
+      appliesBpjs: dto.appliesBpjs ?? dto.wageType === "MONTHLY",
       defaultHourlyRate:
         dto.defaultHourlyRate !== undefined && dto.defaultHourlyRate !== null
           ? dto.defaultHourlyRate
@@ -104,6 +107,7 @@ export async function updateEmploymentType(dto: UpdateEmploymentTypeDTO, actor: 
       name: dto.name.trim(),
       category: dto.category,
       wageType: dto.wageType,
+      appliesBpjs: dto.appliesBpjs ?? dto.wageType === "MONTHLY",
       defaultHourlyRate:
         dto.defaultHourlyRate !== undefined && dto.defaultHourlyRate !== null
           ? dto.defaultHourlyRate

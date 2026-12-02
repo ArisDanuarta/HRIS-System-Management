@@ -44,6 +44,7 @@ export const createPositionSchema = z.object({
     .min(3, "Judul jabatan minimal 3 karakter")
     .max(100, "Judul jabatan maksimal 100 karakter"),
   departmentId: z.string().min(1, "Pilih divisi/departemen yang valid"),
+  gradeId: z.string().min(1).optional().nullable(),
   isUnitHead: z.boolean().default(false),
 });
 
@@ -57,6 +58,7 @@ export const updatePositionSchema = z.object({
     .min(3, "Judul jabatan minimal 3 karakter")
     .max(100, "Judul jabatan maksimal 100 karakter"),
   departmentId: z.string().min(1, "Pilih divisi/departemen yang valid"),
+  gradeId: z.string().min(1).optional().nullable(),
   isUnitHead: z.boolean().default(false),
 });
 

@@ -211,6 +211,7 @@ export async function createPosition(data: CreatePositionInput, actor: ActorCont
     data: {
       title: trimmedTitle,
       departmentId: data.departmentId,
+      gradeId: data.gradeId || null,
       isUnitHead: data.isUnitHead ?? false,
     },
     include: {
@@ -266,6 +267,7 @@ export async function updatePosition(data: UpdatePositionInput, actor: ActorCont
     data: {
       title: trimmedTitle,
       departmentId: data.departmentId,
+      gradeId: data.gradeId !== undefined ? data.gradeId || null : current.gradeId,
       isUnitHead: data.isUnitHead ?? false,
     },
     include: {

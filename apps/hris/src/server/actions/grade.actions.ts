@@ -1,0 +1,278 @@
+"use server";
+
+import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getSession, getUserProfile } from "@pspk/auth";
+import { prisma, writeAudit } from "@pspk/db";
+
+async function assertHrAdmin() {
+  const reqHeaders = await headers();
+  const session = await getSession(reqHeaders);
+  if (!session?.user) {
+    throw new Error("Sesi tidak valid. Silakan login kembali.");
+  }
+  const userProfile = await getUserProfile(session.user.id);
+  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
+  if (!roleKeys.includes("admin_hr") && !roleKeys.includes("super_admin")) {
+    throw new Error("Hanya Admin HR atau Super Admin yang berwenang mengelola data ini.");
+  }
+  return session;
+}
+
+const gradeSchema = z.object({
+  id: z.string().optional(),
+  code: z.string().trim().min(1, "Kode grade wajib diisi").max(20, "Kode maksimal 20 karakter"),
+  name: z.string().trim().min(2, "Nama grade minimal 2 karakter").max(100),
+  level: z.number().int().min(0).default(0),
+  salaryMin: z.number().min(0).optional().nullable(),
+  salaryMid: z.number().min(0).optional().nullable(),
+  salaryMax: z.number().min(0).optional().nullable(),
+  description: z.string().optional().nullable(),
+  isActive: z.boolean().default(true),
+});
+
+export async function createOrUpdateGradeAction(input: z.infer<typeof gradeSchema>) {
+  try {
+    const session = await assertHrAdmin();
+    const parsed = gradeSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Data grade tidak valid.",
+      };
+    }
+
+    const d = parsed.data;
+    const cleanCode = d.code.toUpperCase();
+
+    if (!d.id) {
+      const existing = await prisma.grade.findUnique({ where: { code: cleanCode } });
+      if (existing) {
+        return { ok: false as const, error: `Grade dengan kode '${cleanCode}' sudah ada.` };
+      }
+
+      const created = await prisma.grade.create({
+        data: {
+          code: cleanCode,
+          name: d.name,
+          level: d.level,
+          salaryMin: d.salaryMin ?? null,
+          salaryMid: d.salaryMid ?? null,
+          salaryMax: d.salaryMax ?? null,
+          description: d.description?.trim() || null,
+          isActive: d.isActive,
+        },
+      });
+
+      await writeAudit({
+        actorUserId: session.user.id,
+        actorEmail: session.user.email,
+        app: "hris",
+        action: "CREATE",
+        entityType: "Grade",
+        entityId: created.id,
+        after: { code: created.code, name: created.name, level: created.level },
+      });
+
+      revalidatePath("/tata-kelola");
+      revalidatePath("/karyawan");
+      return { ok: true as const, message: `Grade '${created.name}' berhasil ditambahkan.` };
+    } else {
+      const updated = await prisma.grade.update({
+        where: { id: d.id },
+        data: {
+          name: d.name,
+          level: d.level,
+          salaryMin: d.salaryMin ?? null,
+          salaryMid: d.salaryMid ?? null,
+          salaryMax: d.salaryMax ?? null,
+          description: d.description?.trim() || null,
+          isActive: d.isActive,
+        },
+      });
+
+      await writeAudit({
+        actorUserId: session.user.id,
+        actorEmail: session.user.email,
+        app: "hris",
+        action: "UPDATE",
+        entityType: "Grade",
+        entityId: updated.id,
+        after: { name: updated.name, level: updated.level, isActive: updated.isActive },
+      });
+
+      revalidatePath("/tata-kelola");
+      revalidatePath("/karyawan");
+      return { ok: true as const, message: `Grade '${updated.name}' berhasil diperbarui.` };
+    }
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menyimpan data grade.",
+    };
+  }
+}
+
+export async function deleteGradeAction(id: string) {
+  try {
+    const session = await assertHrAdmin();
+    const grade = await prisma.grade.findUnique({
+      where: { id },
+      include: { _count: { select: { positions: true, employees: true } } },
+    });
+    if (!grade) {
+      return { ok: false as const, error: "Data grade tidak ditemukan." };
+    }
+    if (grade._count.positions > 0 || grade._count.employees > 0) {
+      return {
+        ok: false as const,
+        error: `Grade '${grade.name}' masih dipakai oleh ${grade._count.positions} jabatan dan ${grade._count.employees} pegawai. Nonaktifkan saja bila tidak lagi digunakan.`,
+      };
+    }
+
+    await prisma.grade.delete({ where: { id } });
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "DELETE",
+      entityType: "Grade",
+      entityId: id,
+      before: { code: grade.code, name: grade.name },
+    });
+
+    revalidatePath("/tata-kelola");
+    return { ok: true as const, message: `Grade '${grade.name}' berhasil dihapus.` };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menghapus grade.",
+    };
+  }
+}
+
+const assignEmpComponentSchema = z.object({
+  employeeId: z.string().min(1),
+  componentId: z.string().min(1),
+  valueType: z.enum(["AMOUNT", "PERCENT"]).default("AMOUNT"),
+  amount: z.number().min(0, "Nominal tidak boleh negatif"),
+  effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  effectiveTo: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .nullable(),
+  note: z.string().optional().nullable(),
+});
+
+export async function upsertEmployeeSalaryComponentAction(
+  input: z.infer<typeof assignEmpComponentSchema>,
+) {
+  try {
+    const session = await assertHrAdmin();
+    const parsed = assignEmpComponentSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Data komponen pegawai tidak valid.",
+      };
+    }
+
+    const d = parsed.data;
+    const created = await prisma.employeeSalaryComponent.create({
+      data: {
+        employeeId: d.employeeId,
+        componentId: d.componentId,
+        valueType: d.valueType,
+        amount: d.amount,
+        effectiveFrom: new Date(`${d.effectiveFrom}T00:00:00.000Z`),
+        effectiveTo: d.effectiveTo ? new Date(`${d.effectiveTo}T00:00:00.000Z`) : null,
+        note: d.note?.trim() || null,
+      },
+    });
+
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "CREATE",
+      entityType: "EmployeeSalaryComponent",
+      entityId: created.id,
+      after: {
+        employeeId: d.employeeId,
+        componentId: d.componentId,
+        valueType: d.valueType,
+        amount: d.amount,
+        effectiveFrom: d.effectiveFrom,
+        effectiveTo: d.effectiveTo ?? null,
+      },
+    });
+
+    revalidatePath(`/karyawan/${d.employeeId}`);
+    revalidatePath("/payroll");
+    return { ok: true as const, message: "Komponen gaji pegawai berhasil disimpan." };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menyimpan komponen gaji pegawai.",
+    };
+  }
+}
+
+export async function deleteEmployeeSalaryComponentAction(id: string, employeeId: string) {
+  try {
+    const session = await assertHrAdmin();
+    await prisma.employeeSalaryComponent.delete({ where: { id } });
+
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "DELETE",
+      entityType: "EmployeeSalaryComponent",
+      entityId: id,
+    });
+
+    revalidatePath(`/karyawan/${employeeId}`);
+    revalidatePath("/payroll");
+    return { ok: true as const, message: "Komponen gaji pegawai berhasil dihapus." };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menghapus komponen gaji pegawai.",
+    };
+  }
+}
+
+export async function updateEmployeeGradeOverrideAction(
+  employeeId: string,
+  gradeOverrideId: string | null,
+) {
+  try {
+    const session = await assertHrAdmin();
+    await prisma.employee.update({
+      where: { id: employeeId },
+      data: { gradeOverrideId: gradeOverrideId || null },
+    });
+
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "UPDATE",
+      entityType: "Employee",
+      entityId: employeeId,
+      after: { gradeOverrideId: gradeOverrideId || null },
+    });
+
+    revalidatePath(`/karyawan/${employeeId}`);
+    revalidatePath("/karyawan");
+    return { ok: true as const, message: "Override grade pegawai berhasil diperbarui." };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal memperbarui grade pegawai.",
+    };
+  }
+}
