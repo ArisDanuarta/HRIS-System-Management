@@ -24,10 +24,10 @@ import {
   updatePayrollSettingsAction,
   uploadPayrollBrandingAction,
   deletePayrollBrandingAction,
-  createStatutoryRateAction,
   PayrollSettingsInput,
 } from "@/server/actions/payroll-settings.actions";
 import { PayrollDocumentPreview } from "./payroll-document-preview";
+import { StatutoryRatesPanel } from "./statutory-rates-panel";
 
 export interface StatutoryRateItem {
   id: string;
@@ -41,27 +41,6 @@ export interface StatutoryRateItem {
   note: string | null;
   sourceRef: string | null;
 }
-
-const PROGRAM_LABELS: Record<string, string> = {
-  BPJS_KES: "BPJS Kesehatan",
-  JHT: "JHT (Jaminan Hari Tua)",
-  JP: "JP (Jaminan Pensiun)",
-  JKK: "JKK (Kecelakaan Kerja)",
-  JKM: "JKM (Jaminan Kematian)",
-};
-
-const PARTY_LABELS: Record<string, string> = {
-  EMPLOYER: "Yayasan",
-  EMPLOYEE: "Pegawai",
-};
-
-const RISK_CLASS_LABELS: Record<string, string> = {
-  VERY_LOW: "Sangat Rendah",
-  LOW: "Rendah",
-  MEDIUM: "Sedang",
-  HIGH: "Tinggi",
-  VERY_HIGH: "Sangat Tinggi",
-};
 
 interface PayrollSettingsViewProps {
   initialSettings: PayrollSettingsData;
@@ -145,15 +124,6 @@ export function PayrollSettingsView({
   const [nettTaxFootnoteText, setNettTaxFootnoteText] = useState<string>(
     initialSettings.nettTaxFootnoteText || "",
   );
-
-  // Statutory Rate Quick Add State
-  const [rateProgram, setRateProgram] = useState<"BPJS_KES" | "JHT" | "JP" | "JKK" | "JKM">("JP");
-  const [rateParty, setRateParty] = useState<"EMPLOYER" | "EMPLOYEE">("EMPLOYEE");
-  const [ratePercent, setRatePercent] = useState<string>("1");
-  const [rateWageCap, setRateWageCap] = useState<string>("");
-  const [rateEffectiveFrom, setRateEffectiveFrom] = useState<string>("2026-03-01");
-  const [rateNote, setRateNote] = useState<string>("");
-  const [isSavingRate, startSavingRate] = useTransition();
 
   // Branding State
   const [logoKey, setLogoKey] = useState<string | null>(initialSettings.logoKey);
@@ -947,182 +917,10 @@ export function PayrollSettingsView({
               </div>
 
               {/* Daftar Tarif & Batas Upah BPJS Berversi */}
-              <div className="space-y-3 pt-4 border-t border-slate-100">
-                <div>
-                  <h4 className="text-xs font-bold text-[#102E50]">
-                    Daftar Tarif & Batas Upah BPJS Berversi
-                  </h4>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Perubahan batas upah berkala (misalnya batas upah Jaminan Pensiun setiap Maret) dapat ditambahkan sebagai baris versi baru tanpa menimpa riwayat periode lama.
-                  </p>
-                </div>
-
-                {statutoryRates.length > 0 ? (
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                        <tr>
-                          <th className="py-2.5 px-3.5 font-semibold whitespace-nowrap">Program</th>
-                          <th className="py-2.5 px-3.5 font-semibold whitespace-nowrap">Ditanggung</th>
-                          <th className="py-2.5 px-3.5 font-semibold text-right whitespace-nowrap">Tarif</th>
-                          <th className="py-2.5 px-3.5 font-semibold text-right whitespace-nowrap">Batas Upah</th>
-                          <th className="py-2.5 px-3.5 font-semibold whitespace-nowrap">Masa Berlaku</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {statutoryRates.map((r) => (
-                          <tr key={r.id} className="hover:bg-slate-50/60">
-                            <td className="py-2.5 px-3.5 font-semibold text-[#102E50] whitespace-nowrap">
-                              {PROGRAM_LABELS[r.program] ?? r.program}
-                              {r.riskClass
-                                ? ` (${RISK_CLASS_LABELS[r.riskClass] ?? r.riskClass})`
-                                : ""}
-                            </td>
-                            <td className="py-2.5 px-3.5 text-slate-700 whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                  r.party === "EMPLOYER"
-                                    ? "bg-blue-50 text-blue-700"
-                                    : "bg-amber-50 text-amber-800"
-                                }`}
-                              >
-                                {PARTY_LABELS[r.party] ?? r.party}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3.5 text-right font-mono tabular-nums whitespace-nowrap text-slate-800">
-                              {(r.rate * 100).toFixed(2).replace(/\.00$/, "")}%
-                            </td>
-                            <td className="py-2.5 px-3.5 text-right font-mono tabular-nums whitespace-nowrap text-slate-800">
-                              {r.wageCap ? `Rp ${r.wageCap.toLocaleString("id-ID")}` : "Tanpa batas"}
-                            </td>
-                            <td className="py-2.5 px-3.5 text-slate-600 font-mono tabular-nums whitespace-nowrap">
-                              {r.effectiveFrom}
-                              {r.effectiveTo ? ` s/d ${r.effectiveTo}` : " — kini"}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
-                    Belum ada baris tarif BPJS tercatat. Tambahkan tarif di bawah.
-                  </p>
-                )}
-
-                {/* Form Tambah Versi Tarif Baru */}
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-                  <div className="text-xs font-bold text-[#102E50]">
-                    Tambah Versi Tarif / Batas Upah Baru
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 block">
-                        Program BPJS
-                      </label>
-                      <select
-                        value={rateProgram}
-                        onChange={(e) =>
-                          setRateProgram(
-                            e.target.value as "BPJS_KES" | "JHT" | "JP" | "JKK" | "JKM",
-                          )
-                        }
-                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
-                      >
-                        <option value="JP">JP (Jaminan Pensiun)</option>
-                        <option value="BPJS_KES">BPJS Kesehatan</option>
-                        <option value="JHT">JHT (Jaminan Hari Tua)</option>
-                        <option value="JKK">JKK (Kecelakaan Kerja)</option>
-                        <option value="JKM">JKM (Jaminan Kematian)</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 block">
-                        Ditanggung Oleh
-                      </label>
-                      <select
-                        value={rateParty}
-                        onChange={(e) => setRateParty(e.target.value as "EMPLOYER" | "EMPLOYEE")}
-                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
-                      >
-                        <option value="EMPLOYEE">Pegawai</option>
-                        <option value="EMPLOYER">Yayasan</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 block">
-                        Tarif (%)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={ratePercent}
-                        onChange={(e) => setRatePercent(e.target.value)}
-                        placeholder="1"
-                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 block">
-                        Batas Upah (Rp, opsional)
-                      </label>
-                      <input
-                        type="number"
-                        value={rateWageCap}
-                        onChange={(e) => setRateWageCap(e.target.value)}
-                        placeholder="Contoh: 10547400"
-                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-600 block">
-                        Berlaku Mulai
-                      </label>
-                      <input
-                        type="date"
-                        value={rateEffectiveFrom}
-                        onChange={(e) => setRateEffectiveFrom(e.target.value)}
-                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                    <input
-                      type="text"
-                      value={rateNote}
-                      onChange={(e) => setRateNote(e.target.value)}
-                      placeholder="Catatan dasar hukum / nomor surat edaran BPJS (opsional)"
-                      className="flex-1 text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
-                    />
-                    <button
-                      type="button"
-                      disabled={isSavingRate}
-                      onClick={() => {
-                        setStatusMessage(null);
-                        startSavingRate(async () => {
-                          const res = await createStatutoryRateAction({
-                            program: rateProgram,
-                            party: rateParty,
-                            ratePercent: Number(ratePercent) || 0,
-                            wageCap: rateWageCap ? Number(rateWageCap) : null,
-                            effectiveFrom: rateEffectiveFrom,
-                            note: rateNote || null,
-                          });
-                          if (res.ok) {
-                            setStatusMessage({ type: "success", text: res.message });
-                            setRateNote("");
-                          } else {
-                            setStatusMessage({ type: "error", text: res.error });
-                          }
-                        });
-                      }}
-                      className="px-4 py-2 rounded-lg bg-[#102E50] text-white text-xs font-bold hover:bg-[#0c233d] cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                    >
-                      {isSavingRate ? "Menyimpan..." : "+ Tambah Tarif Baru"}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <StatutoryRatesPanel
+                statutoryRates={statutoryRates}
+                onStatusMessage={setStatusMessage}
+              />
             </div>
           )}
 

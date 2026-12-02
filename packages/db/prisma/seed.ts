@@ -973,159 +973,235 @@ async function main() {
   }
   console.log(`   ✓ ${salaryComponentSeeds.length} komponen gaji pinned & sistem disiapkan.`);
 
-  // 16. Seed Tarif Iuran BPJS Berversi (StatutoryRate)
+  // 16. Seed Tarif Iuran BPJS Berversi (StatutoryRate) secara idempoten per versi tanggal berlaku
   console.log("📊 Menyiapkan tabel tarif iuran BPJS berversi (StatutoryRate)...");
-  const existingRateCount = await prisma.statutoryRate.count();
-  if (existingRateCount === 0) {
-    await prisma.statutoryRate.createMany({
-      data: [
-        // BPJS Kesehatan (Perpres 64/2020)
-        {
-          program: "BPJS_KES",
-          party: "EMPLOYER",
-          rate: 0.04,
-          wageCap: 12000000,
-          effectiveFrom: new Date("2020-01-01"),
-          note: "BPJS Kesehatan porsi Yayasan 4% (batas upah Rp12.000.000)",
-          sourceRef: "Perpres 64/2020",
-        },
-        {
-          program: "BPJS_KES",
-          party: "EMPLOYEE",
-          rate: 0.01,
-          wageCap: 12000000,
-          effectiveFrom: new Date("2020-01-01"),
-          note: "BPJS Kesehatan porsi Karyawan 1% (batas upah Rp12.000.000)",
-          sourceRef: "Perpres 64/2020",
-        },
-        // JHT (PP 46/2015)
-        {
-          program: "JHT",
-          party: "EMPLOYER",
-          rate: 0.037,
-          wageCap: null,
-          effectiveFrom: new Date("2015-07-01"),
-          note: "JHT porsi Yayasan 3,7%",
-          sourceRef: "PP 46/2015",
-        },
-        {
-          program: "JHT",
-          party: "EMPLOYEE",
-          rate: 0.02,
-          wageCap: null,
-          effectiveFrom: new Date("2015-07-01"),
-          note: "JHT porsi Karyawan 2%",
-          sourceRef: "PP 46/2015",
-        },
-        // JP 2025 (PP 45/2015 — berlaku Mar 2025 – Feb 2026)
-        {
-          program: "JP",
-          party: "EMPLOYER",
-          rate: 0.02,
-          wageCap: 10547400,
-          effectiveFrom: new Date("2025-03-01"),
-          effectiveTo: new Date("2026-02-28"),
-          note: "JP porsi Yayasan 2% (batas upah Maret 2025)",
-          sourceRef: "PP 45/2015",
-        },
-        {
-          program: "JP",
-          party: "EMPLOYEE",
-          rate: 0.01,
-          wageCap: 10547400,
-          effectiveFrom: new Date("2025-03-01"),
-          effectiveTo: new Date("2026-02-28"),
-          note: "JP porsi Karyawan 1% (batas upah Maret 2025)",
-          sourceRef: "PP 45/2015",
-        },
-        // JP 2026 (berlaku mulai Mar 2026)
-        {
-          program: "JP",
-          party: "EMPLOYER",
-          rate: 0.02,
-          wageCap: 11086300,
-          effectiveFrom: new Date("2026-03-01"),
-          effectiveTo: null,
-          note: "JP porsi Yayasan 2% (batas upah Maret 2026)",
-          sourceRef: "Surat BPJS TK B/1226/022026",
-        },
-        {
-          program: "JP",
-          party: "EMPLOYEE",
-          rate: 0.01,
-          wageCap: 11086300,
-          effectiveFrom: new Date("2026-03-01"),
-          effectiveTo: null,
-          note: "JP porsi Karyawan 1% (batas upah Maret 2026)",
-          sourceRef: "Surat BPJS TK B/1226/022026",
-        },
-        // JKK 5 kelas risiko (PP 44/2015)
-        {
-          program: "JKK",
-          party: "EMPLOYER",
-          riskClass: "VERY_LOW",
-          rate: 0.0024,
-          wageCap: null,
-          effectiveFrom: new Date("2015-07-01"),
-          note: "JKK Risiko Sangat Rendah (0,24%)",
-          sourceRef: "PP 44/2015",
-        },
-        {
-          program: "JKK",
-          party: "EMPLOYER",
-          riskClass: "LOW",
-          rate: 0.0054,
-          wageCap: null,
-          effectiveFrom: new Date("2015-07-01"),
-          note: "JKK Risiko Rendah (0,54%)",
-          sourceRef: "PP 44/2015",
-        },
-        {
-          program: "JKK",
-          party: "EMPLOYER",
-          riskClass: "MEDIUM",
-          rate: 0.0089,
-          wageCap: null,
-          effectiveFrom: new Date("2015-07-01"),
-          note: "JKK Risiko Sedang (0,89%)",
-          sourceRef: "PP 44/2015",
-        },
-        {
-          program: "JKK",
-          party: "EMPLOYER",
-          riskClass: "HIGH",
-          rate: 0.0127,
-          wageCap: null,
-          effectiveFrom: new Date("2015-07-01"),
-          note: "JKK Risiko Tinggi (1,27%)",
-          sourceRef: "PP 44/2015",
-        },
-        {
-          program: "JKK",
-          party: "EMPLOYER",
-          riskClass: "VERY_HIGH",
-          rate: 0.0174,
-          wageCap: null,
-          effectiveFrom: new Date("2015-07-01"),
-          note: "JKK Risiko Sangat Tinggi (1,74%)",
-          sourceRef: "PP 44/2015",
-        },
-        // JKM (PP 44/2015)
-        {
-          program: "JKM",
-          party: "EMPLOYER",
-          rate: 0.003,
-          wageCap: null,
-          effectiveFrom: new Date("2015-07-01"),
-          note: "JKM porsi Yayasan 0,30%",
-          sourceRef: "PP 44/2015",
-        },
-      ],
+  const baseStatutoryRates: Array<{
+    program: "BPJS_KES" | "JHT" | "JP" | "JKK" | "JKM";
+    party: "EMPLOYER" | "EMPLOYEE";
+    riskClass?: "VERY_LOW" | "LOW" | "MEDIUM" | "HIGH" | "VERY_HIGH" | null;
+    rate: number;
+    wageCap: number | null;
+    effectiveFrom: Date;
+    effectiveTo?: Date | null;
+    note: string;
+    sourceRef: string;
+  }> = [
+    // BPJS Kesehatan (Perpres 64/2020)
+    {
+      program: "BPJS_KES",
+      party: "EMPLOYER",
+      rate: 0.04,
+      wageCap: 12000000,
+      effectiveFrom: new Date("2020-01-01"),
+      note: "BPJS Kesehatan porsi Yayasan 4% (batas upah Rp12.000.000)",
+      sourceRef: "Perpres 64/2020",
+    },
+    {
+      program: "BPJS_KES",
+      party: "EMPLOYEE",
+      rate: 0.01,
+      wageCap: 12000000,
+      effectiveFrom: new Date("2020-01-01"),
+      note: "BPJS Kesehatan porsi Karyawan 1% (batas upah Rp12.000.000)",
+      sourceRef: "Perpres 64/2020",
+    },
+    // JHT (PP 46/2015)
+    {
+      program: "JHT",
+      party: "EMPLOYER",
+      rate: 0.037,
+      wageCap: null,
+      effectiveFrom: new Date("2015-07-01"),
+      note: "JHT porsi Yayasan 3,7%",
+      sourceRef: "PP 46/2015",
+    },
+    {
+      program: "JHT",
+      party: "EMPLOYEE",
+      rate: 0.02,
+      wageCap: null,
+      effectiveFrom: new Date("2015-07-01"),
+      note: "JHT porsi Karyawan 2%",
+      sourceRef: "PP 46/2015",
+    },
+    // JP 2023 (PP 45/2015 — berlaku Mar 2023 – Feb 2024)
+    {
+      program: "JP",
+      party: "EMPLOYER",
+      rate: 0.02,
+      wageCap: 9559600,
+      effectiveFrom: new Date("2023-03-01"),
+      effectiveTo: new Date("2024-02-29"),
+      note: "JP porsi Yayasan 2% (batas upah Maret 2023)",
+      sourceRef: "PP 45/2015",
+    },
+    {
+      program: "JP",
+      party: "EMPLOYEE",
+      rate: 0.01,
+      wageCap: 9559600,
+      effectiveFrom: new Date("2023-03-01"),
+      effectiveTo: new Date("2024-02-29"),
+      note: "JP porsi Karyawan 1% (batas upah Maret 2023)",
+      sourceRef: "PP 45/2015",
+    },
+    // JP 2024 (PP 45/2015 — berlaku Mar 2024 – Feb 2025)
+    {
+      program: "JP",
+      party: "EMPLOYER",
+      rate: 0.02,
+      wageCap: 10042300,
+      effectiveFrom: new Date("2024-03-01"),
+      effectiveTo: new Date("2025-02-28"),
+      note: "JP porsi Yayasan 2% (batas upah Maret 2024)",
+      sourceRef: "PP 45/2015",
+    },
+    {
+      program: "JP",
+      party: "EMPLOYEE",
+      rate: 0.01,
+      wageCap: 10042300,
+      effectiveFrom: new Date("2024-03-01"),
+      effectiveTo: new Date("2025-02-28"),
+      note: "JP porsi Karyawan 1% (batas upah Maret 2024)",
+      sourceRef: "PP 45/2015",
+    },
+    // JP 2025 (PP 45/2015 — berlaku Mar 2025 – Feb 2026)
+    {
+      program: "JP",
+      party: "EMPLOYER",
+      rate: 0.02,
+      wageCap: 10547400,
+      effectiveFrom: new Date("2025-03-01"),
+      effectiveTo: new Date("2026-02-28"),
+      note: "JP porsi Yayasan 2% (batas upah Maret 2025)",
+      sourceRef: "PP 45/2015",
+    },
+    {
+      program: "JP",
+      party: "EMPLOYEE",
+      rate: 0.01,
+      wageCap: 10547400,
+      effectiveFrom: new Date("2025-03-01"),
+      effectiveTo: new Date("2026-02-28"),
+      note: "JP porsi Karyawan 1% (batas upah Maret 2025)",
+      sourceRef: "PP 45/2015",
+    },
+    // JP 2026 (berlaku mulai Mar 2026)
+    {
+      program: "JP",
+      party: "EMPLOYER",
+      rate: 0.02,
+      wageCap: 11086300,
+      effectiveFrom: new Date("2026-03-01"),
+      effectiveTo: null,
+      note: "JP porsi Yayasan 2% (batas upah Maret 2026)",
+      sourceRef: "Surat BPJS TK B/1226/022026",
+    },
+    {
+      program: "JP",
+      party: "EMPLOYEE",
+      rate: 0.01,
+      wageCap: 11086300,
+      effectiveFrom: new Date("2026-03-01"),
+      effectiveTo: null,
+      note: "JP porsi Karyawan 1% (batas upah Maret 2026)",
+      sourceRef: "Surat BPJS TK B/1226/022026",
+    },
+    // JKK 5 kelas risiko (PP 44/2015)
+    {
+      program: "JKK",
+      party: "EMPLOYER",
+      riskClass: "VERY_LOW",
+      rate: 0.0024,
+      wageCap: null,
+      effectiveFrom: new Date("2015-07-01"),
+      note: "JKK Risiko Sangat Rendah (0,24%)",
+      sourceRef: "PP 44/2015",
+    },
+    {
+      program: "JKK",
+      party: "EMPLOYER",
+      riskClass: "LOW",
+      rate: 0.0054,
+      wageCap: null,
+      effectiveFrom: new Date("2015-07-01"),
+      note: "JKK Risiko Rendah (0,54%)",
+      sourceRef: "PP 44/2015",
+    },
+    {
+      program: "JKK",
+      party: "EMPLOYER",
+      riskClass: "MEDIUM",
+      rate: 0.0089,
+      wageCap: null,
+      effectiveFrom: new Date("2015-07-01"),
+      note: "JKK Risiko Sedang (0,89%)",
+      sourceRef: "PP 44/2015",
+    },
+    {
+      program: "JKK",
+      party: "EMPLOYER",
+      riskClass: "HIGH",
+      rate: 0.0127,
+      wageCap: null,
+      effectiveFrom: new Date("2015-07-01"),
+      note: "JKK Risiko Tinggi (1,27%)",
+      sourceRef: "PP 44/2015",
+    },
+    {
+      program: "JKK",
+      party: "EMPLOYER",
+      riskClass: "VERY_HIGH",
+      rate: 0.0174,
+      wageCap: null,
+      effectiveFrom: new Date("2015-07-01"),
+      note: "JKK Risiko Sangat Tinggi (1,74%)",
+      sourceRef: "PP 44/2015",
+    },
+    // JKM (PP 44/2015)
+    {
+      program: "JKM",
+      party: "EMPLOYER",
+      rate: 0.003,
+      wageCap: null,
+      effectiveFrom: new Date("2015-07-01"),
+      note: "JKM porsi Yayasan 0,30%",
+      sourceRef: "PP 44/2015",
+    },
+  ];
+
+  let insertedRateCount = 0;
+  for (const item of baseStatutoryRates) {
+    const existing = await prisma.statutoryRate.findFirst({
+      where: {
+        program: item.program,
+        party: item.party,
+        riskClass: item.riskClass ?? null,
+        effectiveFrom: item.effectiveFrom,
+      },
+      select: { id: true },
     });
-    console.log("   ✓ 14 tarif dasar StatutoryRate berhasil di-seed.");
-  } else {
-    console.log(`   ℹ️ StatutoryRate sudah memiliki ${existingRateCount} baris, seeding dilewati.`);
+    if (!existing) {
+      await prisma.statutoryRate.create({
+        data: {
+          program: item.program,
+          party: item.party,
+          riskClass: item.riskClass ?? null,
+          rate: item.rate,
+          wageCap: item.wageCap,
+          effectiveFrom: item.effectiveFrom,
+          effectiveTo: item.effectiveTo ?? null,
+          note: item.note,
+          sourceRef: item.sourceRef,
+        },
+      });
+      insertedRateCount++;
+    }
   }
+  console.log(
+    `   ✓ StatutoryRate terverifikasi (${insertedRateCount} baris baru ditambahkan, total referensi ${baseStatutoryRates.length} baris).`,
+  );
 
   if (process.env.SEED_DEMO === "true") {
     console.log("🚀 Variabel SEED_DEMO=true terdeteksi, menjalankan seeding data dummy...");

@@ -292,12 +292,12 @@ export async function deletePayrollBrandingAction(
   }
 }
 
-const statutoryRateSchema = z.object({
+const statutoryRateBaseSchema = z.object({
   program: z.enum(["BPJS_KES", "JHT", "JP", "JKK", "JKM"]),
   party: z.enum(["EMPLOYER", "EMPLOYEE"]),
   riskClass: z.enum(["VERY_LOW", "LOW", "MEDIUM", "HIGH", "VERY_HIGH"]).optional().nullable(),
   ratePercent: z.number().min(0, "Tarif minimal 0%").max(100, "Tarif maksimal 100%"),
-  wageCap: z.number().min(0).optional().nullable(),
+  wageCap: z.number().min(0, "Batas upah minimal Rp 0").optional().nullable(),
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal mulai harus YYYY-MM-DD"),
   effectiveTo: z
     .string()
@@ -308,13 +308,100 @@ const statutoryRateSchema = z.object({
   sourceRef: z.string().optional().nullable(),
 });
 
+const createStatutoryRateSchema = statutoryRateBaseSchema.extend({
+  autoClosePrevious: z.boolean().optional(),
+});
+
+const updateStatutoryRateSchema = statutoryRateBaseSchema.extend({
+  id: z.string().uuid("ID tarif BPJS tidak valid."),
+});
+
+type NormalizedRatePayload = {
+  program: "BPJS_KES" | "JHT" | "JP" | "JKK" | "JKM";
+  party: "EMPLOYER" | "EMPLOYEE";
+  riskClass: "VERY_LOW" | "LOW" | "MEDIUM" | "HIGH" | "VERY_HIGH" | null;
+  rate: number;
+  wageCap: number | null;
+  effectiveFromDate: Date;
+  effectiveToDate: Date | null;
+  effectiveFromStr: string;
+  effectiveToStr: string | null;
+  note: string | null;
+  sourceRef: string | null;
+};
+
+function normalizeStatutoryRateInput(
+  d: z.infer<typeof statutoryRateBaseSchema>,
+): { ok: true; data: NormalizedRatePayload } | { ok: false; error: string } {
+  const effectiveFromDate = new Date(`${d.effectiveFrom}T00:00:00.000Z`);
+  const effectiveToStr = d.effectiveTo?.trim() || null;
+  const effectiveToDate = effectiveToStr ? new Date(`${effectiveToStr}T00:00:00.000Z`) : null;
+
+  if (effectiveToDate && effectiveToDate < effectiveFromDate) {
+    return {
+      ok: false,
+      error: "Tanggal berakhir berlaku tidak boleh lebih awal dari tanggal mulai berlaku.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      program: d.program,
+      party: d.party,
+      riskClass: d.program === "JKK" ? (d.riskClass ?? "VERY_LOW") : null,
+      rate: Number((d.ratePercent / 100).toFixed(5)),
+      wageCap: d.wageCap !== undefined && d.wageCap !== null && d.wageCap > 0 ? d.wageCap : null,
+      effectiveFromDate,
+      effectiveToDate,
+      effectiveFromStr: d.effectiveFrom,
+      effectiveToStr,
+      note: d.note?.trim() || null,
+      sourceRef: d.sourceRef?.trim() || null,
+    },
+  };
+}
+
+function serializeStatutoryRateAudit(r: {
+  program: string;
+  party: string;
+  riskClass: string | null;
+  rate: unknown;
+  wageCap: unknown;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  note: string | null;
+  sourceRef: string | null;
+}) {
+  return {
+    program: r.program,
+    party: r.party,
+    riskClass: r.riskClass,
+    rate: Number(r.rate),
+    wageCap: r.wageCap !== null && r.wageCap !== undefined ? Number(r.wageCap) : null,
+    effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10),
+    effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null,
+    note: r.note,
+    sourceRef: r.sourceRef,
+  };
+}
+
+function revalidatePayrollRatePaths() {
+  revalidatePath("/payroll");
+  revalidatePath("/payroll/pengaturan");
+  revalidatePath("/tata-kelola");
+  revalidatePath("/karyawan/baru");
+}
+
 /**
  * Server Action: Menambahkan versi baru tarif / batas upah BPJS (StatutoryRate)
  */
-export async function createStatutoryRateAction(input: z.infer<typeof statutoryRateSchema>) {
+export async function createStatutoryRateAction(
+  input: z.infer<typeof createStatutoryRateSchema>,
+) {
   try {
     const { session } = await assertHrAdmin();
-    const parsed = statutoryRateSchema.safeParse(input);
+    const parsed = createStatutoryRateSchema.safeParse(input);
     if (!parsed.success) {
       return {
         ok: false as const,
@@ -322,21 +409,65 @@ export async function createStatutoryRateAction(input: z.infer<typeof statutoryR
       };
     }
 
-    const d = parsed.data;
-    const rateDecimal = Number((d.ratePercent / 100).toFixed(5));
+    const normalized = normalizeStatutoryRateInput(parsed.data);
+    if (!normalized.ok) {
+      return { ok: false as const, error: normalized.error };
+    }
+    const d = normalized.data;
+    const autoClosePrevious = parsed.data.autoClosePrevious ?? false;
 
-    const created = await prisma.statutoryRate.create({
-      data: {
+    const duplicate = await prisma.statutoryRate.findFirst({
+      where: {
         program: d.program,
         party: d.party,
-        riskClass: d.program === "JKK" ? (d.riskClass ?? "VERY_LOW") : null,
-        rate: rateDecimal,
-        wageCap: d.wageCap !== undefined && d.wageCap !== null && d.wageCap > 0 ? d.wageCap : null,
-        effectiveFrom: new Date(`${d.effectiveFrom}T00:00:00.000Z`),
-        effectiveTo: d.effectiveTo ? new Date(`${d.effectiveTo}T00:00:00.000Z`) : null,
-        note: d.note?.trim() || null,
-        sourceRef: d.sourceRef?.trim() || null,
+        riskClass: d.riskClass,
+        effectiveFrom: d.effectiveFromDate,
       },
+      select: { id: true },
+    });
+
+    if (duplicate) {
+      return {
+        ok: false as const,
+        error:
+          "Versi tarif untuk program, pihak, kelas risiko, dan tanggal mulai yang sama sudah ada. Gunakan aksi Ubah jika ingin memperbarui.",
+      };
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      if (autoClosePrevious) {
+        const previousOpen = await tx.statutoryRate.findMany({
+          where: {
+            program: d.program,
+            party: d.party,
+            riskClass: d.riskClass,
+            effectiveTo: null,
+            effectiveFrom: { lt: d.effectiveFromDate },
+          },
+          select: { id: true },
+        });
+        const closingDate = new Date(d.effectiveFromDate.getTime() - 86_400_000);
+        for (const prev of previousOpen) {
+          await tx.statutoryRate.update({
+            where: { id: prev.id },
+            data: { effectiveTo: closingDate },
+          });
+        }
+      }
+
+      return tx.statutoryRate.create({
+        data: {
+          program: d.program,
+          party: d.party,
+          riskClass: d.riskClass,
+          rate: d.rate,
+          wageCap: d.wageCap,
+          effectiveFrom: d.effectiveFromDate,
+          effectiveTo: d.effectiveToDate,
+          note: d.note,
+          sourceRef: d.sourceRef,
+        },
+      });
     });
 
     await writeAudit({
@@ -346,20 +477,10 @@ export async function createStatutoryRateAction(input: z.infer<typeof statutoryR
       action: "CREATE",
       entityType: "StatutoryRate",
       entityId: created.id,
-      after: {
-        program: created.program,
-        party: created.party,
-        riskClass: created.riskClass,
-        rate: Number(created.rate),
-        wageCap: created.wageCap ? Number(created.wageCap) : null,
-        effectiveFrom: d.effectiveFrom,
-        effectiveTo: d.effectiveTo ?? null,
-      },
+      after: serializeStatutoryRateAudit(created),
     });
 
-    revalidatePath("/payroll");
-    revalidatePath("/payroll/pengaturan");
-    revalidatePath("/tata-kelola");
+    revalidatePayrollRatePaths();
 
     return { ok: true as const, message: "Tarif BPJS baru berhasil ditambahkan." };
   } catch (err: unknown) {
@@ -367,6 +488,138 @@ export async function createStatutoryRateAction(input: z.infer<typeof statutoryR
     return {
       ok: false as const,
       error: err instanceof Error ? err.message : "Gagal menambahkan tarif BPJS.",
+    };
+  }
+}
+
+/**
+ * Server Action: Memperbarui data / menutup masa berlaku tarif BPJS (StatutoryRate)
+ */
+export async function updateStatutoryRateAction(
+  input: z.infer<typeof updateStatutoryRateSchema>,
+) {
+  try {
+    const { session } = await assertHrAdmin();
+    const parsed = updateStatutoryRateSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Data pembaruan tarif tidak valid.",
+      };
+    }
+
+    const existing = await prisma.statutoryRate.findUnique({
+      where: { id: parsed.data.id },
+    });
+    if (!existing) {
+      return { ok: false as const, error: "Data tarif BPJS tidak ditemukan." };
+    }
+
+    const normalized = normalizeStatutoryRateInput(parsed.data);
+    if (!normalized.ok) {
+      return { ok: false as const, error: normalized.error };
+    }
+    const d = normalized.data;
+
+    const duplicate = await prisma.statutoryRate.findFirst({
+      where: {
+        id: { not: existing.id },
+        program: d.program,
+        party: d.party,
+        riskClass: d.riskClass,
+        effectiveFrom: d.effectiveFromDate,
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      return {
+        ok: false as const,
+        error:
+          "Sudah ada baris tarif lain dengan program, pihak, kelas risiko, dan tanggal mulai yang sama.",
+      };
+    }
+
+    const updated = await prisma.statutoryRate.update({
+      where: { id: existing.id },
+      data: {
+        program: d.program,
+        party: d.party,
+        riskClass: d.riskClass,
+        rate: d.rate,
+        wageCap: d.wageCap,
+        effectiveFrom: d.effectiveFromDate,
+        effectiveTo: d.effectiveToDate,
+        note: d.note,
+        sourceRef: d.sourceRef,
+      },
+    });
+
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "UPDATE",
+      entityType: "StatutoryRate",
+      entityId: updated.id,
+      before: serializeStatutoryRateAudit(existing),
+      after: serializeStatutoryRateAudit(updated),
+    });
+
+    revalidatePayrollRatePaths();
+
+    return { ok: true as const, message: "Tarif BPJS berhasil diperbarui." };
+  } catch (err: unknown) {
+    console.error("updateStatutoryRateAction error:", err);
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal memperbarui tarif BPJS.",
+    };
+  }
+}
+
+/**
+ * Server Action: Menghapus baris tarif BPJS (StatutoryRate)
+ */
+export async function deleteStatutoryRateAction(id: string) {
+  try {
+    const { session } = await assertHrAdmin();
+    const idParsed = z.string().uuid("ID tarif BPJS tidak valid.").safeParse(id);
+    if (!idParsed.success) {
+      return {
+        ok: false as const,
+        error: idParsed.error.errors[0]?.message || "ID tarif tidak valid.",
+      };
+    }
+
+    const existing = await prisma.statutoryRate.findUnique({
+      where: { id: idParsed.data },
+    });
+    if (!existing) {
+      return { ok: false as const, error: "Data tarif BPJS tidak ditemukan." };
+    }
+
+    await prisma.statutoryRate.delete({
+      where: { id: existing.id },
+    });
+
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "DELETE",
+      entityType: "StatutoryRate",
+      entityId: existing.id,
+      before: serializeStatutoryRateAudit(existing),
+    });
+
+    revalidatePayrollRatePaths();
+
+    return { ok: true as const, message: "Baris tarif BPJS berhasil dihapus." };
+  } catch (err: unknown) {
+    console.error("deleteStatutoryRateAction error:", err);
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menghapus tarif BPJS.",
     };
   }
 }
