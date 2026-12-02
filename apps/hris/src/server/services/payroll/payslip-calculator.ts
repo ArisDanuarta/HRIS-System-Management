@@ -1,0 +1,774 @@
+import {
+  JkkRiskClass,
+  PtkpStatus,
+  SalaryCalcType,
+  SalaryComponentCategory,
+  SalaryComponentType,
+  SalaryTaxTreatment,
+  SalaryValueType,
+  StatutoryParty,
+  StatutoryProgram,
+  TaxMethod,
+  WageType,
+} from "@pspk/db";
+import { decryptField } from "@pspk/shared";
+import {
+  calculateAnnualPph21Pasal17,
+  calculateMonthlyPph21Ter,
+} from "../tax/pph21-calculator";
+
+export interface MasterSalaryComponentInput {
+  id: string;
+  code: string;
+  name: string;
+  type: SalaryComponentType;
+  calcType: SalaryCalcType;
+  defaultValue: unknown;
+  category?: SalaryComponentCategory;
+  taxTreatment?: SalaryTaxTreatment;
+  inBpjsBase?: boolean;
+  isPinned?: boolean;
+  slotCode?: string | null;
+  sortOrder?: number;
+  isSystem?: boolean;
+  isActive: boolean;
+}
+
+export interface EmployeeSalaryComponentInput {
+  componentId: string;
+  valueType?: SalaryValueType;
+  amount: unknown;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+}
+
+export interface StatutoryRateInput {
+  program: StatutoryProgram;
+  party: StatutoryParty;
+  riskClass: JkkRiskClass | null;
+  rate: unknown;
+  wageCap: unknown;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+}
+
+export interface PastPayslipInput {
+  taxableGross: unknown;
+  grossAmount: unknown;
+  pph21Amount: unknown;
+  lines: Array<{
+    code?: string | null;
+    type: string;
+    label: string;
+    taxTreatment?: SalaryTaxTreatment | null;
+    amount: unknown;
+  }>;
+}
+
+export interface PayslipEmployeeInput {
+  id: string;
+  employeeNo: string;
+  fullName: string;
+  joinDate?: Date | null;
+  ptkpStatus: PtkpStatus;
+  taxMethod: TaxMethod;
+  bankName: string | null;
+  bankAccountEnc: string | null;
+  departmentName: string;
+  positionTitle: string;
+  gradeCode: string | null;
+  gradeName: string | null;
+  employmentTypeName: string;
+  appliesBpjs: boolean;
+  wageType: WageType;
+  baseSalary: number;
+  hourlyRate: number;
+  totalHours: number;
+  hourlyPayOverride?: number;
+  salaryComponents: EmployeeSalaryComponentInput[];
+}
+
+export interface PayslipInstitutionSnapshotInput {
+  institutionName: string;
+  subHeader: string;
+  addressLine: string | null;
+  logoKey: string | null;
+  headerBannerKey: string | null;
+  borderStyle: string;
+  disclaimerText: string;
+  senderBankName: string;
+  senderAccountMasked: string;
+  senderAccountName: string;
+  authorizedSignerName: string | null;
+  authorizedSignerTitle: string | null;
+  signatureKey: string | null;
+  stampKey: string | null;
+  showBankInfo: boolean;
+  jkkRiskClass: JkkRiskClass;
+  bpjsFootnoteText: string | null;
+  nettTaxFootnoteText: string | null;
+}
+
+export interface CalculatedPayslipLine {
+  componentId: string | null;
+  code: string | null;
+  label: string;
+  type: SalaryComponentType;
+  section: SalaryComponentType;
+  sortOrder: number;
+  isPinned: boolean;
+  taxTreatment: SalaryTaxTreatment;
+  amount: number;
+}
+
+export interface PayslipCalculationOutput {
+  cashEarningsAmount: number;
+  grossAmount: number;
+  totalDeduction: number;
+  netAmount: number;
+  taxableGross: number;
+  pph21Amount: number;
+  terCategory: string | null;
+  terRate: number | null;
+  bpjsBaseWage: number;
+  lines: CalculatedPayslipLine[];
+  snapshot: Record<string, unknown>;
+}
+
+const STATUTORY_COMPONENT_CODES = new Set([
+  "BASE_SALARY",
+  "WAGE_HOURLY",
+  "POT_PPH21",
+  "PPH_21",
+  "PPH21",
+  "DED_PPH21",
+  "ALW_TAX",
+  "DED_BPJS_KES",
+  "DED_BPJS_TK",
+  "POT_BPJS_KES",
+  "POT_BPJS_JHT",
+  "POT_BPJS_JP",
+  "EE_KES",
+  "EE_JHT",
+  "EE_JP",
+  "ER_JKK_EARN",
+  "ER_JKM_EARN",
+  "ER_JHT_EARN",
+  "ER_JP_EARN",
+  "ER_KES_EARN",
+  "ER_JKK_DED",
+  "ER_JKM_DED",
+  "ER_JHT_DED",
+  "ER_JP_DED",
+  "ER_KES_DED",
+]);
+
+function maskBankAccount(bankAccountEnc: string | null): string {
+  if (!bankAccountEnc) return "-";
+  try {
+    const decrypted = decryptField(bankAccountEnc);
+    if (decrypted.length > 4) {
+      return `•••• ${decrypted.slice(-4)}`;
+    }
+    return decrypted || "-";
+  } catch {
+    return "[Tersimpan Terenkripsi]";
+  }
+}
+
+function getPeriodBounds(year: number, month: number) {
+  const periodStart = new Date(Date.UTC(year, month - 1, 1));
+  const periodEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
+  return { periodStart, periodEnd };
+}
+
+function isEffectiveInPeriod(
+  effectiveFrom: Date,
+  effectiveTo: Date | null,
+  periodStart: Date,
+  periodEnd: Date,
+): boolean {
+  return effectiveFrom <= periodEnd && (effectiveTo === null || effectiveTo >= periodStart);
+}
+
+/**
+ * Fallback khusus untuk slip lama (legacy) sebelum kolom `code` tersedia di PayslipLine.
+ * Tidak boleh dipakai untuk slip baru yang sudah memiliki `code`.
+ */
+export function legacyIsPensionDeductionLine(line: { type: string; label: string }): boolean {
+  if (line.type !== "DEDUCTION") return false;
+  const lower = line.label.toLowerCase();
+  if (lower.includes("yayasan")) return false;
+  return lower.includes("jht") || lower.includes("jp") || lower.includes("pensiun");
+}
+
+function legacyIsPph21Line(line: { type: string; label: string }): boolean {
+  if (line.type !== "DEDUCTION") return false;
+  const lower = line.label.toLowerCase();
+  return lower.includes("pph 21") || lower.includes("pph21");
+}
+
+function resolveActiveStatutoryRate(
+  rates: StatutoryRateInput[],
+  program: StatutoryProgram,
+  party: StatutoryParty,
+  periodStart: Date,
+  periodEnd: Date,
+  riskClass?: JkkRiskClass,
+): { rate: number; wageCap: number | null } | null {
+  const candidates = rates
+    .filter((r) => {
+      if (r.program !== program || r.party !== party) return false;
+      if (program === "JKK" && riskClass && r.riskClass !== riskClass) return false;
+      return isEffectiveInPeriod(r.effectiveFrom, r.effectiveTo, periodStart, periodEnd);
+    })
+    .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
+
+  const best = candidates[0];
+  if (!best) return null;
+
+  return {
+    rate: Number(best.rate),
+    wageCap: best.wageCap !== null && best.wageCap !== undefined ? Number(best.wageCap) : null,
+  };
+}
+
+function computeBpjsContribution(
+  baseWage: number,
+  rateInfo: { rate: number; wageCap: number | null } | null,
+): number {
+  if (!rateInfo || baseWage <= 0) return 0;
+  const cappedBase =
+    rateInfo.wageCap !== null && rateInfo.wageCap > 0
+      ? Math.min(baseWage, rateInfo.wageCap)
+      : baseWage;
+  return Math.round(cappedBase * rateInfo.rate);
+}
+
+export function calculateEmployeePayslip(params: {
+  year: number;
+  month: number;
+  employee: PayslipEmployeeInput;
+  masterComponents: MasterSalaryComponentInput[];
+  statutoryRates: StatutoryRateInput[];
+  jkkRiskClass: JkkRiskClass;
+  pastPayslips?: PastPayslipInput[];
+  institutionSnapshot?: PayslipInstitutionSnapshotInput;
+}): PayslipCalculationOutput {
+  const {
+    year,
+    month,
+    employee,
+    masterComponents,
+    statutoryRates,
+    jkkRiskClass,
+    pastPayslips = [],
+    institutionSnapshot,
+  } = params;
+
+  const { periodStart, periodEnd } = getPeriodBounds(year, month);
+  const lines: CalculatedPayslipLine[] = [];
+
+  // 1. Pendapatan Utama (Gaji Pokok / Upah Jam Kerja)
+  let baseForCalculation = 0;
+  if (employee.wageType === "HOURLY") {
+    const hourlyPay =
+      employee.hourlyPayOverride !== undefined
+        ? employee.hourlyPayOverride
+        : Math.round(employee.totalHours * employee.hourlyRate);
+    baseForCalculation = hourlyPay;
+    if (hourlyPay > 0) {
+      lines.push({
+        componentId: null,
+        code: "WAGE_HOURLY",
+        label: `Upah Jam Kerja (${employee.totalHours} jam × Rp ${employee.hourlyRate.toLocaleString("id-ID")})`,
+        type: "EARNING",
+        section: "EARNING",
+        sortOrder: 10,
+        isPinned: true,
+        taxTreatment: "TAXABLE_CASH",
+        amount: hourlyPay,
+      });
+    }
+  } else {
+    baseForCalculation = Math.round(employee.baseSalary);
+    const baseComp = masterComponents.find(
+      (c) => c.code === "BASE_SALARY" || c.slotCode === "BASE_SALARY",
+    );
+    if (baseForCalculation > 0) {
+      lines.push({
+        componentId: baseComp?.id ?? null,
+        code: "BASE_SALARY",
+        label: "Gaji Pokok",
+        type: "EARNING",
+        section: "EARNING",
+        sortOrder: 10,
+        isPinned: true,
+        taxTreatment: "TAXABLE_CASH",
+        amount: baseForCalculation,
+      });
+    }
+  }
+
+  // 2. Komponen Tunjangan & Potongan Dinamis (filter masa berlaku effectiveFrom/effectiveTo)
+  const activeOverrides = new Map<string, EmployeeSalaryComponentInput>();
+  for (const sc of employee.salaryComponents) {
+    if (!isEffectiveInPeriod(sc.effectiveFrom, sc.effectiveTo, periodStart, periodEnd)) {
+      continue;
+    }
+    const prev = activeOverrides.get(sc.componentId);
+    if (!prev || sc.effectiveFrom > prev.effectiveFrom) {
+      activeOverrides.set(sc.componentId, sc);
+    }
+  }
+
+  const masterById = new Map(masterComponents.map((c) => [c.id, c]));
+  let bpjsAllowanceBase = 0;
+
+  for (const comp of masterComponents) {
+    if (comp.isSystem || STATUTORY_COMPONENT_CODES.has(comp.code)) {
+      continue;
+    }
+    if (
+      comp.category === "EMPLOYER_BENEFIT" ||
+      comp.category === "EMPLOYEE_CONTRIBUTION" ||
+      comp.category === "TAX" ||
+      comp.category === "BASE"
+    ) {
+      continue;
+    }
+    if (employee.wageType === "HOURLY" && comp.calcType !== "MANUAL") {
+      continue;
+    }
+
+    const override = activeOverrides.get(comp.id);
+    let amount = 0;
+
+    if (override) {
+      const val = Number(override.amount);
+      if (override.valueType === "PERCENT") {
+        amount = Math.round((val / 100) * baseForCalculation);
+      } else {
+        amount = Math.round(val);
+      }
+    } else if (employee.wageType === "MONTHLY") {
+      if (comp.calcType === "FIXED") {
+        amount = Math.round(Number(comp.defaultValue || 0));
+      } else if (comp.calcType === "PERCENT_OF_BASE") {
+        amount = Math.round((Number(comp.defaultValue || 0) / 100) * baseForCalculation);
+      }
+    }
+
+    if (amount > 0) {
+      const lineCode = comp.slotCode || comp.code;
+      const taxTreatment = comp.taxTreatment ?? "TAXABLE_CASH";
+      lines.push({
+        componentId: comp.id,
+        code: lineCode,
+        label: comp.name,
+        type: comp.type,
+        section: comp.type,
+        sortOrder: comp.sortOrder ?? 100,
+        isPinned: Boolean(comp.isPinned),
+        taxTreatment,
+        amount,
+      });
+
+      if (comp.type === "EARNING" && comp.inBpjsBase) {
+        bpjsAllowanceBase += amount;
+      }
+    }
+  }
+
+  // Hitung Dasar Upah BPJS (U)
+  const bpjsBaseWage = baseForCalculation + bpjsAllowanceBase;
+
+  // 3. Iuran BPJS Berversi (hanya jika appliesBpjs === true)
+  let employerKes = 0;
+  let employerJkk = 0;
+  let employerJkm = 0;
+  let employerJht = 0;
+  let employerJp = 0;
+  let employeeKes = 0;
+  let employeeJht = 0;
+  let employeeJp = 0;
+
+  if (employee.appliesBpjs && bpjsBaseWage > 0) {
+    const compBySlot = new Map<string, MasterSalaryComponentInput>();
+    for (const c of masterComponents) {
+      if (c.slotCode) compBySlot.set(c.slotCode, c);
+      compBySlot.set(c.code, c);
+    }
+
+    const kesErRate = resolveActiveStatutoryRate(
+      statutoryRates,
+      "BPJS_KES",
+      "EMPLOYER",
+      periodStart,
+      periodEnd,
+    );
+    const kesEeRate = resolveActiveStatutoryRate(
+      statutoryRates,
+      "BPJS_KES",
+      "EMPLOYEE",
+      periodStart,
+      periodEnd,
+    );
+    const jhtErRate = resolveActiveStatutoryRate(
+      statutoryRates,
+      "JHT",
+      "EMPLOYER",
+      periodStart,
+      periodEnd,
+    );
+    const jhtEeRate = resolveActiveStatutoryRate(
+      statutoryRates,
+      "JHT",
+      "EMPLOYEE",
+      periodStart,
+      periodEnd,
+    );
+    const jpErRate = resolveActiveStatutoryRate(
+      statutoryRates,
+      "JP",
+      "EMPLOYER",
+      periodStart,
+      periodEnd,
+    );
+    const jpEeRate = resolveActiveStatutoryRate(
+      statutoryRates,
+      "JP",
+      "EMPLOYEE",
+      periodStart,
+      periodEnd,
+    );
+    const jkkErRate = resolveActiveStatutoryRate(
+      statutoryRates,
+      "JKK",
+      "EMPLOYER",
+      periodStart,
+      periodEnd,
+      jkkRiskClass,
+    );
+    const jkmErRate = resolveActiveStatutoryRate(
+      statutoryRates,
+      "JKM",
+      "EMPLOYER",
+      periodStart,
+      periodEnd,
+    );
+
+    employerJkk = computeBpjsContribution(bpjsBaseWage, jkkErRate);
+    employerJkm = computeBpjsContribution(bpjsBaseWage, jkmErRate);
+    employerJht = computeBpjsContribution(bpjsBaseWage, jhtErRate);
+    employerJp = computeBpjsContribution(bpjsBaseWage, jpErRate);
+    employerKes = computeBpjsContribution(bpjsBaseWage, kesErRate);
+
+    employeeJht = computeBpjsContribution(bpjsBaseWage, jhtEeRate);
+    employeeJp = computeBpjsContribution(bpjsBaseWage, jpEeRate);
+    employeeKes = computeBpjsContribution(bpjsBaseWage, kesEeRate);
+
+    const employerPairs: Array<{
+      earnCode: string;
+      dedCode: string;
+      earnLabel: string;
+      dedLabel: string;
+      earnOrder: number;
+      dedOrder: number;
+      taxTreatment: SalaryTaxTreatment;
+      amount: number;
+    }> = [
+      {
+        earnCode: "ER_JKK_EARN",
+        dedCode: "ER_JKK_DED",
+        earnLabel: "Tunjangan Premi JKK (Yayasan)",
+        dedLabel: "Premi JKK (Yayasan)",
+        earnOrder: 60,
+        dedOrder: 210,
+        taxTreatment: "TAXABLE_NATURA",
+        amount: employerJkk,
+      },
+      {
+        earnCode: "ER_JKM_EARN",
+        dedCode: "ER_JKM_DED",
+        earnLabel: "Tunjangan Premi JKM (Yayasan)",
+        dedLabel: "Premi JKM (Yayasan)",
+        earnOrder: 70,
+        dedOrder: 220,
+        taxTreatment: "TAXABLE_NATURA",
+        amount: employerJkm,
+      },
+      {
+        earnCode: "ER_JHT_EARN",
+        dedCode: "ER_JHT_DED",
+        earnLabel: "Tunjangan Premi JHT (Yayasan)",
+        dedLabel: "Premi JHT (Yayasan)",
+        earnOrder: 80,
+        dedOrder: 230,
+        taxTreatment: "NON_TAXABLE",
+        amount: employerJht,
+      },
+      {
+        earnCode: "ER_JP_EARN",
+        dedCode: "ER_JP_DED",
+        earnLabel: "Tunjangan Premi JP (Yayasan)",
+        dedLabel: "Premi JP (Yayasan)",
+        earnOrder: 90,
+        dedOrder: 240,
+        taxTreatment: "NON_TAXABLE",
+        amount: employerJp,
+      },
+      {
+        earnCode: "ER_KES_EARN",
+        dedCode: "ER_KES_DED",
+        earnLabel: "Tunjangan BPJS Kes (Yayasan)",
+        dedLabel: "Premi BPJS Kes (Yayasan)",
+        earnOrder: 100,
+        dedOrder: 250,
+        taxTreatment: "TAXABLE_NATURA",
+        amount: employerKes,
+      },
+    ];
+
+    for (const pair of employerPairs) {
+      if (pair.amount > 0) {
+        lines.push({
+          componentId: compBySlot.get(pair.earnCode)?.id ?? null,
+          code: pair.earnCode,
+          label: pair.earnLabel,
+          type: "EARNING",
+          section: "EARNING",
+          sortOrder: pair.earnOrder,
+          isPinned: true,
+          taxTreatment: pair.taxTreatment,
+          amount: pair.amount,
+        });
+        lines.push({
+          componentId: compBySlot.get(pair.dedCode)?.id ?? null,
+          code: pair.dedCode,
+          label: pair.dedLabel,
+          type: "DEDUCTION",
+          section: "DEDUCTION",
+          sortOrder: pair.dedOrder,
+          isPinned: true,
+          taxTreatment: "NON_TAXABLE",
+          amount: pair.amount,
+        });
+      }
+    }
+
+    const employeeContributions: Array<{
+      code: string;
+      label: string;
+      order: number;
+      taxTreatment: SalaryTaxTreatment;
+      amount: number;
+    }> = [
+      {
+        code: "EE_JHT",
+        label: "Premi JHT (Karyawan)",
+        order: 260,
+        taxTreatment: "PENSION_DEDUCTION",
+        amount: employeeJht,
+      },
+      {
+        code: "EE_JP",
+        label: "Premi JP (Karyawan)",
+        order: 270,
+        taxTreatment: "PENSION_DEDUCTION",
+        amount: employeeJp,
+      },
+      {
+        code: "EE_KES",
+        label: "Premi BPJS Kes (Karyawan)",
+        order: 280,
+        taxTreatment: "NON_TAXABLE",
+        amount: employeeKes,
+      },
+    ];
+
+    for (const ee of employeeContributions) {
+      if (ee.amount > 0) {
+        lines.push({
+          componentId: compBySlot.get(ee.code)?.id ?? null,
+          code: ee.code,
+          label: ee.label,
+          type: "DEDUCTION",
+          section: "DEDUCTION",
+          sortOrder: ee.order,
+          isPinned: true,
+          taxTreatment: ee.taxTreatment,
+          amount: ee.amount,
+        });
+      }
+    }
+  }
+
+  // 4. Penghasilan Tunai sebelum pajak & Dasar Pengenaan Pajak (DPP)
+  const cashEarningsBeforeTax = lines
+    .filter((l) => l.type === "EARNING" && !l.code?.startsWith("ER_"))
+    .reduce((sum, l) => sum + l.amount, 0);
+
+  // Hanya JKK, JKM, dan BPJS Kes Yayasan yang masuk DPP (JHT & JP Yayasan dikecualikan)
+  const employerTaxableNatura = employerJkk + employerJkm + employerKes;
+  const taxableGross = cashEarningsBeforeTax + employerTaxableNatura;
+
+  // 5. Kalkulasi PPh 21
+  let pph21 = 0;
+  let terCategory: string | null = null;
+  let terRate: number | null = null;
+
+  if (month <= 11) {
+    const monthlyResult = calculateMonthlyPph21Ter(taxableGross, employee.ptkpStatus);
+    pph21 = monthlyResult.pph21;
+    terCategory = monthlyResult.terCategory;
+    terRate = monthlyResult.terRate;
+  } else {
+    let pastTaxableGross = 0;
+    let pastPph21Paid = 0;
+    let pastPensionDeductions = 0;
+
+    for (const p of pastPayslips) {
+      pastTaxableGross += p.taxableGross ? Number(p.taxableGross) : Number(p.grossAmount);
+      if (p.pph21Amount !== null && p.pph21Amount !== undefined) {
+        pastPph21Paid += Number(p.pph21Amount);
+      } else {
+        pastPph21Paid += p.lines
+          .filter((l) => (l.code ? l.code === "PPH21" : legacyIsPph21Line(l)))
+          .reduce((s, l) => s + Number(l.amount), 0);
+      }
+
+      pastPensionDeductions += p.lines
+        .filter((l) =>
+          l.code
+            ? l.code === "EE_JHT" || l.code === "EE_JP"
+            : legacyIsPensionDeductionLine(l),
+        )
+        .reduce((s, l) => s + Number(l.amount), 0);
+    }
+
+    const currentPensionDeductions = lines
+      .filter((l) => l.code === "EE_JHT" || l.code === "EE_JP")
+      .reduce((sum, l) => sum + l.amount, 0);
+
+    const annualResult = calculateAnnualPph21Pasal17({
+      annualTaxableGross: pastTaxableGross + taxableGross,
+      ptkp: employee.ptkpStatus,
+      annualPensionDeductions: pastPensionDeductions + currentPensionDeductions,
+      monthsWorked: Math.min(12, pastPayslips.length + 1),
+      previousPph21Paid: pastPph21Paid,
+    });
+
+    pph21 = Math.max(0, annualResult.pph21December);
+    terCategory = "PASAL_17";
+    terRate = null;
+  }
+
+  // Terapkan PPh 21 sesuai taxMethod
+  const taxMethod = employee.taxMethod || "GROSS";
+  const pphMaster = masterComponents.find((c) => c.slotCode === "PPH21" || c.code === "DED_PPH21");
+
+  if (pph21 > 0) {
+    const taxLabel =
+      month === 12
+        ? "PPh 21 (Pasal 17 Desember)"
+        : `PPh 21 (${(terCategory ?? "").replace("_", " ")} ${((terRate ?? 0) * 100).toFixed(2).replace(/\.00$/, "")}%)`;
+
+    if (taxMethod === "GROSS") {
+      lines.push({
+        componentId: pphMaster?.id ?? null,
+        code: "PPH21",
+        label: taxLabel,
+        type: "DEDUCTION",
+        section: "DEDUCTION",
+        sortOrder: 290,
+        isPinned: true,
+        taxTreatment: "NON_TAXABLE",
+        amount: pph21,
+      });
+    } else if (taxMethod === "GROSS_UP") {
+      lines.push({
+        componentId: null,
+        code: "ALW_TAX",
+        label: "Tunjangan PPh 21",
+        type: "EARNING",
+        section: "EARNING",
+        sortOrder: 58,
+        isPinned: false,
+        taxTreatment: "TAXABLE_CASH",
+        amount: pph21,
+      });
+      lines.push({
+        componentId: pphMaster?.id ?? null,
+        code: "PPH21",
+        label: taxLabel,
+        type: "DEDUCTION",
+        section: "DEDUCTION",
+        sortOrder: 290,
+        isPinned: true,
+        taxTreatment: "NON_TAXABLE",
+        amount: pph21,
+      });
+    }
+    // NETT: PPh 21 tidak masuk baris potongan; dicatat di pph21Amount & catatan kaki
+  }
+
+  // Urutkan baris sesuai sortOrder
+  lines.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  // 6. Total Akhir (konsisten Bagian 4.5)
+  const cashEarningsAmount = lines
+    .filter((l) => l.type === "EARNING" && !l.code?.startsWith("ER_"))
+    .reduce((sum, l) => sum + l.amount, 0);
+
+  const grossAmount = lines
+    .filter((l) => l.type === "EARNING")
+    .reduce((sum, l) => sum + l.amount, 0);
+
+  const totalDeduction = lines
+    .filter((l) => l.type === "DEDUCTION")
+    .reduce((sum, l) => sum + l.amount, 0);
+
+  const netAmount = Math.max(0, grossAmount - totalDeduction);
+
+  // Pastikan reference ke masterById tidak memicu lint unused
+  void masterById;
+
+  const snapshot: Record<string, unknown> = {
+    version: 2,
+    employee: {
+      fullName: employee.fullName,
+      employeeNo: employee.employeeNo,
+      positionTitle: employee.positionTitle,
+      departmentName: employee.departmentName,
+      gradeCode: employee.gradeCode,
+      gradeName: employee.gradeName,
+      employmentType: employee.employmentTypeName,
+      ptkpStatus: employee.ptkpStatus,
+      taxMethod,
+      joinDate: employee.joinDate ? employee.joinDate.toISOString().slice(0, 10) : null,
+      bankName: employee.bankName || null,
+      bankAccountMasked: maskBankAccount(employee.bankAccountEnc),
+    },
+    institution: institutionSnapshot ?? null,
+    calculationMeta: {
+      appliesBpjs: employee.appliesBpjs,
+      jkkRiskClass,
+      bpjsBaseWage,
+    },
+  };
+
+  return {
+    cashEarningsAmount,
+    grossAmount,
+    totalDeduction,
+    netAmount,
+    taxableGross,
+    pph21Amount: pph21,
+    terCategory,
+    terRate,
+    bpjsBaseWage,
+    lines,
+    snapshot,
+  };
+}

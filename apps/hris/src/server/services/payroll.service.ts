@@ -1,11 +1,74 @@
-import { prisma, writeAudit } from "@pspk/db";
+import { JkkRiskClass, Prisma, prisma, writeAudit } from "@pspk/db";
 import { decryptField, sanitizeCsvField } from "@pspk/shared";
 import { getTimesheetValidationForPayroll } from "@/server/queries/timesheet.queries";
 import {
-  calculateMonthlyPph21Ter,
-  calculateAnnualPph21Pasal17,
-  calculateCompanyTaxableBenefit,
-} from "./tax/pph21-calculator";
+  calculateEmployeePayslip,
+  MasterSalaryComponentInput,
+  PayslipInstitutionSnapshotInput,
+  StatutoryRateInput,
+} from "./payroll/payslip-calculator";
+
+function maskSenderAccount(enc: string | null | undefined): string {
+  if (!enc) return "-";
+  try {
+    const raw = decryptField(enc);
+    return raw.length > 4 ? `•••• ${raw.slice(-4)}` : raw || "-";
+  } catch {
+    return "[Tersimpan Terenkripsi]";
+  }
+}
+
+async function loadPayrollConfigContext(): Promise<{
+  masterComponents: MasterSalaryComponentInput[];
+  statutoryRates: StatutoryRateInput[];
+  jkkRiskClass: JkkRiskClass;
+  institutionSnapshot: PayslipInstitutionSnapshotInput | undefined;
+}> {
+  const masterComponents = (await prisma.salaryComponent.findMany({
+    where: { isActive: true },
+  })) as MasterSalaryComponentInput[];
+
+  const statutoryRates = prisma.statutoryRate?.findMany
+    ? ((await prisma.statutoryRate.findMany()) as StatutoryRateInput[])
+    : [];
+
+  const setting = prisma.payrollSetting?.findFirst
+    ? await prisma.payrollSetting.findFirst({ where: { isDefault: true } })
+    : null;
+
+  const jkkRiskClass: JkkRiskClass =
+    (setting as { jkkRiskClass?: JkkRiskClass } | null)?.jkkRiskClass ?? "VERY_LOW";
+
+  const institutionSnapshot: PayslipInstitutionSnapshotInput | undefined = setting
+    ? {
+        institutionName: setting.institutionName,
+        subHeader: setting.subHeader,
+        addressLine: setting.addressLine,
+        logoKey: setting.logoKey,
+        headerBannerKey: setting.headerBannerKey,
+        borderStyle: setting.borderStyle,
+        disclaimerText: setting.disclaimerText,
+        senderBankName: setting.senderBankName,
+        senderAccountMasked: maskSenderAccount(setting.senderBankAccountEnc),
+        senderAccountName: setting.senderAccountName,
+        authorizedSignerName: setting.authorizedSignerName,
+        authorizedSignerTitle: setting.authorizedSignerTitle,
+        signatureKey: setting.signatureKey,
+        stampKey: setting.stampKey,
+        showBankInfo:
+          (setting as { showBankInfo?: boolean }).showBankInfo !== undefined
+            ? Boolean((setting as { showBankInfo?: boolean }).showBankInfo)
+            : true,
+        jkkRiskClass,
+        bpjsFootnoteText:
+          (setting as { bpjsFootnoteText?: string | null }).bpjsFootnoteText ?? null,
+        nettTaxFootnoteText:
+          (setting as { nettTaxFootnoteText?: string | null }).nettTaxFootnoteText ?? null,
+      }
+    : undefined;
+
+  return { masterComponents, statutoryRates, jkkRiskClass, institutionSnapshot };
+}
 
 export interface CalculatePayrollResult {
   totalProcessed: number;
@@ -70,6 +133,11 @@ export async function calculatePeriodPayroll(
         where: { status: "ACTIVE" },
         orderBy: { startDate: "desc" },
         take: 1,
+        include: {
+          employmentTypeMaster: {
+            select: { name: true, appliesBpjs: true },
+          },
+        },
       },
       salaryComponents: {
         include: {
@@ -77,18 +145,19 @@ export async function calculatePeriodPayroll(
         },
       },
       currentDepartment: { select: { name: true } },
-      currentPosition: { select: { title: true } },
+      currentPosition: {
+        select: {
+          title: true,
+          grade: { select: { code: true, name: true } },
+        },
+      },
+      gradeOverride: { select: { code: true, name: true } },
     },
   });
 
-  // 3. Ambil master komponen organisasi yang aktif
-  const masterComponents = await prisma.salaryComponent.findMany({
-    where: { isActive: true },
-  });
-
-  const baseSalaryComp = masterComponents.find(
-    (c) => c.code === "BASE_SALARY" || c.name.toLowerCase().includes("gaji pokok"),
-  );
+  // 3. Ambil master komponen, tarif BPJS berversi, dan pengaturan lembaga
+  const { masterComponents, statutoryRates, jkkRiskClass, institutionSnapshot } =
+    await loadPayrollConfigContext();
 
   const skippedWithoutContract: string[] = [];
   let grandGross = 0;
