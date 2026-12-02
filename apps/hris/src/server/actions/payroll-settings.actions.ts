@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession, getUserProfile } from "@pspk/auth";
 import { prisma, writeAudit } from "@pspk/db";
-import { encryptField } from "@pspk/shared";
+import { encryptField, normalizeHttpUrl, resolveStatutorySourceUrl } from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
 import { getPayrollDb } from "@/server/queries/payroll-settings.queries";
 
@@ -306,6 +306,7 @@ const statutoryRateBaseSchema = z.object({
     .nullable(),
   note: z.string().optional().nullable(),
   sourceRef: z.string().optional().nullable(),
+  sourceUrl: z.string().optional().nullable(),
 });
 
 const createStatutoryRateSchema = statutoryRateBaseSchema.extend({
@@ -328,6 +329,7 @@ type NormalizedRatePayload = {
   effectiveToStr: string | null;
   note: string | null;
   sourceRef: string | null;
+  sourceUrl: string | null;
 };
 
 function normalizeStatutoryRateInput(
@@ -344,6 +346,17 @@ function normalizeStatutoryRateInput(
     };
   }
 
+  const rawSourceUrl = d.sourceUrl?.trim() || "";
+  if (rawSourceUrl && !normalizeHttpUrl(rawSourceUrl)) {
+    return {
+      ok: false,
+      error: "Tautan dokumen referensi harus berupa URL valid (diawali http:// atau https://).",
+    };
+  }
+
+  const cleanSourceRef = d.sourceRef?.trim() || null;
+  const cleanSourceUrl = resolveStatutorySourceUrl(rawSourceUrl || null, cleanSourceRef);
+
   return {
     ok: true,
     data: {
@@ -357,7 +370,8 @@ function normalizeStatutoryRateInput(
       effectiveFromStr: d.effectiveFrom,
       effectiveToStr,
       note: d.note?.trim() || null,
-      sourceRef: d.sourceRef?.trim() || null,
+      sourceRef: cleanSourceRef,
+      sourceUrl: cleanSourceUrl,
     },
   };
 }
@@ -372,6 +386,7 @@ function serializeStatutoryRateAudit(r: {
   effectiveTo: Date | null;
   note: string | null;
   sourceRef: string | null;
+  sourceUrl?: string | null;
 }) {
   return {
     program: r.program,
@@ -383,6 +398,7 @@ function serializeStatutoryRateAudit(r: {
     effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null,
     note: r.note,
     sourceRef: r.sourceRef,
+    sourceUrl: r.sourceUrl ?? null,
   };
 }
 
@@ -466,6 +482,7 @@ export async function createStatutoryRateAction(
           effectiveTo: d.effectiveToDate,
           note: d.note,
           sourceRef: d.sourceRef,
+          sourceUrl: d.sourceUrl,
         },
       });
     });
@@ -551,6 +568,7 @@ export async function updateStatutoryRateAction(
         effectiveTo: d.effectiveToDate,
         note: d.note,
         sourceRef: d.sourceRef,
+        sourceUrl: d.sourceUrl,
       },
     });
 

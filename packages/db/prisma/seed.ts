@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { PERMISSIONS, SYSTEM_ROLES } from "@pspk/rbac";
+import { resolveStatutorySourceUrl } from "@pspk/shared";
 import { hashPassword } from "better-auth/crypto";
 import { SYSTEM_MODULE_DEFINITIONS } from "../src/modules";
 import { seedDummyData } from "./seed-dummy";
@@ -1172,7 +1173,9 @@ async function main() {
   ];
 
   let insertedRateCount = 0;
+  let updatedUrlCount = 0;
   for (const item of baseStatutoryRates) {
+    const resolvedSourceUrl = resolveStatutorySourceUrl(null, item.sourceRef);
     const existing = await prisma.statutoryRate.findFirst({
       where: {
         program: item.program,
@@ -1180,7 +1183,7 @@ async function main() {
         riskClass: item.riskClass ?? null,
         effectiveFrom: item.effectiveFrom,
       },
-      select: { id: true },
+      select: { id: true, sourceUrl: true },
     });
     if (!existing) {
       await prisma.statutoryRate.create({
@@ -1194,13 +1197,20 @@ async function main() {
           effectiveTo: item.effectiveTo ?? null,
           note: item.note,
           sourceRef: item.sourceRef,
+          sourceUrl: resolvedSourceUrl,
         },
       });
       insertedRateCount++;
+    } else if (!existing.sourceUrl && resolvedSourceUrl) {
+      await prisma.statutoryRate.update({
+        where: { id: existing.id },
+        data: { sourceUrl: resolvedSourceUrl },
+      });
+      updatedUrlCount++;
     }
   }
   console.log(
-    `   ✓ StatutoryRate terverifikasi (${insertedRateCount} baris baru ditambahkan, total referensi ${baseStatutoryRates.length} baris).`,
+    `   ✓ StatutoryRate terverifikasi (${insertedRateCount} baris baru, ${updatedUrlCount} tautan diperbarui, total referensi ${baseStatutoryRates.length} baris).`,
   );
 
   if (process.env.SEED_DEMO === "true") {

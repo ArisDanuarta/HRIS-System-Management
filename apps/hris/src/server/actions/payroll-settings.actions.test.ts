@@ -1,9 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  createStatutoryRateAction,
-  updateStatutoryRateAction,
-  deleteStatutoryRateAction,
-} from "./payroll-settings.actions";
+import { resolveStatutorySourceUrl } from "@pspk/shared";
 
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers()),
@@ -11,6 +7,10 @@ vi.mock("next/headers", () => ({
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
+}));
+
+vi.mock("@/server/queries/payroll-settings.queries", () => ({
+  getPayrollDb: vi.fn(),
 }));
 
 const mockGetSession = vi.fn();
@@ -47,6 +47,12 @@ vi.mock("@pspk/db", async () => {
     writeAudit: (...args: unknown[]) => mockWriteAudit(...args),
   };
 });
+
+import {
+  createStatutoryRateAction,
+  updateStatutoryRateAction,
+  deleteStatutoryRateAction,
+} from "./payroll-settings.actions";
 
 describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
   beforeEach(() => {
@@ -206,6 +212,28 @@ describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
     expect(mockDelete).toHaveBeenCalledWith({ where: { id } });
     expect(mockWriteAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "DELETE", entityType: "StatutoryRate", entityId: id }),
+    );
+  });
+
+  it("menolak sourceUrl tidak aman (non-http/https) dan otomatis mengisi URL JDIH BPK bila sourceUrl kosong", async () => {
+    const badRes = await createStatutoryRateAction({
+      program: "JP",
+      party: "EMPLOYEE",
+      ratePercent: 1,
+      wageCap: 11086300,
+      effectiveFrom: "2026-03-01",
+      sourceRef: "PP 45/2015",
+      sourceUrl: "javascript:alert(1)",
+    });
+
+    expect(badRes.ok).toBe(false);
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    expect(resolveStatutorySourceUrl(null, "PP 45/2015")).toBe(
+      "https://peraturan.bpk.go.id/Details/5715/pp-no-45-tahun-2015",
+    );
+    expect(resolveStatutorySourceUrl("https://contoh.pspk.id/edaran.pdf", "PP 45/2015")).toBe(
+      "https://contoh.pspk.id/edaran.pdf",
     );
   });
 });

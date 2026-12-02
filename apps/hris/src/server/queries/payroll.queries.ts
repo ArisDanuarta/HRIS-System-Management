@@ -464,6 +464,7 @@ export async function getStatutoryRates() {
     effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null,
     note: r.note,
     sourceRef: r.sourceRef,
+    sourceUrl: r.sourceUrl,
   }));
 }
 

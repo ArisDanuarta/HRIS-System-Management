@@ -40,6 +40,7 @@ export interface StatutoryRateItem {
   effectiveTo: string | null;
   note: string | null;
   sourceRef: string | null;
+  sourceUrl?: string | null;
 }
 
 interface PayrollSettingsViewProps {

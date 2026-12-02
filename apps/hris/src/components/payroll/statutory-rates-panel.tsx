@@ -2,7 +2,8 @@
 
 import React, { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2, X, Check } from "lucide-react";
+import { Pencil, Trash2, X, Check, ExternalLink } from "lucide-react";
+import { resolveStatutorySourceUrl } from "@pspk/shared";
 import {
   createStatutoryRateAction,
   updateStatutoryRateAction,
@@ -64,6 +65,7 @@ export function StatutoryRatesPanel({
   const [effectiveFrom, setEffectiveFrom] = useState<string>("2026-03-01");
   const [effectiveTo, setEffectiveTo] = useState<string>("");
   const [sourceRef, setSourceRef] = useState<string>("");
+  const [sourceUrl, setSourceUrl] = useState<string>("");
   const [note, setNote] = useState<string>("");
   const [autoClosePrevious, setAutoClosePrevious] = useState<boolean>(true);
 
@@ -79,6 +81,7 @@ export function StatutoryRatesPanel({
     setEffectiveFrom("2026-03-01");
     setEffectiveTo("");
     setSourceRef("");
+    setSourceUrl("");
     setNote("");
     setAutoClosePrevious(true);
   };
@@ -102,6 +105,7 @@ export function StatutoryRatesPanel({
     setEffectiveFrom(item.effectiveFrom);
     setEffectiveTo(item.effectiveTo || "");
     setSourceRef(item.sourceRef || "");
+    setSourceUrl(item.sourceUrl || "");
     setNote(item.note || "");
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
@@ -126,6 +130,7 @@ export function StatutoryRatesPanel({
         effectiveFrom,
         effectiveTo: effectiveTo.trim() || null,
         sourceRef: sourceRef.trim() || null,
+        sourceUrl: sourceUrl.trim() || null,
         note: note.trim() || null,
       };
 
@@ -223,17 +228,31 @@ export function StatutoryRatesPanel({
                       {r.effectiveFrom}
                       {r.effectiveTo ? ` s/d ${r.effectiveTo}` : " — kini"}
                     </td>
-                    <td className="py-2.5 px-3.5 text-slate-600 min-w-[180px]">
-                      {r.sourceRef ? (
-                        <div className="font-semibold text-slate-700 text-[11px]">
-                          {r.sourceRef}
-                        </div>
-                      ) : null}
+                    <td className="py-2.5 px-3.5 text-slate-600 min-w-[200px]">
+                      {(() => {
+                        const resolvedUrl = resolveStatutorySourceUrl(r.sourceUrl, r.sourceRef);
+                        return resolvedUrl ? (
+                          <a
+                            href={resolvedUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#102E50] hover:text-blue-700 hover:underline text-[11px]"
+                            title={`Buka dokumen referensi: ${resolvedUrl}`}
+                          >
+                            <span>{r.sourceRef || "Buka Dokumen Referensi"}</span>
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                          </a>
+                        ) : r.sourceRef ? (
+                          <div className="font-semibold text-slate-700 text-[11px]">
+                            {r.sourceRef}
+                          </div>
+                        ) : null;
+                      })()}
                       {r.note ? (
                         <div className="text-[11px] text-slate-500 line-clamp-1" title={r.note}>
                           {r.note}
                         </div>
-                      ) : !r.sourceRef ? (
+                      ) : !r.sourceRef && !r.sourceUrl ? (
                         <span className="text-slate-400">—</span>
                       ) : null}
                     </td>
@@ -454,7 +473,7 @@ export function StatutoryRatesPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="space-y-1">
             <label className="text-[11px] font-semibold text-slate-600 block">
               Referensi Aturan / Dasar Hukum (Opsional)
@@ -464,6 +483,18 @@ export function StatutoryRatesPanel({
               value={sourceRef}
               onChange={(e) => setSourceRef(e.target.value)}
               placeholder="Contoh: Surat BPJS TK B/1226/022026"
+              className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-slate-600 block">
+              Tautan Dokumen Referensi (URL, Opsional)
+            </label>
+            <input
+              type="url"
+              value={sourceUrl}
+              onChange={(e) => setSourceUrl(e.target.value)}
+              placeholder="https://peraturan.bpk.go.id/..."
               className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
             />
           </div>

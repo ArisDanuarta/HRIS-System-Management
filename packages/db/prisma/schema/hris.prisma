@@ -813,6 +813,7 @@ model StatutoryRate {
   effectiveTo   DateTime?        @map("effective_to") @db.Date
   note          String?
   sourceRef     String?          @map("source_ref")
+  sourceUrl     String?          @map("source_url")
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
