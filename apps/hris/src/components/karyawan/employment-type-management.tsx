@@ -43,6 +43,7 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
     name: string;
     category: "PERMANENT" | "FIXED_TERM" | "PART_TIME_PROJECT";
     wageType: "MONTHLY" | "HOURLY";
+    appliesBpjs: boolean;
     defaultHourlyRate: string;
     description: string;
     isActive: boolean;
@@ -53,6 +54,7 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
     name: "",
     category: "FIXED_TERM",
     wageType: "MONTHLY",
+    appliesBpjs: true,
     defaultHourlyRate: "30000",
     description: "",
     isActive: true,
@@ -76,6 +78,7 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
       name: "",
       category: "FIXED_TERM",
       wageType: "MONTHLY",
+      appliesBpjs: true,
       defaultHourlyRate: "30000",
       description: "",
       isActive: true,
@@ -91,6 +94,7 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
       name: t.name,
       category: t.category,
       wageType: t.wageType,
+      appliesBpjs: (t as { appliesBpjs?: boolean }).appliesBpjs ?? t.wageType === "MONTHLY",
       defaultHourlyRate: t.defaultHourlyRate ? String(t.defaultHourlyRate) : "30000",
       description: t.description || "",
       isActive: t.isActive,
@@ -113,6 +117,7 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
           name: modalState.name,
           category: modalState.category,
           wageType: modalState.wageType,
+          appliesBpjs: modalState.appliesBpjs,
           defaultHourlyRate: parsedRate,
           description: modalState.description,
           isActive: modalState.isActive,
@@ -154,6 +159,7 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
           name: modalState.name,
           category: modalState.category,
           wageType: modalState.wageType,
+          appliesBpjs: modalState.appliesBpjs,
           defaultHourlyRate: parsedRate,
           description: modalState.description,
           isActive: modalState.isActive,
@@ -672,6 +678,26 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
                   </span>
                 </div>
               )}
+
+              {/* Berlaku BPJS Otomatis */}
+              <label className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean((modalState as { appliesBpjs?: boolean }).appliesBpjs ?? true)}
+                  onChange={(e) =>
+                    setModalState((prev) => ({ ...prev, appliesBpjs: e.target.checked }))
+                  }
+                  className="w-4 h-4 rounded text-[#102E50] border-slate-300"
+                />
+                <div className="text-xs">
+                  <span className="font-semibold text-slate-800 block">
+                    Hitung Iuran BPJS Otomatis saat Payroll
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    Aktifkan untuk pegawai tetap/kontrak bulanan; nonaktifkan untuk freelance/tenaga ahli tanpa BPJS.
+                  </span>
+                </div>
+              </label>
 
               {/* Deskripsi */}
               <div>

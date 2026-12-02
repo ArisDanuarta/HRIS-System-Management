@@ -264,6 +264,7 @@ export function OrganizationManagement({
       const res = await createPositionAction({
         title: posModal.title.trim(),
         departmentId: posModal.departmentId,
+        gradeId: posModal.gradeId || null,
         isUnitHead: posModal.isUnitHead,
       });
       setIsLoading(false);
@@ -272,6 +273,7 @@ export function OrganizationManagement({
           id: res.data.id,
           title: res.data.title,
           departmentId: res.data.departmentId,
+          gradeId: res.data.gradeId ?? null,
           isUnitHead: res.data.isUnitHead,
           createdAt: new Date(),
           _count: { employees: 0 },
@@ -296,6 +298,7 @@ export function OrganizationManagement({
           mode: "create",
           title: "",
           departmentId: "",
+          gradeId: "",
           isUnitHead: false,
         });
         showFeedback("success", `Jabatan "${newPos.title}" berhasil ditambahkan.`);
@@ -307,6 +310,7 @@ export function OrganizationManagement({
         id: posModal.id,
         title: posModal.title.trim(),
         departmentId: posModal.departmentId,
+        gradeId: posModal.gradeId || null,
         isUnitHead: posModal.isUnitHead,
       });
       setIsLoading(false);
@@ -318,7 +322,12 @@ export function OrganizationManagement({
                 ...d,
                 positions: d.positions.map((p) =>
                   p.id === posModal.id
-                    ? { ...p, title: res.data.title, isUnitHead: res.data.isUnitHead }
+                    ? {
+                        ...p,
+                        title: res.data.title,
+                        gradeId: res.data.gradeId ?? null,
+                        isUnitHead: res.data.isUnitHead,
+                      }
                     : p,
                 ),
               };
@@ -331,6 +340,7 @@ export function OrganizationManagement({
           mode: "edit",
           title: "",
           departmentId: "",
+          gradeId: "",
           isUnitHead: false,
         });
         showFeedback("success", `Jabatan berhasil diperbarui.`);
