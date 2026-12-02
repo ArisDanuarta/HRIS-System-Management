@@ -14,7 +14,7 @@ import type {
 import {
   calculateAnnualPph21Pasal17,
   calculateMonthlyPph21Ter,
-} from "@/server/services/tax/pph21-calculator";
+} from "../../server/services/tax/pph21-calculator";
 
 export interface MasterSalaryComponentInput {
   id: string;

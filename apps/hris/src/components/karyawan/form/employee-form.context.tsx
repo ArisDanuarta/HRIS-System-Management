@@ -39,6 +39,11 @@ import {
   WorkLocationOption,
   LegalEntityOption,
   CandidateConversionContext,
+  InitialEmployeeData,
+  MasterSalaryComponentOption,
+  GradeOption,
+  StatutoryRateOption,
+  DynamicSalaryComponentRow,
 } from "./types";
 import {
   EmployeeStatus,
@@ -51,6 +56,7 @@ import {
   BloodType,
   FamilyRelation,
   EducationLevel,
+  JkkRiskClass,
 } from "@pspk/db";
 
 export interface CreatedCredentialsData {
@@ -149,6 +155,21 @@ interface EmployeeFormContextType {
   setEmploymentTypesList: React.Dispatch<React.SetStateAction<EmploymentTypeOption[]>>;
   workLocations: WorkLocationOption[];
   legalEntities: LegalEntityOption[];
+  initialData: InitialEmployeeData | null | undefined;
+  masterSalaryComponents: MasterSalaryComponentOption[];
+  grades: GradeOption[];
+  statutoryRates: StatutoryRateOption[];
+  jkkRiskClass: JkkRiskClass;
+
+  // Dynamic employee salary components synced across Step4, Step5 & Detail Pegawai
+  dynamicSalaryComponents: DynamicSalaryComponentRow[];
+  setPinnedComponentAmount: (componentId: string, amount: string, note?: string) => void;
+  addDynamicSalaryComponentRow: (row: DynamicSalaryComponentRow) => void;
+  updateDynamicSalaryComponentRow: (
+    index: number,
+    patch: Partial<DynamicSalaryComponentRow>,
+  ) => void;
+  removeDynamicSalaryComponentRow: (index: number) => void;
 
   // Dirty state tracking for edit mode
   dirtyCategories: Set<EditCategoryKey>;
@@ -211,6 +232,10 @@ export function EmployeeFormProvider({
     workLocations = [],
     legalEntities = [],
     conversionCandidate = null,
+    masterSalaryComponents = [],
+    grades = [],
+    statutoryRates = [],
+    jkkRiskClass = "VERY_LOW",
   } = props;
 
   const [currentStep, setCurrentStep] = useState<CreateStepNumber>(1);
@@ -299,6 +324,7 @@ export function EmployeeFormProvider({
       initialActiveContract?.baseSalary !== undefined && initialActiveContract?.baseSalary !== null
         ? Number(initialActiveContract.baseSalary)
         : "",
+    gradeOverrideId: initialData?.gradeOverrideId || "",
     allowancePosition:
       initialData?.salaryComponents?.find((sc) => sc.code === "ALLOWANCE_POSITION")?.amount ?? "",
     allowanceTransport:
@@ -386,6 +412,7 @@ export function EmployeeFormProvider({
           "wageType",
           "hourlyRate",
           "baseSalary",
+          "gradeOverrideId",
           "allowancePosition",
           "allowanceTransport",
           "allowanceCommunication",

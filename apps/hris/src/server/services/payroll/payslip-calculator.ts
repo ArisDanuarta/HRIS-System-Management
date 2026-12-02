@@ -10,7 +10,7 @@ import {
   type CalculatedPayslipLine,
   type PayslipCalculationOutput,
   legacyIsPensionDeductionLine,
-} from "@/lib/payroll/payslip-calculator-core";
+} from "../../../lib/payroll/payslip-calculator-core";
 
 export type {
   MasterSalaryComponentInput,

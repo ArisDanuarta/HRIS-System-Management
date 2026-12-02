@@ -19,6 +19,7 @@ export function QuickCreateEmploymentTypeModal() {
     name: string;
     category: "PERMANENT" | "FIXED_TERM" | "PART_TIME_PROJECT";
     wageType: "MONTHLY" | "HOURLY";
+    appliesBpjs: boolean;
     defaultHourlyRate: string;
     description: string;
   }>({
@@ -26,6 +27,7 @@ export function QuickCreateEmploymentTypeModal() {
     name: "",
     category: "FIXED_TERM",
     wageType: "MONTHLY",
+    appliesBpjs: true,
     defaultHourlyRate: "30000",
     description: "",
   });
@@ -51,6 +53,7 @@ export function QuickCreateEmploymentTypeModal() {
         name: form.name.trim(),
         category: form.category,
         wageType: form.wageType,
+        appliesBpjs: form.appliesBpjs,
         defaultHourlyRate: parsedRate,
         description: form.description.trim() || undefined,
         isActive: true,
@@ -65,6 +68,7 @@ export function QuickCreateEmploymentTypeModal() {
           name: res.data.name,
           category: res.data.category,
           wageType: res.data.wageType,
+          appliesBpjs: res.data.appliesBpjs ?? form.appliesBpjs,
           defaultHourlyRate: res.data.defaultHourlyRate
             ? Number(res.data.defaultHourlyRate)
             : null,
@@ -144,12 +148,14 @@ export function QuickCreateEmploymentTypeModal() {
               <label className="font-bold text-slate-700">Kategori Regulasi</label>
               <select
                 value={form.category}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const cat = e.target.value as "PERMANENT" | "FIXED_TERM" | "PART_TIME_PROJECT";
                   setForm({
                     ...form,
-                    category: e.target.value as "PERMANENT" | "FIXED_TERM" | "PART_TIME_PROJECT",
-                  })
-                }
+                    category: cat,
+                    appliesBpjs: cat !== "PART_TIME_PROJECT",
+                  });
+                }}
                 className="h-10 px-2.5 rounded-lg border border-slate-200"
               >
                 <option value="FIXED_TERM">PKWT (Tertentu)</option>
@@ -172,6 +178,16 @@ export function QuickCreateEmploymentTypeModal() {
               </select>
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.appliesBpjs}
+              onChange={(e) => setForm({ ...form, appliesBpjs: e.target.checked })}
+              className="w-4 h-4 rounded text-[#102E50] border-slate-300"
+            />
+            <span>Ikut perhitungan BPJS otomatis di sistem payroll</span>
+          </label>
 
           {form.wageType === "HOURLY" && (
             <div className="flex flex-col gap-1.5">
