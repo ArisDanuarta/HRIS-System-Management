@@ -643,6 +643,21 @@ export default async function EmployeeDetailPage({
                             </div>
                           </div>
                         </div>
+
+                        {isHrOrAdmin && (
+                          <EmployeeCompensationPanel
+                            employeeId={employee.id}
+                            currentGradeOverrideId={empGradeMeta?.gradeOverrideId ?? null}
+                            positionGradeLabel={
+                              empGradeMeta?.currentPosition?.grade
+                                ? `${empGradeMeta.currentPosition.grade.code} - ${empGradeMeta.currentPosition.grade.name}`
+                                : null
+                            }
+                            grades={gradesList}
+                            masterComponents={masterSalaryComps}
+                            employeeComponents={allowances}
+                          />
+                        )}
                       </div>
                     );
                   })()}
