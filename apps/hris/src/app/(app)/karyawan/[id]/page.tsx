@@ -35,7 +35,9 @@ import {
 import { getActiveEmploymentTypes } from "@/server/queries/employment-type.queries";
 import { getEmployeeMonthlyAttendanceOverview } from "@/server/queries/attendance.queries";
 import { getGrades } from "@/server/queries/grade.queries";
-import { getSalaryComponents } from "@/server/queries/payroll.queries";
+import { getSalaryComponents, getStatutoryRates } from "@/server/queries/payroll.queries";
+import { getPayrollSettings } from "@/server/queries/payroll-settings.queries";
+import { calculateEmployeePayslipPure } from "@/lib/payroll/payslip-calculator-core";
 import { EmployeeCompensationPanel } from "@/components/karyawan/employee-compensation-panel";
 import {
   StatusBadge,
@@ -131,28 +133,37 @@ export default async function EmployeeDetailPage({
   const currentActorEmployee = actorProfile?.employee || null;
   const isAssetAssignmentActive = isModuleActive(moduleFlags, "asset_assignment");
 
-  const [managerTeamInfo, rawAssetAssignments, gradesList, masterSalaryComps, empGradeMeta] =
-    await Promise.all([
-      isManager && currentActorEmployee ? getManagerTeamInfo(currentActorEmployee.id) : null,
-      isAssetAssignmentActive
-        ? prisma.assetAssignment.findMany({
-            where: { employeeId: id },
-            include: { asset: true },
-            orderBy: { assignedAt: "desc" },
-          })
-        : Promise.resolve([]),
-      isHrOrAdmin ? getGrades() : Promise.resolve([]),
-      isHrOrAdmin ? getSalaryComponents() : Promise.resolve([]),
-      isHrOrAdmin
-        ? prisma.employee.findUnique({
-            where: { id },
-            select: {
-              gradeOverrideId: true,
-              currentPosition: { select: { grade: { select: { code: true, name: true } } } },
-            },
-          })
-        : Promise.resolve(null),
-    ]);
+  const [
+    managerTeamInfo,
+    rawAssetAssignments,
+    gradesList,
+    masterSalaryComps,
+    statutoryRatesList,
+    payrollSettingsData,
+    empGradeMeta,
+  ] = await Promise.all([
+    isManager && currentActorEmployee ? getManagerTeamInfo(currentActorEmployee.id) : null,
+    isAssetAssignmentActive
+      ? prisma.assetAssignment.findMany({
+          where: { employeeId: id },
+          include: { asset: true },
+          orderBy: { assignedAt: "desc" },
+        })
+      : Promise.resolve([]),
+    isHrOrAdmin ? getGrades() : Promise.resolve([]),
+    isHrOrAdmin ? getSalaryComponents() : Promise.resolve([]),
+    isHrOrAdmin ? getStatutoryRates() : Promise.resolve([]),
+    isHrOrAdmin ? getPayrollSettings() : Promise.resolve(null),
+    isHrOrAdmin
+      ? prisma.employee.findUnique({
+          where: { id },
+          select: {
+            gradeOverrideId: true,
+            currentPosition: { select: { grade: { select: { code: true, name: true } } } },
+          },
+        })
+      : Promise.resolve(null),
+  ]);
 
   const activeAssets: SerializedEmployeeAssetAssignment[] = rawAssetAssignments
     .filter((a) => a.returnedAt === null)
@@ -562,10 +573,65 @@ export default async function EmployeeDetailPage({
                         ? Number(activeContract.hourlyRate)
                         : null;
                     const allowances = employee.salaryComponents || [];
-                    const totalAllowances = allowances.reduce((acc, c) => acc + c.amount, 0);
-                    const totalGrossCash = baseSalary + totalAllowances;
-                    const estBpjsKes = Math.round(baseSalary * 0.01);
-                    const estBpjsTk = Math.round(baseSalary * 0.02);
+                    const appliesBpjs =
+                      activeContract?.employmentTypeMaster?.appliesBpjs ??
+                      activeContract?.type !== "PART_TIME_PROJECT";
+
+                    const simResult = calculateEmployeePayslipPure({
+                      year: currentYear,
+                      month: Math.min(11, currentMonth),
+                      employee: {
+                        id: employee.id,
+                        employeeNo: employee.employeeNo,
+                        fullName: employee.fullName,
+                        joinDate: employee.joinDate,
+                        ptkpStatus: employee.ptkpStatus,
+                        taxMethod: employee.taxMethod,
+                        bankName: employee.bankName,
+                        bankAccountEnc: null,
+                        departmentName: employee.currentDepartment?.name || "-",
+                        positionTitle: employee.currentPosition?.title || "-",
+                        gradeCode: empGradeMeta?.currentPosition?.grade?.code || null,
+                        gradeName: empGradeMeta?.currentPosition?.grade?.name || null,
+                        employmentTypeName:
+                          activeContract?.employmentTypeMaster?.name || activeContract?.type || "-",
+                        appliesBpjs,
+                        wageType: activeContract?.wageType || "MONTHLY",
+                        baseSalary,
+                        hourlyRate: hourlyRate ?? 0,
+                        totalHours: 0,
+                        salaryComponents: allowances.map((a) => ({
+                          componentId: a.componentId,
+                          valueType: a.valueType || "AMOUNT",
+                          amount: a.amount,
+                          effectiveFrom: a.effectiveFrom
+                            ? new Date(a.effectiveFrom)
+                            : new Date(Date.UTC(currentYear, currentMonth - 1, 1)),
+                          effectiveTo: a.effectiveTo ? new Date(a.effectiveTo) : null,
+                        })),
+                      },
+                      masterComponents: masterSalaryComps,
+                      statutoryRates: statutoryRatesList.map((r) => ({
+                        program: r.program,
+                        party: r.party,
+                        riskClass: r.riskClass,
+                        rate: r.rate,
+                        wageCap: r.wageCap,
+                        effectiveFrom: new Date(r.effectiveFrom),
+                        effectiveTo: r.effectiveTo ? new Date(r.effectiveTo) : null,
+                      })),
+                      jkkRiskClass: payrollSettingsData?.jkkRiskClass || "VERY_LOW",
+                    });
+
+                    const totalAllowances = Math.max(0, simResult.cashEarningsAmount - baseSalary);
+                    const totalGrossCash = simResult.cashEarningsAmount;
+                    const estBpjsEe = simResult.lines
+                      .filter(
+                        (l) =>
+                          l.type === "DEDUCTION" &&
+                          (l.code === "EE_KES" || l.code === "EE_JHT" || l.code === "EE_JP"),
+                      )
+                      .reduce((s, l) => s + l.amount, 0);
 
                     return (
                       <div className="flex flex-col gap-4">
@@ -581,12 +647,12 @@ export default async function EmployeeDetailPage({
                             </span>
                           </div>
                           <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col gap-1">
-                            <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Total Tunjangan</span>
+                            <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Total Tunjangan Aktif</span>
                             <span className="text-base font-bold font-mono text-emerald-700">+ {formatRupiah(totalAllowances)}</span>
-                            <span className="text-[10px] text-emerald-600">{allowances.length} komponen</span>
+                            <span className="text-[10px] text-emerald-600">{allowances.length} komponen terdaftar</span>
                           </div>
                           <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 flex flex-col gap-1">
-                            <span className="text-[10px] font-bold text-sky-700 uppercase tracking-wider">Bruto Tunai</span>
+                            <span className="text-[10px] font-bold text-sky-700 uppercase tracking-wider">Penghasilan Tunai</span>
                             <span className="text-base font-bold font-mono text-sky-900">{formatRupiah(totalGrossCash)}</span>
                           </div>
                         </div>
@@ -594,11 +660,11 @@ export default async function EmployeeDetailPage({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                           <div className="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-2">
                             <span className="font-bold text-[#102E50] text-xs pb-1.5 border-b border-slate-100 flex items-center justify-between">
-                              <span>Rincian Tunjangan</span>
+                              <span>Rincian Komponen Pegawai</span>
                               <span className="text-[11px] font-normal text-slate-400">{allowances.length} item</span>
                             </span>
                             {allowances.length === 0 ? (
-                              <div className="py-3 text-center text-slate-400 italic">Tidak ada tunjangan tambahan</div>
+                              <div className="py-3 text-center text-slate-400 italic">Tidak ada tunjangan atau potongan khusus</div>
                             ) : (
                               <div className="divide-y divide-slate-100">
                                 {allowances.map((item) => (
@@ -607,7 +673,15 @@ export default async function EmployeeDetailPage({
                                       <span className="font-semibold text-slate-800 block">{item.name}</span>
                                       <span className="text-[10px] text-slate-400 font-mono">{item.code}</span>
                                     </div>
-                                    <span className="font-mono font-bold text-emerald-700">{formatRupiah(item.amount)}</span>
+                                    <span
+                                      className={`font-mono font-bold ${
+                                        item.type === "DEDUCTION" ? "text-rose-700" : "text-emerald-700"
+                                      }`}
+                                    >
+                                      {item.valueType === "PERCENT"
+                                        ? `${item.amount}%`
+                                        : formatRupiah(item.amount)}
+                                    </span>
                                   </div>
                                 ))}
                               </div>
@@ -615,31 +689,46 @@ export default async function EmployeeDetailPage({
                           </div>
 
                           <div className="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-2">
-                            <span className="font-bold text-[#102E50] text-xs pb-1.5 border-b border-slate-100">
-                              Estimasi Iuran & Pajak (PP 58/2023)
+                            <span className="font-bold text-[#102E50] text-xs pb-1.5 border-b border-slate-100 flex items-center justify-between">
+                              <span>Estimasi Iuran & Pajak (Sinkron Payroll)</span>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                  appliesBpjs
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-slate-100 text-slate-600 border-slate-200"
+                                }`}
+                              >
+                                {appliesBpjs ? "BPJS Aktif" : "Non-BPJS"}
+                              </span>
                             </span>
                             <div className="space-y-2 text-xs">
                               <div className="flex items-center justify-between">
-                                <span className="text-slate-600">BPJS Kesehatan Pegawai (1%):</span>
-                                <span className="font-mono font-semibold text-rose-600">- {formatRupiah(estBpjsKes)}</span>
+                                <span className="text-slate-600">Total Iuran BPJS Pegawai (Kes+JHT+JP):</span>
+                                <span className="font-mono font-semibold text-rose-600">- {formatRupiah(estBpjsEe)}</span>
                               </div>
                               <div className="flex items-center justify-between">
-                                <span className="text-slate-600">BPJS Ketenagakerjaan Pegawai (2%):</span>
-                                <span className="font-mono font-semibold text-rose-600">- {formatRupiah(estBpjsTk)}</span>
+                                <span className="text-slate-600">Estimasi PPh 21 ({employee.taxMethod || "GROSS"}):</span>
+                                <span className="font-mono font-semibold text-amber-700">
+                                  {employee.taxMethod === "NETT"
+                                    ? `Rp 0 (Ditanggung Yayasan: ${formatRupiah(simResult.pph21Amount)})`
+                                    : `- ${formatRupiah(simResult.pph21Amount)}`}
+                                </span>
                               </div>
                               <div className="flex items-center justify-between pt-1 border-t border-slate-100">
+                                <span className="text-slate-600">Estimasi Take Home Pay:</span>
+                                <span className="font-mono font-bold text-emerald-700">
+                                  {formatRupiah(simResult.netAmount)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between">
                                 <span className="text-slate-600">Status PTKP:</span>
                                 <span className="font-semibold text-slate-800">
                                   {employee.ptkpStatus?.replace("_", "/") || "TK/0"} ({getPtkpExplanation(employee.ptkpStatus)?.terCategory || "TER A"})
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-slate-600">Metode Pajak:</span>
-                                <span className="font-semibold text-[#102E50]">{employee.taxMethod || "GROSS"}</span>
-                              </div>
                             </div>
                             <div className="mt-auto p-2 bg-slate-50 rounded-lg text-[10px] text-slate-500 italic border border-slate-100">
-                              * PPh 21 dihitung otomatis per periode payroll berdasarkan TER PP 58/2023.
+                              * Dihitung otomatis dari tarif aktif BPJS & TER PP 58/2023 yang sama dengan mesin slip gaji.
                             </div>
                           </div>
                         </div>

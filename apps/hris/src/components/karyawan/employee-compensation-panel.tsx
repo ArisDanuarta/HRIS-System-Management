@@ -9,12 +9,16 @@ import {
   deleteEmployeeSalaryComponentAction,
   updateEmployeeGradeOverrideAction,
 } from "@/server/actions/grade.actions";
+import { AUTO_SYSTEM_COMPONENT_CATEGORIES } from "@/lib/payroll/payslip-calculator-core";
 
 interface MasterCompOption {
   id: string;
   code: string;
   name: string;
   type: "EARNING" | "DEDUCTION";
+  category?: string;
+  taxTreatment?: string;
+  inBpjsBase?: boolean;
   isSystem?: boolean;
   isActive: boolean;
 }
@@ -49,7 +53,9 @@ export function EmployeeCompensationPanel({
   masterComponents,
   employeeComponents,
 }: EmployeeCompensationPanelProps) {
-  const selectableComps = masterComponents.filter((c) => c.isActive && !c.isSystem);
+  const selectableComps = masterComponents.filter(
+    (c) => c.isActive && !AUTO_SYSTEM_COMPONENT_CATEGORIES.has(c.category ?? "OTHER"),
+  );
   const [gradeId, setGradeId] = useState<string>(currentGradeOverrideId || "");
   const [componentId, setComponentId] = useState<string>(selectableComps[0]?.id || "");
   const [valueType, setValueType] = useState<"AMOUNT" | "PERCENT">("AMOUNT");
@@ -131,12 +137,12 @@ export function EmployeeCompensationPanel({
         </div>
       )}
 
-      {/* Override Grade Pegawai */}
+      {/* Penyesuaian Grade Pegawai */}
       <div className="bg-slate-50/80 border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 text-xs">
           <Award className="w-4 h-4 text-[#102E50] shrink-0 mt-0.5" />
           <div>
-            <span className="font-bold text-[#102E50] block">Override Grade Pegawai</span>
+            <span className="font-bold text-[#102E50] block">Penyesuaian Grade Pegawai</span>
             <span className="text-[11px] text-slate-500">
               Grade bawaan jabatan: <strong>{positionGradeLabel || "Belum diatur"}</strong>
             </span>
