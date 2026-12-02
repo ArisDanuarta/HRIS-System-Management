@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession, getUserProfile } from "@pspk/auth";
-import { writeAudit } from "@pspk/db";
+import { prisma, writeAudit } from "@pspk/db";
 import { encryptField } from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
 import { getPayrollDb } from "@/server/queries/payroll-settings.queries";
@@ -26,6 +26,10 @@ const payrollSettingsSchema = z.object({
   authorizedSignerTitle: z.string().optional().nullable(),
   signatureKey: z.string().optional().nullable(),
   stampKey: z.string().optional().nullable(),
+  jkkRiskClass: z.enum(["VERY_LOW", "LOW", "MEDIUM", "HIGH", "VERY_HIGH"]).optional(),
+  showBankInfo: z.boolean().optional(),
+  bpjsFootnoteText: z.string().optional().nullable(),
+  nettTaxFootnoteText: z.string().optional().nullable(),
 });
 
 export type PayrollSettingsInput = z.infer<typeof payrollSettingsSchema>;
@@ -108,6 +112,10 @@ export async function updatePayrollSettingsAction(
         authorizedSignerTitle: data.authorizedSignerTitle || null,
         signatureKey: data.signatureKey || null,
         stampKey: data.stampKey || null,
+        jkkRiskClass: data.jkkRiskClass ?? "VERY_LOW",
+        showBankInfo: data.showBankInfo ?? true,
+        bpjsFootnoteText: data.bpjsFootnoteText || null,
+        nettTaxFootnoteText: data.nettTaxFootnoteText || null,
         updatedByUserId: session.user.id,
       },
       create: {
@@ -127,6 +135,10 @@ export async function updatePayrollSettingsAction(
         authorizedSignerTitle: data.authorizedSignerTitle || null,
         signatureKey: data.signatureKey || null,
         stampKey: data.stampKey || null,
+        jkkRiskClass: data.jkkRiskClass ?? "VERY_LOW",
+        showBankInfo: data.showBankInfo ?? true,
+        bpjsFootnoteText: data.bpjsFootnoteText || null,
+        nettTaxFootnoteText: data.nettTaxFootnoteText || null,
         isDefault: true,
         updatedByUserId: session.user.id,
       },

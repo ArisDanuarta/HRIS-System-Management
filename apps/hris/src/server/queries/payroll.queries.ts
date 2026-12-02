@@ -413,7 +413,7 @@ export async function getPayrollStats() {
  */
 export async function getSalaryComponents() {
   const components = await prisma.salaryComponent.findMany({
-    orderBy: [{ type: "asc" }, { name: "asc" }],
+    orderBy: [{ sortOrder: "asc" }, { type: "asc" }, { name: "asc" }],
     include: {
       _count: {
         select: {
@@ -431,10 +431,39 @@ export async function getSalaryComponents() {
     type: c.type,
     calcType: c.calcType,
     defaultValue: c.defaultValue ? Number(c.defaultValue) : 0,
+    category: c.category,
+    taxTreatment: c.taxTreatment,
+    inBpjsBase: c.inBpjsBase,
+    isPinned: c.isPinned,
+    slotCode: c.slotCode,
+    sortOrder: c.sortOrder,
+    isSystem: c.isSystem,
     isActive: c.isActive,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
     _count: c._count,
+  }));
+}
+
+/**
+ * Mengambil daftar seluruh tarif & batas upah BPJS berversi (StatutoryRate)
+ */
+export async function getStatutoryRates() {
+  const rates = await prisma.statutoryRate.findMany({
+    orderBy: [{ program: "asc" }, { party: "asc" }, { effectiveFrom: "desc" }],
+  });
+
+  return rates.map((r) => ({
+    id: r.id,
+    program: r.program,
+    party: r.party,
+    riskClass: r.riskClass,
+    rate: Number(r.rate),
+    wageCap: r.wageCap ? Number(r.wageCap) : null,
+    effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10),
+    effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null,
+    note: r.note,
+    sourceRef: r.sourceRef,
   }));
 }
 

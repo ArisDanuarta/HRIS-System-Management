@@ -409,6 +409,17 @@ export async function createOrUpdateSalaryComponentAction(input: {
   type: "EARNING" | "DEDUCTION";
   calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL";
   defaultValue?: number;
+  category?:
+    | "BASE"
+    | "ALLOWANCE_FIXED"
+    | "ALLOWANCE_NONFIXED"
+    | "EMPLOYER_BENEFIT"
+    | "EMPLOYEE_CONTRIBUTION"
+    | "TAX"
+    | "OTHER";
+  taxTreatment?: "TAXABLE_CASH" | "TAXABLE_NATURA" | "NON_TAXABLE" | "PENSION_DEDUCTION";
+  inBpjsBase?: boolean;
+  sortOrder?: number;
   isActive: boolean;
 }) {
   try {
@@ -422,6 +433,11 @@ export async function createOrUpdateSalaryComponentAction(input: {
     }
 
     const cleanCode = input.code.trim().toUpperCase();
+    const category = input.category ?? "OTHER";
+    const taxTreatment = input.taxTreatment ?? "TAXABLE_CASH";
+    const inBpjsBase =
+      input.inBpjsBase !== undefined ? input.inBpjsBase : category === "ALLOWANCE_FIXED";
+    const sortOrder = input.sortOrder ?? 100;
 
     if (!input.id) {
       // Create new
@@ -443,6 +459,10 @@ export async function createOrUpdateSalaryComponentAction(input: {
           type: input.type,
           calcType: input.calcType,
           defaultValue: input.defaultValue ?? 0,
+          category,
+          taxTreatment,
+          inBpjsBase,
+          sortOrder,
           isActive: input.isActive,
         },
       });
@@ -475,6 +495,10 @@ export async function createOrUpdateSalaryComponentAction(input: {
           type: input.type,
           calcType: input.calcType,
           defaultValue: input.defaultValue ?? 0,
+          category,
+          taxTreatment,
+          inBpjsBase,
+          sortOrder,
           isActive: input.isActive,
         },
       });
@@ -545,6 +569,13 @@ export async function deleteSalaryComponentAction(id: string) {
       return {
         ok: false as const,
         error: "Komponen gaji tidak ditemukan.",
+      };
+    }
+
+    if (component.isSystem) {
+      return {
+        ok: false as const,
+        error: `Komponen sistem '${component.name}' tidak boleh dihapus karena dikelola otomatis oleh aturan payroll.`,
       };
     }
 
