@@ -1,5 +1,20 @@
 import { prisma, Prisma } from "@pspk/db";
+import { decryptField } from "@pspk/shared";
 import { getTimesheetValidationForPayroll } from "./timesheet.queries";
+import { getPayrollSettings } from "./payroll-settings.queries";
+
+function maskBankAccountServer(bankAccountEnc: string | null): string {
+  if (!bankAccountEnc) return "-";
+  try {
+    const decrypted = decryptField(bankAccountEnc);
+    if (decrypted.length > 4) {
+      return `•••• ${decrypted.slice(-4)}`;
+    }
+    return decrypted || "-";
+  } catch {
+    return "[Tersimpan Terenkripsi]";
+  }
+}
 
 export interface GetPayrollPeriodsFilter {
   year?: number;
@@ -39,6 +54,7 @@ export async function getPayrollPeriods(filter?: GetPayrollPeriodsFilter) {
       _count: { id: true },
       _sum: {
         grossAmount: true,
+        cashEarningsAmount: true,
         totalDeduction: true,
         netAmount: true,
       },
@@ -51,15 +67,22 @@ export async function getPayrollPeriods(filter?: GetPayrollPeriodsFilter) {
     {
       totalEmployees: number;
       totalGross: number;
+      totalCashEarnings: number;
       totalDeduction: number;
       totalNet: number;
     }
   >();
 
   for (const agg of payslipAggregates) {
+    const totalGross = Number(agg._sum.grossAmount || 0);
+    const totalCashEarnings =
+      agg._sum.cashEarningsAmount !== null && agg._sum.cashEarningsAmount !== undefined
+        ? Number(agg._sum.cashEarningsAmount)
+        : totalGross;
     aggMap.set(agg.periodId, {
       totalEmployees: agg._count.id,
-      totalGross: Number(agg._sum.grossAmount || 0),
+      totalGross,
+      totalCashEarnings,
       totalDeduction: Number(agg._sum.totalDeduction || 0),
       totalNet: Number(agg._sum.netAmount || 0),
     });
@@ -69,6 +92,7 @@ export async function getPayrollPeriods(filter?: GetPayrollPeriodsFilter) {
     const agg = aggMap.get(p.id) || {
       totalEmployees: 0,
       totalGross: 0,
+      totalCashEarnings: 0,
       totalDeduction: 0,
       totalNet: 0,
     };
@@ -85,6 +109,7 @@ export async function getPayrollPeriods(filter?: GetPayrollPeriodsFilter) {
       updatedAt: p.updatedAt.toISOString(),
       totalEmployees: agg.totalEmployees,
       totalGross: agg.totalGross,
+      totalCashEarnings: agg.totalCashEarnings,
       totalDeduction: agg.totalDeduction,
       totalNet: agg.totalNet,
     };
@@ -109,22 +134,32 @@ export async function getPayrollPeriodById(periodId: string) {
               bankAccountEnc: true,
               ptkpStatus: true,
               taxMethod: true,
+              joinDate: true,
               currentDepartment: { select: { id: true, name: true } },
-              currentPosition: { select: { id: true, title: true } },
+              currentPosition: {
+                select: {
+                  id: true,
+                  title: true,
+                  grade: { select: { code: true, name: true } },
+                },
+              },
+              gradeOverride: { select: { code: true, name: true } },
               contracts: {
                 where: { status: "ACTIVE" },
                 orderBy: { startDate: "desc" },
                 take: 1,
                 select: {
+                  type: true,
                   wageType: true,
                   hourlyRate: true,
                   baseSalary: true,
+                  employmentTypeMaster: { select: { name: true } },
                 },
               },
             },
           },
           lines: {
-            orderBy: [{ type: "asc" }, { amount: "desc" }],
+            orderBy: [{ sortOrder: "asc" }, { type: "asc" }, { amount: "desc" }],
           },
         },
         orderBy: {
@@ -140,11 +175,17 @@ export async function getPayrollPeriodById(periodId: string) {
 
   const totalEmployees = period.payslips.length;
   const totalGross = period.payslips.reduce((acc, curr) => acc + Number(curr.grossAmount), 0);
+  const totalCashEarnings = period.payslips.reduce(
+    (acc, curr) => acc + Number(curr.cashEarningsAmount ?? curr.grossAmount),
+    0,
+  );
   const totalDeduction = period.payslips.reduce(
     (acc, curr) => acc + Number(curr.totalDeduction),
     0,
   );
   const totalNet = period.payslips.reduce((acc, curr) => acc + Number(curr.netAmount), 0);
+
+  const institutionSettings = await getPayrollSettings().catch(() => null);
 
   // Ambil data persetujuan timesheet yang terhubung dengan periode ini
   const approvedTimesheets = await prisma.timesheetSubmission.findMany({

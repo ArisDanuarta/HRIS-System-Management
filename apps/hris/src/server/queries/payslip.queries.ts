@@ -15,6 +15,7 @@ export interface MyPayslipListItem {
   month: number;
   kind: "REGULAR" | "THR";
   grossAmount: number;
+  cashEarningsAmount: number | null;
   totalDeduction: number;
   netAmount: number;
   status: string;
@@ -41,6 +42,7 @@ export interface MyPayslipDetail {
   status: string;
   publishedAt: string | null;
   grossAmount: number;
+  cashEarningsAmount: number | null;
   totalDeduction: number;
   netAmount: number;
   taxableGross?: number | null;
@@ -60,6 +62,7 @@ export interface MyPayslipDetail {
     description: string;
   }[];
   hourlyRate: number | null;
+  snapshot?: Record<string, unknown> | null;
   employee: {
     id: string;
     employeeNo: string;
@@ -68,12 +71,22 @@ export interface MyPayslipDetail {
     workEmail: string;
     departmentName: string;
     positionTitle: string;
+    gradeLabel: string | null;
+    employmentStatus: string | null;
+    joinDate: string | null;
     bankName: string | null;
     bankAccountMasked: string;
     contractType: string | null;
     ptkpStatus?: string | null;
     taxMethod?: string | null;
   };
+  lines: {
+    id: string;
+    code?: string | null;
+    label: string;
+    type: "EARNING" | "DEDUCTION";
+    amount: number;
+  }[];
   earnings: {
     id: string;
     label: string;
@@ -99,6 +112,9 @@ export interface MyPayslipDetail {
     authorizedSignerTitle: string | null;
     signatureUrl: string | null;
     stampUrl: string | null;
+    showBankInfo?: boolean;
+    bpjsFootnoteText?: string | null;
+    nettTaxFootnoteText?: string | null;
   };
 }
 
@@ -156,6 +172,7 @@ export async function getMyPayslips(
     month: p.period.month,
     kind: p.period.kind,
     grossAmount: Number(p.grossAmount),
+    cashEarningsAmount: p.cashEarningsAmount ? Number(p.cashEarningsAmount) : null,
     totalDeduction: Number(p.totalDeduction),
     netAmount: Number(p.netAmount),
     status: p.status,
@@ -178,6 +195,9 @@ export async function getMyPayslips(
         month: allPublishedPayslips[0].period.month,
         kind: allPublishedPayslips[0].period.kind,
         grossAmount: Number(allPublishedPayslips[0].grossAmount),
+        cashEarningsAmount: allPublishedPayslips[0].cashEarningsAmount
+          ? Number(allPublishedPayslips[0].cashEarningsAmount)
+          : null,
         totalDeduction: Number(allPublishedPayslips[0].totalDeduction),
         netAmount: Number(allPublishedPayslips[0].netAmount),
         status: allPublishedPayslips[0].status,
@@ -235,17 +255,28 @@ export async function getMyPayslipDetail(
           bankAccountEnc: true,
           ptkpStatus: true,
           taxMethod: true,
+          joinDate: true,
           currentDepartment: { select: { id: true, name: true } },
-          currentPosition: { select: { id: true, title: true } },
+          currentPosition: {
+            select: {
+              id: true,
+              title: true,
+              grade: { select: { code: true, name: true } },
+            },
+          },
+          gradeOverride: { select: { code: true, name: true } },
           contracts: {
             where: { status: "ACTIVE" },
             take: 1,
-            select: { type: true },
+            select: {
+              type: true,
+              employmentTypeMaster: { select: { name: true } },
+            },
           },
         },
       },
       lines: {
-        orderBy: [{ type: "asc" }, { amount: "desc" }],
+        orderBy: [{ sortOrder: "asc" }, { type: "asc" }, { amount: "desc" }],
       },
     },
   });
@@ -328,6 +359,11 @@ export async function getMyPayslipDetail(
       amount: Number(l.amount),
     }));
 
+  const gradeCode = p.employee.gradeOverride?.code ?? p.employee.currentPosition?.grade?.code ?? null;
+  const gradeName = p.employee.gradeOverride?.name ?? p.employee.currentPosition?.grade?.name ?? null;
+  const gradeLabel =
+    gradeCode && gradeName ? `${gradeCode} - ${gradeName}` : gradeName || gradeCode || null;
+
   return {
     id: p.id,
     periodId: p.periodId,
@@ -337,6 +373,7 @@ export async function getMyPayslipDetail(
     status: p.status,
     publishedAt: p.publishedAt ? p.publishedAt.toISOString() : null,
     grossAmount: Number(p.grossAmount),
+    cashEarningsAmount: p.cashEarningsAmount ? Number(p.cashEarningsAmount) : null,
     totalDeduction: Number(p.totalDeduction),
     netAmount: Number(p.netAmount),
     taxableGross: p.taxableGross ? Number(p.taxableGross) : null,
@@ -351,6 +388,10 @@ export async function getMyPayslipDetail(
     timesheetSource,
     timesheetDailySummaries,
     hourlyRate: p.hourlyRate ? Number(p.hourlyRate) : null,
+    snapshot:
+      p.snapshot && typeof p.snapshot === "object" && !Array.isArray(p.snapshot)
+        ? (p.snapshot as Record<string, unknown>)
+        : null,
     employee: {
       id: p.employee.id,
       employeeNo: p.employee.employeeNo,
@@ -359,12 +400,25 @@ export async function getMyPayslipDetail(
       workEmail: p.employee.workEmail,
       departmentName: p.employee.currentDepartment?.name || "Unit Riset / Staf",
       positionTitle: p.employee.currentPosition?.title || "Pegawai",
+      gradeLabel,
+      employmentStatus:
+        p.employee.contracts[0]?.employmentTypeMaster?.name ||
+        p.employee.contracts[0]?.type ||
+        null,
+      joinDate: p.employee.joinDate ? p.employee.joinDate.toISOString().slice(0, 10) : null,
       bankName: p.employee.bankName || "Bank Transfer",
       bankAccountMasked,
       contractType: p.employee.contracts[0]?.type || null,
       ptkpStatus: p.employee.ptkpStatus,
       taxMethod: p.employee.taxMethod,
     },
+    lines: p.lines.map((l) => ({
+      id: l.id,
+      code: l.code,
+      label: l.label,
+      type: l.type,
+      amount: Number(l.amount),
+    })),
     earnings,
     deductions,
     institutionSettings: {
@@ -384,6 +438,9 @@ export async function getMyPayslipDetail(
       authorizedSignerTitle: setting?.authorizedSignerTitle || null,
       signatureUrl: setting?.signatureUrl || null,
       stampUrl: setting?.stampUrl || null,
+      showBankInfo: setting?.showBankInfo ?? true,
+      bpjsFootnoteText: setting?.bpjsFootnoteText ?? null,
+      nettTaxFootnoteText: setting?.nettTaxFootnoteText ?? null,
     },
   };
 }
