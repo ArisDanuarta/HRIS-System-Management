@@ -129,7 +129,7 @@ export function ShellContainer({
   };
 
   return (
-    <div className="min-h-screen bg-[#f8f9ff] text-[#121c2a] flex flex-col antialiased">
+    <div className="min-h-screen bg-[#f8f9ff] text-[#121c2a] flex flex-col antialiased print:min-h-0 print:bg-white print:block">
       {/* Dynamic Left Sidebar (Desktop Static & Mobile Slide-Over Drawer) */}
       <AppSidebar
         currentRole={currentRole}
@@ -162,7 +162,7 @@ export function ShellContainer({
 
       {/* Main Content Area - Adaptif Mobile pl-0, Tablet & Desktop adaptif pl-20 / pl-264 */}
       <div
-        className={`flex-1 w-full min-w-0 max-w-full overflow-x-hidden ${
+        className={`flex-1 w-full min-w-0 max-w-full overflow-x-hidden print:p-0 print:pl-0 print:pt-0 print:pb-0 print:overflow-visible ${
           isMounted
             ? "motion-safe:transition-[padding-left] motion-safe:duration-[340ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]"
             : ""
@@ -170,7 +170,7 @@ export function ShellContainer({
           isCollapsed ? "md:pl-20 pl-0" : "pl-0 md:pl-[264px]"
         }`}
       >
-        <main className="p-3.5 sm:p-6 lg:p-8 max-w-[1440px] w-full min-w-0 mx-auto min-h-[calc(100vh-4rem-env(safe-area-inset-top,0px))] md:min-h-[calc(100vh-64px)] flex flex-col">
+        <main className="p-3.5 sm:p-6 lg:p-8 max-w-[1440px] w-full min-w-0 mx-auto min-h-[calc(100vh-4rem-env(safe-area-inset-top,0px))] md:min-h-[calc(100vh-64px)] flex flex-col print:p-0 print:m-0 print:max-w-none print:min-h-0 print:block">
           {children}
         </main>
       </div>

@@ -147,7 +147,7 @@ export function PwaInstaller() {
         <aside
           role="status"
           aria-live="polite"
-          className="fixed top-0 left-0 right-0 z-50 bg-[#a8281c] text-white text-[11px] sm:text-xs font-semibold py-1.5 px-4 text-center shadow-md flex items-center justify-center gap-2 animate-in slide-in-from-top duration-200"
+          className="fixed top-0 left-0 right-0 z-50 bg-[#a8281c] text-white text-[11px] sm:text-xs font-semibold py-1.5 px-4 text-center shadow-md flex items-center justify-center gap-2 print:hidden animate-in slide-in-from-top duration-200"
         >
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
           <span>Koneksi internet terputus. Beberapa fitur kepegawaian membutuhkan koneksi aktif.</span>
@@ -159,7 +159,7 @@ export function PwaInstaller() {
         <aside
           role="status"
           aria-live="polite"
-          className="fixed top-0 left-0 right-0 z-50 bg-[#1e7e34] text-white text-[11px] sm:text-xs font-semibold py-1.5 px-4 text-center shadow-md flex items-center justify-center gap-2 animate-in slide-in-from-top duration-200"
+          className="fixed top-0 left-0 right-0 z-50 bg-[#1e7e34] text-white text-[11px] sm:text-xs font-semibold py-1.5 px-4 text-center shadow-md flex items-center justify-center gap-2 print:hidden animate-in slide-in-from-top duration-200"
         >
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
           <span>Terhubung kembali ke internet.</span>
@@ -173,7 +173,7 @@ export function PwaInstaller() {
       {showInstallBanner && deferredPrompt && !isStandalone && !isPublicApplyPage && (
         <aside
           aria-label="Pemberitahuan Pemasangan Aplikasi"
-          className={`fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-auto sm:max-w-md z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 animate-in fade-in slide-in-from-bottom-4 duration-300 ${
+          className={`fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-auto sm:max-w-md z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 print:hidden animate-in fade-in slide-in-from-bottom-4 duration-300 ${
             isLoginPage ? "left-4 sm:left-6 md:left-8" : "left-4 md:left-[280px]"
           }`}
         >

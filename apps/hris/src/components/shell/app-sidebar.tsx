@@ -320,7 +320,7 @@ export function AppSidebar({
       {/* Mobile Backdrop Overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 md:hidden animate-in fade-in duration-200"
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 md:hidden print:hidden animate-in fade-in duration-200"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
@@ -333,7 +333,7 @@ export function AppSidebar({
             onCloseMobile();
           }
         }}
-        className={`${styles.sidebarGlass} fixed left-0 top-0 h-full text-white z-50 flex flex-col justify-between select-none ${
+        className={`${styles.sidebarGlass} fixed left-0 top-0 h-full text-white z-50 flex flex-col justify-between select-none print:hidden ${
           isMounted ? styles.asideAnimated : ""
         } ${
           mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"

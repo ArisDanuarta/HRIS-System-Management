@@ -222,7 +222,7 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Navigasi Bawah Mobile"
-      className="fixed bottom-0 left-0 right-0 z-40 md:hidden px-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-5 pointer-events-none"
+      className="fixed bottom-0 left-0 right-0 z-40 md:hidden print:hidden px-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-5 pointer-events-none"
     >
       <div
         ref={barRef}

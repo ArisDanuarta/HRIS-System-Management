@@ -80,7 +80,7 @@ export function AppTopbar({
 
   return (
     <header
-      className={`fixed top-0 right-0 h-[calc(4rem+env(safe-area-inset-top,0px))] md:h-16 pt-[env(safe-area-inset-top,0px)] md:pt-0 bg-gradient-to-b from-white/78 via-white/58 to-[#eef4ff]/65 backdrop-blur-xl saturate-[195%] z-40 flex items-center justify-between px-3 sm:px-6 lg:px-8 border-b border-white/85 shadow-[0_6px_22px_rgba(16,46,80,0.07),inset_0_1px_0_rgba(255,255,255,0.96),inset_0_-1px_0_rgba(16,46,80,0.06)] ${
+      className={`fixed top-0 right-0 h-[calc(4rem+env(safe-area-inset-top,0px))] md:h-16 pt-[env(safe-area-inset-top,0px)] md:pt-0 bg-gradient-to-b from-white/78 via-white/58 to-[#eef4ff]/65 backdrop-blur-xl saturate-[195%] z-40 flex items-center justify-between px-3 sm:px-6 lg:px-8 border-b border-white/85 shadow-[0_6px_22px_rgba(16,46,80,0.07),inset_0_1px_0_rgba(255,255,255,0.96),inset_0_-1px_0_rgba(16,46,80,0.06)] print:hidden ${
         isMounted ? "motion-safe:transition-[left] motion-safe:duration-[340ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]" : ""
       } left-0 ${
         isCollapsed ? "md:left-20" : "left-0 md:left-[264px]"
