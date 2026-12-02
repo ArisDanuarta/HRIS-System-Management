@@ -247,6 +247,11 @@ export async function getPayrollPeriodById(periodId: string) {
         }
       : null;
 
+    const gradeCode = p.employee.gradeOverride?.code ?? p.employee.currentPosition?.grade?.code ?? null;
+    const gradeName = p.employee.gradeOverride?.name ?? p.employee.currentPosition?.grade?.name ?? null;
+    const gradeLabel =
+      gradeCode && gradeName ? `${gradeCode} - ${gradeName}` : gradeName || gradeCode || null;
+
     return {
       id: p.id,
       periodId: p.periodId,
@@ -257,6 +262,7 @@ export async function getPayrollPeriodById(periodId: string) {
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
       grossAmount: Number(p.grossAmount),
+      cashEarningsAmount: p.cashEarningsAmount ? Number(p.cashEarningsAmount) : null,
       totalDeduction: Number(p.totalDeduction),
       netAmount: Number(p.netAmount),
       taxableGross: p.taxableGross ? Number(p.taxableGross) : null,
@@ -272,6 +278,10 @@ export async function getPayrollPeriodById(periodId: string) {
       hourlyRate: p.hourlyRate ? Number(p.hourlyRate) : null,
       timesheetKey: p.timesheetKey,
       timesheetApproval,
+      snapshot:
+        p.snapshot && typeof p.snapshot === "object" && !Array.isArray(p.snapshot)
+          ? (p.snapshot as Record<string, unknown>)
+          : null,
       contract: p.employee.contracts[0]
         ? {
             wageType: p.employee.contracts[0].wageType,
@@ -288,9 +298,15 @@ export async function getPayrollPeriodById(periodId: string) {
         employeeNo: p.employee.employeeNo,
         fullName: p.employee.fullName,
         bankName: p.employee.bankName,
-        bankAccountEnc: p.employee.bankAccountEnc,
+        bankAccountMasked: maskBankAccountServer(p.employee.bankAccountEnc),
         ptkpStatus: p.employee.ptkpStatus,
         taxMethod: p.employee.taxMethod,
+        joinDate: p.employee.joinDate ? p.employee.joinDate.toISOString().slice(0, 10) : null,
+        gradeLabel,
+        employmentStatus:
+          p.employee.contracts[0]?.employmentTypeMaster?.name ||
+          p.employee.contracts[0]?.type ||
+          null,
         currentDepartment: p.employee.currentDepartment,
         currentPosition: p.employee.currentPosition,
       },
@@ -298,6 +314,7 @@ export async function getPayrollPeriodById(periodId: string) {
         id: l.id,
         payslipId: l.payslipId,
         componentId: l.componentId,
+        code: l.code,
         label: l.label,
         type: l.type,
         amount: Number(l.amount),
@@ -323,7 +340,10 @@ export async function getPayrollPeriodById(periodId: string) {
     updatedAt: period.updatedAt.toISOString(),
     totalEmployees,
     totalGross,
+    totalCashEarnings,
     totalDeduction,
+    totalNet,
+    institutionSettings,
     totalNet,
     payslips: formattedPayslips,
     timesheetValidation,
@@ -434,12 +454,31 @@ export async function getPayslipById(payslipId: string) {
           fullName: true,
           bankName: true,
           bankAccountEnc: true,
+          ptkpStatus: true,
+          taxMethod: true,
+          joinDate: true,
           currentDepartment: { select: { id: true, name: true } },
-          currentPosition: { select: { id: true, title: true } },
+          currentPosition: {
+            select: {
+              id: true,
+              title: true,
+              grade: { select: { code: true, name: true } },
+            },
+          },
+          gradeOverride: { select: { code: true, name: true } },
+          contracts: {
+            where: { status: "ACTIVE" },
+            orderBy: { startDate: "desc" },
+            take: 1,
+            select: {
+              type: true,
+              employmentTypeMaster: { select: { name: true } },
+            },
+          },
         },
       },
       lines: {
-        orderBy: [{ type: "asc" }, { amount: "desc" }],
+        orderBy: [{ sortOrder: "asc" }, { type: "asc" }, { amount: "desc" }],
       },
     },
   });
@@ -499,6 +538,12 @@ export async function getPayslipById(payslipId: string) {
       }
     : null;
 
+  const institutionSettings = await getPayrollSettings().catch(() => null);
+  const gradeCode = p.employee.gradeOverride?.code ?? p.employee.currentPosition?.grade?.code ?? null;
+  const gradeName = p.employee.gradeOverride?.name ?? p.employee.currentPosition?.grade?.name ?? null;
+  const gradeLabel =
+    gradeCode && gradeName ? `${gradeCode} - ${gradeName}` : gradeName || gradeCode || null;
+
   return {
     id: p.id,
     periodId: p.periodId,
@@ -509,8 +554,12 @@ export async function getPayslipById(payslipId: string) {
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
     grossAmount: Number(p.grossAmount),
+    cashEarningsAmount: p.cashEarningsAmount ? Number(p.cashEarningsAmount) : null,
     totalDeduction: Number(p.totalDeduction),
     netAmount: Number(p.netAmount),
+    pph21Amount: p.pph21Amount ? Number(p.pph21Amount) : null,
+    terCategory: p.terCategory,
+    terRate: p.terRate ? Number(p.terRate) : null,
     wageType: p.wageType,
     totalHours: p.totalHours ? Number(p.totalHours) : null,
     originalTotalHours: p.originalTotalHours ? Number(p.originalTotalHours) : null,
@@ -520,6 +569,10 @@ export async function getPayslipById(payslipId: string) {
     hourlyRate: p.hourlyRate ? Number(p.hourlyRate) : null,
     timesheetKey: p.timesheetKey,
     timesheetApproval,
+    snapshot:
+      p.snapshot && typeof p.snapshot === "object" && !Array.isArray(p.snapshot)
+        ? (p.snapshot as Record<string, unknown>)
+        : null,
     period: {
       id: p.period.id,
       year: p.period.year,
@@ -527,11 +580,29 @@ export async function getPayslipById(payslipId: string) {
       kind: p.period.kind,
       status: p.period.status,
     },
-    employee: p.employee,
+    employee: {
+      id: p.employee.id,
+      employeeNo: p.employee.employeeNo,
+      fullName: p.employee.fullName,
+      bankName: p.employee.bankName,
+      bankAccountMasked: maskBankAccountServer(p.employee.bankAccountEnc),
+      ptkpStatus: p.employee.ptkpStatus,
+      taxMethod: p.employee.taxMethod,
+      joinDate: p.employee.joinDate ? p.employee.joinDate.toISOString().slice(0, 10) : null,
+      gradeLabel,
+      employmentStatus:
+        p.employee.contracts[0]?.employmentTypeMaster?.name ||
+        p.employee.contracts[0]?.type ||
+        null,
+      currentDepartment: p.employee.currentDepartment,
+      currentPosition: p.employee.currentPosition,
+    },
+    institutionSettings,
     lines: p.lines.map((l) => ({
       id: l.id,
       payslipId: l.payslipId,
       componentId: l.componentId,
+      code: l.code,
       label: l.label,
       type: l.type,
       amount: Number(l.amount),
