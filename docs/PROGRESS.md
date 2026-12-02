@@ -4,6 +4,24 @@ Dokumen ini diperbarui secara berkala pada setiap akhir fase/tugas.
 
 ---
 
+## [Unifikasi Penginputan Gaji, Komponen Dinamis, & Form Pegawai Full-Width] — 2026-12-02
+
+- **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (`typecheck` 9/9 lolos, `lint` bersih, `test` 87/87 files 656/656 PASS, `build` 3/3 sukses)
+- **Acuan:** [`docs/superpowers/plans/2026-12-02-unifikasi-kompensasi-form-pegawai.md`](superpowers/plans/2026-12-02-unifikasi-kompensasi-form-pegawai.md)
+- **Ringkasan Implementasi:**
+  1. **Tata Letak Form Lebar Penuh & Navigasi Horizontal Atas:**
+     - Mengubah `EditCategorySidebar` pada Ubah Data Pegawai (`/karyawan/[id]/ubah`) menjadi bilah kategori horizontal atas di seluruh ukuran layar serta melebarkan `EmployeeWorkspaceEdit` dan `EmployeeWizardCreate` (`/karyawan/baru`) ke lebar penuh (`w-full`) agar area form tidak terbagi kolom samping.
+  2. **Sinkronisasi Engine & Simulasi Kompensasi Real-Time (`payslip-calculator-core.ts` & `compensation-simulation.ts`):**
+     - Mengekstrak kalkulator murni `calculateEmployeePayslipPure` ke `apps/hris/src/lib/payroll/payslip-calculator-core.ts` agar Form Tambah/Ubah Pegawai (`Step4Compensation` & `Step5ReviewConfirm`) dan Detail Pegawai (`/karyawan/[id]`) menghitung estimasi BPJS, TER PPh 21, Penghasilan Tunai, dan Take Home Pay dengan rumus yang sama persis dengan mesin slip gaji (berbasis `StatutoryRate`, `appliesBpjs`, `inBpjsBase`, dan `jkkRiskClass`).
+     - Memperbaiki nilai opsi pajak `NETT` pada `Step4Compensation` (sebelumnya `"NET"`), menampilkan lencana Grade Jabatan & Penyesuaian Grade, status BPJS otomatis dari Ikatan Kerja, serta indikator data terenkripsi tersimpan (NPWP, BPJS, Rekening) saat mode edit.
+     - Menyertakan opsi `appliesBpjs` pada `QuickCreateEmploymentTypeModal`.
+  3. **Komponen Dinamis Terpadu & Keamanan Edit Non-Kompensasi (`employee.service.ts` & `EmployeeCompensationPanel`):**
+     - Mengganti 4 kotak tunjangan statis pada `Step4Compensation` dengan komponen tunjangan rutin & komponen tambahan/potongan dinamis dari Master Komponen (termasuk nominal/persen, rentang tanggal berlaku, dan catatan).
+     - Memastikan pembaruan data selain tab Kompensasi (`syncSalaryComponents = false`) tidak menimpa/menghapus baris `EmployeeSalaryComponent` existing.
+     - Menyamakan filter dropdown pada `EmployeeCompensationPanel` menggunakan kategori non-otomatis (`!AUTO_SYSTEM_COMPONENT_CATEGORIES`), serta memisahkan tampilan Master Komponen pada `SalaryComponentsTable` antara *Katalog Tunjangan & Potongan Pegawai* dan *Komponen Otomatis Sistem*.
+
+---
+
 ## [Rombakan Menyeluruh Slip Gaji HRIS PSPK (Fase 0–7)] — 2026-12-02
 
 - **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (`typecheck` 9/9 lolos, `lint` 3/3 task bersih, `test` 85/85 files 648/648 PASS, `build` 3/3 sukses)

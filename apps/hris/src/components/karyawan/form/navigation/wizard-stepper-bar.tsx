@@ -101,7 +101,7 @@ export function WizardStepperBar() {
                 if (s.num < currentStep) goToStep(s.num);
               }}
               disabled={s.num > currentStep}
-              className={`flex items-start gap-2.5 p-3 rounded-xl border text-left transition-all ${
+              className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border text-center transition-all ${
                 isCurrent
                   ? "bg-white border-[#102E50] shadow-xs cursor-default ring-2 ring-[#102E50]/10"
                   : isDone
@@ -121,9 +121,9 @@ export function WizardStepperBar() {
                 {isDone ? <Check className="w-4 h-4 stroke-[2.5]" /> : s.num}
               </div>
 
-              <div className="flex flex-col min-w-0 flex-1">
+              <div className="flex flex-col items-center min-w-0 w-full">
                 <span
-                  className={`text-[10px] font-bold uppercase tracking-wider truncate inline-flex items-center gap-1 ${
+                  className={`text-[10px] font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 ${
                     isCurrent
                       ? "text-[#102E50]"
                       : isDone
@@ -135,7 +135,7 @@ export function WizardStepperBar() {
                   <span>Langkah {s.num}</span>
                 </span>
                 <span
-                  className={`text-xs font-bold truncate ${
+                  className={`text-xs font-bold leading-tight text-center mt-0.5 ${
                     isCurrent
                       ? "text-slate-900"
                       : isDone

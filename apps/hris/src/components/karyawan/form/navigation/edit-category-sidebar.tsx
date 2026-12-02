@@ -89,30 +89,26 @@ export function EditCategorySidebar() {
               key={cat.key}
               type="button"
               onClick={() => setActiveCategory(cat.key)}
-              className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+              className={`relative flex flex-col items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                 isActive
                   ? "bg-[#102E50] text-white border-[#102E50] shadow-xs ring-2 ring-[#102E50]/10"
                   : "bg-white border-slate-200/80 text-slate-600 hover:border-slate-300 hover:text-slate-900 hover:bg-slate-50"
               }`}
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <Icon
-                  className={`w-4 h-4 shrink-0 ${isActive ? "text-[#F2AF3E]" : "text-slate-400"}`}
-                />
-                <span className="text-xs font-semibold leading-snug truncate">{cat.label}</span>
-              </div>
-
               {isDirty && (
                 <span
-                  className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
-                    isActive
-                      ? "bg-amber-400/20 text-amber-200 border border-amber-300/30"
-                      : "bg-amber-100 text-amber-800 border border-amber-200"
+                  className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
+                    isActive ? "bg-[#F2AF3E]" : "bg-amber-500 animate-pulse"
                   }`}
-                >
-                  Diubah
-                </span>
+                  title="Ada perubahan belum disimpan"
+                />
               )}
+              <Icon
+                className={`w-4 h-4 shrink-0 ${isActive ? "text-[#F2AF3E]" : "text-slate-400"}`}
+              />
+              <span className="text-[11.5px] font-semibold leading-tight text-center">
+                {cat.label}
+              </span>
             </button>
           );
         })}
