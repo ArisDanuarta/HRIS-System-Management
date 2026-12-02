@@ -396,7 +396,12 @@ export async function getEmployeeById(id: string) {
       componentId: sc.componentId,
       code: sc.component.code,
       name: sc.component.name,
+      type: sc.component.type,
+      valueType: sc.valueType,
       amount: Number(sc.amount),
+      effectiveFrom: sc.effectiveFrom.toISOString().slice(0, 10),
+      effectiveTo: sc.effectiveTo ? sc.effectiveTo.toISOString().slice(0, 10) : null,
+      note: sc.note,
     })),
     histories: [...emp.histories].sort((a, b) => {
       // Posisi saat ini (endDate null) selalu paling atas

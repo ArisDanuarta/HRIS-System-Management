@@ -34,6 +34,9 @@ import {
 } from "@/server/queries/employee.queries";
 import { getActiveEmploymentTypes } from "@/server/queries/employment-type.queries";
 import { getEmployeeMonthlyAttendanceOverview } from "@/server/queries/attendance.queries";
+import { getGrades } from "@/server/queries/grade.queries";
+import { getSalaryComponents } from "@/server/queries/payroll.queries";
+import { EmployeeCompensationPanel } from "@/components/karyawan/employee-compensation-panel";
 import {
   StatusBadge,
   ContractTypeBadge,
@@ -128,16 +131,28 @@ export default async function EmployeeDetailPage({
   const currentActorEmployee = actorProfile?.employee || null;
   const isAssetAssignmentActive = isModuleActive(moduleFlags, "asset_assignment");
 
-  const [managerTeamInfo, rawAssetAssignments] = await Promise.all([
-    isManager && currentActorEmployee ? getManagerTeamInfo(currentActorEmployee.id) : null,
-    isAssetAssignmentActive
-      ? prisma.assetAssignment.findMany({
-          where: { employeeId: id },
-          include: { asset: true },
-          orderBy: { assignedAt: "desc" },
-        })
-      : Promise.resolve([]),
-  ]);
+  const [managerTeamInfo, rawAssetAssignments, gradesList, masterSalaryComps, empGradeMeta] =
+    await Promise.all([
+      isManager && currentActorEmployee ? getManagerTeamInfo(currentActorEmployee.id) : null,
+      isAssetAssignmentActive
+        ? prisma.assetAssignment.findMany({
+            where: { employeeId: id },
+            include: { asset: true },
+            orderBy: { assignedAt: "desc" },
+          })
+        : Promise.resolve([]),
+      isHrOrAdmin ? getGrades() : Promise.resolve([]),
+      isHrOrAdmin ? getSalaryComponents() : Promise.resolve([]),
+      isHrOrAdmin
+        ? prisma.employee.findUnique({
+            where: { id },
+            select: {
+              gradeOverrideId: true,
+              currentPosition: { select: { grade: { select: { code: true, name: true } } } },
+            },
+          })
+        : Promise.resolve(null),
+    ]);
 
   const activeAssets: SerializedEmployeeAssetAssignment[] = rawAssetAssignments
     .filter((a) => a.returnedAt === null)
