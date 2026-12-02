@@ -25,6 +25,7 @@ export interface PeriodItem {
   lockedAt: Date | string | null;
   totalEmployees: number;
   totalGross: number;
+  totalCashEarnings?: number;
   totalDeduction: number;
   totalNet: number;
 }
@@ -245,7 +246,8 @@ export function PayrollPeriodTable({ periods, onOpenCreateModal }: PayrollPeriod
                     </div>
                     {p.totalGross > 0 && (
                       <div className="text-right text-[10px] text-slate-400">
-                        <div>Bruto: {formatRupiah(p.totalGross)}</div>
+                        <div>Tunai: {formatRupiah(p.totalCashEarnings ?? p.totalGross)}</div>
+                        <div>Gross: {formatRupiah(p.totalGross)}</div>
                         <div>Pot: {formatRupiah(p.totalDeduction)}</div>
                       </div>
                     )}
@@ -346,8 +348,8 @@ export function PayrollPeriodTable({ periods, onOpenCreateModal }: PayrollPeriod
                         </div>
                         {p.totalGross > 0 && (
                           <div className="text-[10px] text-slate-400">
-                            Bruto: {formatRupiah(p.totalGross)} | Pot:{" "}
-                            {formatRupiah(p.totalDeduction)}
+                            Tunai: {formatRupiah(p.totalCashEarnings ?? p.totalGross)} | Gross:{" "}
+                            {formatRupiah(p.totalGross)} | Pot: {formatRupiah(p.totalDeduction)}
                           </div>
                         )}
                       </td>

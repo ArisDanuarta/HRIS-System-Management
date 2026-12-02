@@ -49,8 +49,25 @@ interface PeriodDetail {
   lockedAt: Date | string | null;
   totalEmployees: number;
   totalGross: number;
+  totalCashEarnings?: number;
   totalDeduction: number;
   totalNet: number;
+  institutionSettings?: {
+    institutionName: string;
+    subHeader: string;
+    addressLine: string | null;
+    logoUrl: string | null;
+    headerBannerUrl: string | null;
+    borderStyle: string;
+    disclaimerText: string;
+    authorizedSignerName: string | null;
+    authorizedSignerTitle: string | null;
+    signatureUrl: string | null;
+    stampUrl: string | null;
+    showBankInfo?: boolean;
+    bpjsFootnoteText?: string | null;
+    nettTaxFootnoteText?: string | null;
+  } | null;
   payslips: PayslipDetailData[];
   timesheetValidation?: {
     canProceed: boolean;
@@ -732,7 +749,9 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
           <div className="text-lg sm:text-xl font-bold text-emerald-900 font-mono truncate">
             {formatRupiah(period.totalGross)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">Gaji pokok + tunjangan</div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            Tunai: <span className="font-mono font-semibold">{formatRupiah(period.totalCashEarnings ?? period.totalGross)}</span>
+          </div>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
@@ -1272,6 +1291,11 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
       <PayslipDetailModal
         payslip={selectedPayslip}
         periodTitle={periodTitle}
+        periodId={period.id}
+        periodYear={period.year}
+        periodMonth={period.month}
+        periodKind={period.kind}
+        institutionSettings={period.institutionSettings}
         onClose={() => setSelectedPayslip(null)}
       />
 

@@ -627,6 +627,14 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
   const monthlyCount = period.payslips.filter((p) => p.wageType === "MONTHLY").length;
   const hourlyCount = period.payslips.filter((p) => p.wageType === "HOURLY").length;
   const grandGross = period.payslips.reduce((sum, p) => sum + Number(p.grossAmount), 0);
+  const grandCashEarnings = period.payslips.reduce(
+    (sum, p) =>
+      sum +
+      Number(
+        (p as { cashEarningsAmount?: unknown }).cashEarningsAmount ?? p.grossAmount,
+      ),
+    0,
+  );
   const grandDeduction = period.payslips.reduce((sum, p) => sum + Number(p.totalDeduction), 0);
   const grandNet = period.payslips.reduce((sum, p) => sum + Number(p.netAmount), 0);
 
@@ -667,7 +675,8 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
     { label: "Total Pegawai Diproses", value: `${period.payslips.length} Orang`, isCurrency: false },
     { label: "• Pegawai Bulanan (Tetap/PKWT)", value: `${monthlyCount} Orang`, isCurrency: false },
     { label: "• Pegawai Per Jam (PKWT Freelance)", value: `${hourlyCount} Orang`, isCurrency: false },
-    { label: "Total Beban Gaji Bruto (Gross Amount)", value: grandGross, isCurrency: true },
+    { label: "Total Penghasilan Tunai (Cash Earnings)", value: grandCashEarnings, isCurrency: true },
+    { label: "Total Bruto Slip (Gross + Premi Yayasan)", value: grandGross, isCurrency: true },
     { label: "• Total Iuran BPJS Kesehatan (1%)", value: totalBpjsKes, isCurrency: true },
     { label: "• Total Iuran BPJS Ketenagakerjaan (2%)", value: totalBpjsTk, isCurrency: true },
     { label: "• Total Estimasi PPh Pasal 21", value: totalPph21, isCurrency: true },
