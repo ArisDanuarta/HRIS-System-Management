@@ -59,8 +59,8 @@ function ComponentTable({
           <col className={amountColWidth} />
         </colgroup>
         <thead>
-          <tr className="bg-[#f0f4f8] text-[#102E50] border-b-2 border-[#102E50]">
-            <th className={`${cellPad} text-left font-bold tracking-wide border-r border-slate-300`}>
+          <tr className="bg-[#102E50] text-white border-b-2 border-[#102E50] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+            <th className={`${cellPad} text-left font-bold tracking-wide border-r border-white/25`}>
               {title}
             </th>
             <th className={`${cellPad} text-right font-bold tracking-wide whitespace-nowrap`}>
@@ -471,11 +471,11 @@ export function PayslipDocument({ data, compact = false, className = "" }: Paysl
               </h4>
               <table className="w-full border-collapse border border-slate-300 text-[10px]">
                 <thead>
-                  <tr className="bg-[#f0f4f8] text-[#102E50] border-b border-[#102E50]">
-                    <th className="py-1.5 px-2 text-left border-r border-slate-300">Tanggal</th>
-                    <th className="py-1.5 px-2 text-left border-r border-slate-300">Proyek</th>
-                    <th className="py-1.5 px-2 text-left border-r border-slate-300">Uraian Pekerjaan</th>
-                    <th className="py-1.5 px-2 text-right">Durasi</th>
+                  <tr className="bg-[#102E50] text-white border-b border-[#102E50] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+                    <th className="py-1.5 px-2 text-left font-bold border-r border-white/25">Tanggal</th>
+                    <th className="py-1.5 px-2 text-left font-bold border-r border-white/25">Proyek</th>
+                    <th className="py-1.5 px-2 text-left font-bold border-r border-white/25">Uraian Pekerjaan</th>
+                    <th className="py-1.5 px-2 text-right font-bold">Durasi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
