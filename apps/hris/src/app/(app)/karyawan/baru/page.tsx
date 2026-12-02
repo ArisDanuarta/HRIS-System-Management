@@ -12,6 +12,9 @@ import {
 } from "@/server/queries/employee.queries";
 import { getActiveEmploymentTypes } from "@/server/queries/employment-type.queries";
 import { getCandidatePrefillForOnboarding } from "@/server/queries/recruitment.queries";
+import { getSalaryComponents, getStatutoryRates } from "@/server/queries/payroll.queries";
+import { getGrades } from "@/server/queries/grade.queries";
+import { getPayrollSettings } from "@/server/queries/payroll-settings.queries";
 import { WizardEmployeeForm, InitialEmployeeData } from "@/components/karyawan/wizard-employee-form";
 import type { CandidateConversionContext } from "@/components/karyawan/form/types";
 
@@ -59,6 +62,10 @@ export default async function TambahKaryawanPage({
     employmentTypes,
     workLocations,
     legalEntities,
+    masterSalaryComponents,
+    grades,
+    statutoryRates,
+    payrollSettings,
     candidatePrefill,
   ] = await Promise.all([
     getOrgStructureData(),
@@ -67,6 +74,10 @@ export default async function TambahKaryawanPage({
     getActiveEmploymentTypes(),
     getActiveWorkLocations(),
     getActiveLegalEntities(),
+    getSalaryComponents(),
+    getGrades(),
+    getStatutoryRates(),
+    getPayrollSettings(),
     fromCandidateId
       ? getCandidatePrefillForOnboarding(fromCandidateId, fromApplicationId || null)
       : Promise.resolve(null),
@@ -145,6 +156,10 @@ export default async function TambahKaryawanPage({
       workLocations={workLocations}
       legalEntities={legalEntities}
       conversionCandidate={conversionCandidate}
+      masterSalaryComponents={masterSalaryComponents}
+      grades={grades}
+      statutoryRates={statutoryRates}
+      jkkRiskClass={payrollSettings.jkkRiskClass}
     />
   );
 }

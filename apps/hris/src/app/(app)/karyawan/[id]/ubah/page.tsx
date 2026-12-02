@@ -11,6 +11,9 @@ import {
   getActiveLegalEntities,
 } from "@/server/queries/employee.queries";
 import { getActiveEmploymentTypes } from "@/server/queries/employment-type.queries";
+import { getSalaryComponents, getStatutoryRates } from "@/server/queries/payroll.queries";
+import { getGrades } from "@/server/queries/grade.queries";
+import { getPayrollSettings } from "@/server/queries/payroll-settings.queries";
 import { WizardEmployeeForm } from "@/components/karyawan/wizard-employee-form";
 
 export const dynamic = "force-dynamic";
@@ -51,15 +54,29 @@ export default async function UbahKaryawanPage({ params }: UbahKaryawanPageProps
     redirect(`/karyawan/${id}`);
   }
 
-  const [employee, departments, managers, employmentTypes, workLocations, legalEntities] =
-    await Promise.all([
-      getEmployeeById(id),
-      getOrgStructureData(),
-      getManagersList(),
-      getActiveEmploymentTypes(),
-      getActiveWorkLocations(),
-      getActiveLegalEntities(),
-    ]);
+  const [
+    employee,
+    departments,
+    managers,
+    employmentTypes,
+    workLocations,
+    legalEntities,
+    masterSalaryComponents,
+    grades,
+    statutoryRates,
+    payrollSettings,
+  ] = await Promise.all([
+    getEmployeeById(id),
+    getOrgStructureData(),
+    getManagersList(),
+    getActiveEmploymentTypes(),
+    getActiveWorkLocations(),
+    getActiveLegalEntities(),
+    getSalaryComponents(),
+    getGrades(),
+    getStatutoryRates(),
+    getPayrollSettings(),
+  ]);
 
   if (!employee) {
     notFound();
@@ -77,6 +94,10 @@ export default async function UbahKaryawanPage({ params }: UbahKaryawanPageProps
       employmentTypes={employmentTypes}
       workLocations={workLocations}
       legalEntities={legalEntities}
+      masterSalaryComponents={masterSalaryComponents}
+      grades={grades}
+      statutoryRates={statutoryRates}
+      jkkRiskClass={payrollSettings.jkkRiskClass}
     />
   );
 }

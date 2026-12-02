@@ -18,8 +18,187 @@ import {
   CreateEmployeeInput,
   UpdateEmployeeInput,
   AttachContractDocumentInput,
+  DynamicSalaryComponentInput,
 } from "../schemas/employee.schema";
 import { sendEmployeeCredentialsEmail } from "./email.service";
+
+async function syncEmployeeSalaryComponentsInTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    employeeId: string;
+    defaultEffectiveFrom: Date;
+    isUpdate: boolean;
+    dynamicSalaryComponents?: DynamicSalaryComponentInput[];
+    legacyAllowances?: {
+      allowancePosition?: number;
+      allowanceTransport?: number;
+      allowanceCommunication?: number;
+      allowanceOther?: number;
+      allowanceOtherNote?: string;
+    };
+  },
+) {
+  const {
+    employeeId,
+    defaultEffectiveFrom,
+    isUpdate,
+    dynamicSalaryComponents,
+    legacyAllowances,
+  } = params;
+
+  if (dynamicSalaryComponents !== undefined) {
+    const validIds = Array.from(new Set(dynamicSalaryComponents.map((d) => d.componentId)));
+    const masterComps =
+      validIds.length > 0
+        ? await tx.salaryComponent.findMany({
+            where: { id: { in: validIds } },
+            select: { id: true },
+          })
+        : [];
+    const allowedCompIds = new Set(masterComps.map((c) => c.id));
+
+    const activeItems = dynamicSalaryComponents.filter(
+      (item) => allowedCompIds.has(item.componentId) && Number(item.amount) > 0,
+    );
+
+    if (!isUpdate) {
+      for (const item of activeItems) {
+        await tx.employeeSalaryComponent.create({
+          data: {
+            employeeId,
+            componentId: item.componentId,
+            valueType: item.valueType === "PERCENT" ? "PERCENT" : "AMOUNT",
+            amount: Number(item.amount),
+            effectiveFrom: item.effectiveFrom ? new Date(item.effectiveFrom) : defaultEffectiveFrom,
+            effectiveTo: item.effectiveTo ? new Date(item.effectiveTo) : null,
+            note: item.note?.trim() || null,
+          },
+        });
+      }
+      return;
+    }
+
+    const existingRows = await tx.employeeSalaryComponent.findMany({
+      where: { employeeId },
+      select: { id: true },
+    });
+    const existingIdSet = new Set(existingRows.map((r) => r.id));
+    const keptIds = new Set<string>();
+
+    for (const item of activeItems) {
+      const effectiveFromDate = item.effectiveFrom
+        ? new Date(item.effectiveFrom)
+        : defaultEffectiveFrom;
+      const effectiveToDate = item.effectiveTo ? new Date(item.effectiveTo) : null;
+
+      if (item.id && existingIdSet.has(item.id)) {
+        keptIds.add(item.id);
+        await tx.employeeSalaryComponent.update({
+          where: { id: item.id },
+          data: {
+            componentId: item.componentId,
+            valueType: item.valueType === "PERCENT" ? "PERCENT" : "AMOUNT",
+            amount: Number(item.amount),
+            effectiveFrom: effectiveFromDate,
+            effectiveTo: effectiveToDate,
+            note: item.note?.trim() || null,
+          },
+        });
+      } else {
+        await tx.employeeSalaryComponent.create({
+          data: {
+            employeeId,
+            componentId: item.componentId,
+            valueType: item.valueType === "PERCENT" ? "PERCENT" : "AMOUNT",
+            amount: Number(item.amount),
+            effectiveFrom: effectiveFromDate,
+            effectiveTo: effectiveToDate,
+            note: item.note?.trim() || null,
+          },
+        });
+      }
+    }
+
+    for (const row of existingRows) {
+      if (!keptIds.has(row.id)) {
+        await tx.employeeSalaryComponent.delete({ where: { id: row.id } });
+      }
+    }
+    return;
+  }
+
+  // Jalur kompatibilitas lama (impor Excel / payload lama 4 tunjangan tetap)
+  const allowancesToSync = [
+    { code: "ALLOWANCE_POSITION", amount: Number(legacyAllowances?.allowancePosition || 0) },
+    { code: "ALLOWANCE_TRANSPORT", amount: Number(legacyAllowances?.allowanceTransport || 0) },
+    { code: "ALLOWANCE_COMMUNICATION", amount: Number(legacyAllowances?.allowanceCommunication || 0) },
+    {
+      code: "ALLOWANCE_OTHER",
+      amount: Number(legacyAllowances?.allowanceOther || 0),
+      note: legacyAllowances?.allowanceOtherNote?.trim() || null,
+    },
+  ];
+
+  const masterSalaryComps = await tx.salaryComponent.findMany({
+    where: {
+      code: { in: allowancesToSync.map((a) => a.code) },
+    },
+  });
+  const masterSalaryCompMap = new Map(masterSalaryComps.map((c) => [c.code, c]));
+
+  for (const alloc of allowancesToSync) {
+    const comp = masterSalaryCompMap.get(alloc.code);
+    if (!comp) continue;
+
+    if (!isUpdate) {
+      if (alloc.amount > 0) {
+        await tx.employeeSalaryComponent.create({
+          data: {
+            employeeId,
+            componentId: comp.id,
+            amount: alloc.amount,
+            effectiveFrom: defaultEffectiveFrom,
+            ...(alloc.note ? { note: alloc.note } : {}),
+          },
+        });
+      }
+      continue;
+    }
+
+    const existing = await tx.employeeSalaryComponent.findFirst({
+      where: {
+        employeeId,
+        componentId: comp.id,
+      },
+    });
+
+    if (alloc.amount > 0) {
+      if (existing) {
+        await tx.employeeSalaryComponent.update({
+          where: { id: existing.id },
+          data: {
+            amount: alloc.amount,
+            ...(alloc.note !== undefined ? { note: alloc.note } : {}),
+          },
+        });
+      } else {
+        await tx.employeeSalaryComponent.create({
+          data: {
+            employeeId,
+            componentId: comp.id,
+            amount: alloc.amount,
+            effectiveFrom: defaultEffectiveFrom,
+            ...(alloc.note ? { note: alloc.note } : {}),
+          },
+        });
+      }
+    } else if (existing) {
+      await tx.employeeSalaryComponent.delete({
+        where: { id: existing.id },
+      });
+    }
+  }
+}
 
 export type ActorContext = {
   id: string;
@@ -288,6 +467,7 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
         legalEntityId: data.legalEntityId?.trim() || null,
         currentDepartmentId: data.currentDepartmentId,
         currentPositionId: data.currentPositionId,
+        ...(data.gradeOverrideId?.trim() ? { gradeOverrideId: data.gradeOverrideId.trim() } : {}),
       },
     });
 
@@ -464,36 +644,20 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
       },
     });
 
-    // Sinkronisasi komponen tunjangan perorangan (EmployeeSalaryComponent)
-    const allowancesToSync = [
-      { code: "ALLOWANCE_POSITION", amount: Number(data.allowancePosition || 0) },
-      { code: "ALLOWANCE_TRANSPORT", amount: Number(data.allowanceTransport || 0) },
-      { code: "ALLOWANCE_COMMUNICATION", amount: Number(data.allowanceCommunication || 0) },
-      { code: "ALLOWANCE_OTHER", amount: Number(data.allowanceOther || 0) },
-    ];
-
-    const masterSalaryComps = await tx.salaryComponent.findMany({
-      where: {
-        code: { in: allowancesToSync.map((a) => a.code) },
+    // Sinkronisasi komponen tunjangan & potongan perorangan (EmployeeSalaryComponent)
+    await syncEmployeeSalaryComponentsInTx(tx, {
+      employeeId: newEmployee.id,
+      defaultEffectiveFrom: new Date(data.contractStartDate),
+      isUpdate: false,
+      dynamicSalaryComponents: data.dynamicSalaryComponents,
+      legacyAllowances: {
+        allowancePosition: data.allowancePosition,
+        allowanceTransport: data.allowanceTransport,
+        allowanceCommunication: data.allowanceCommunication,
+        allowanceOther: data.allowanceOther,
+        allowanceOtherNote: data.allowanceOtherNote,
       },
     });
-    const masterSalaryCompMap = new Map(masterSalaryComps.map((c) => [c.code, c]));
-
-    for (const alloc of allowancesToSync) {
-      if (alloc.amount > 0) {
-        const comp = masterSalaryCompMap.get(alloc.code);
-        if (comp) {
-          await tx.employeeSalaryComponent.create({
-            data: {
-              employeeId: newEmployee.id,
-              componentId: comp.id,
-              amount: alloc.amount,
-              effectiveFrom: new Date(data.contractStartDate),
-            },
-          });
-        }
-      }
-    }
 
     // Create initial employment history entry
     await tx.employmentHistory.create({
@@ -821,6 +985,9 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
         legalEntityId: data.legalEntityId?.trim() || null,
         currentDepartmentId: data.currentDepartmentId,
         currentPositionId: data.currentPositionId,
+        ...(data.gradeOverrideId !== undefined
+          ? { gradeOverrideId: data.gradeOverrideId?.trim() || null }
+          : {}),
       },
     });
 
@@ -1103,53 +1270,21 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
       });
     }
 
-    // Sinkronisasi komponen tunjangan perorangan (EmployeeSalaryComponent)
-    const allowancesToSync = [
-      { code: "ALLOWANCE_POSITION", amount: Number(data.allowancePosition || 0) },
-      { code: "ALLOWANCE_TRANSPORT", amount: Number(data.allowanceTransport || 0) },
-      { code: "ALLOWANCE_COMMUNICATION", amount: Number(data.allowanceCommunication || 0) },
-      { code: "ALLOWANCE_OTHER", amount: Number(data.allowanceOther || 0) },
-    ];
-
-    const masterSalaryComps = await tx.salaryComponent.findMany({
-      where: {
-        code: { in: allowancesToSync.map((a) => a.code) },
-      },
-    });
-    const masterSalaryCompMap = new Map(masterSalaryComps.map((c) => [c.code, c]));
-
-    for (const alloc of allowancesToSync) {
-      const comp = masterSalaryCompMap.get(alloc.code);
-      if (comp) {
-        const existing = await tx.employeeSalaryComponent.findFirst({
-          where: {
-            employeeId: data.id,
-            componentId: comp.id,
-          },
-        });
-
-        if (alloc.amount > 0) {
-          if (existing) {
-            await tx.employeeSalaryComponent.update({
-              where: { id: existing.id },
-              data: { amount: alloc.amount },
-            });
-          } else {
-            await tx.employeeSalaryComponent.create({
-              data: {
-                employeeId: data.id,
-                componentId: comp.id,
-                amount: alloc.amount,
-                effectiveFrom: data.contractStartDate ? new Date(data.contractStartDate) : new Date(),
-              },
-            });
-          }
-        } else if (existing) {
-          await tx.employeeSalaryComponent.delete({
-            where: { id: existing.id },
-          });
-        }
-      }
+    // Sinkronisasi komponen tunjangan & potongan perorangan hanya bila diinstruksikan dari tab Kompensasi
+    if (data.syncSalaryComponents) {
+      await syncEmployeeSalaryComponentsInTx(tx, {
+        employeeId: data.id,
+        defaultEffectiveFrom: data.contractStartDate ? new Date(data.contractStartDate) : new Date(),
+        isUpdate: true,
+        dynamicSalaryComponents: data.dynamicSalaryComponents,
+        legacyAllowances: {
+          allowancePosition: data.allowancePosition,
+          allowanceTransport: data.allowanceTransport,
+          allowanceCommunication: data.allowanceCommunication,
+          allowanceOther: data.allowanceOther,
+          allowanceOtherNote: data.allowanceOtherNote,
+        },
+      });
     }
 
     // Jika atasan langsung berubah:

@@ -25,11 +25,81 @@ export type EditCategoryKey =
   | "berkas"
   | "akun";
 
+export interface PositionGradeInfo {
+  id: string;
+  code: string;
+  name: string;
+  salaryMin?: number | null;
+  salaryMid?: number | null;
+  salaryMax?: number | null;
+}
+
 export interface DepartmentOption {
   id: string;
   name: string;
   type?: string;
-  positions: { id: string; title: string }[];
+  positions: {
+    id: string;
+    title: string;
+    gradeId?: string | null;
+    grade?: PositionGradeInfo | null;
+  }[];
+}
+
+export interface MasterSalaryComponentOption {
+  id: string;
+  code: string;
+  name: string;
+  type: "EARNING" | "DEDUCTION";
+  calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL";
+  defaultValue: number;
+  category:
+    | "BASE"
+    | "ALLOWANCE_FIXED"
+    | "ALLOWANCE_NONFIXED"
+    | "EMPLOYER_BENEFIT"
+    | "EMPLOYEE_CONTRIBUTION"
+    | "TAX"
+    | "OTHER";
+  taxTreatment: "TAXABLE_CASH" | "TAXABLE_NATURA" | "NON_TAXABLE" | "PENSION_DEDUCTION";
+  inBpjsBase: boolean;
+  isPinned: boolean;
+  slotCode: string | null;
+  sortOrder: number;
+  isSystem: boolean;
+  isActive: boolean;
+}
+
+export interface GradeOption {
+  id: string;
+  code: string;
+  name: string;
+  level: number;
+  salaryMin: number | null;
+  salaryMid: number | null;
+  salaryMax: number | null;
+  isActive: boolean;
+}
+
+export interface StatutoryRateOption {
+  id: string;
+  program: "BPJS_KES" | "JKK" | "JKM" | "JHT" | "JP";
+  party: "EMPLOYER" | "EMPLOYEE";
+  riskClass: "VERY_LOW" | "LOW" | "MEDIUM" | "HIGH" | "VERY_HIGH" | null;
+  rate: number;
+  wageCap: number | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+}
+
+export interface DynamicSalaryComponentRow {
+  id?: string;
+  componentId: string;
+  valueType: "AMOUNT" | "PERCENT";
+  amount: number | string;
+  effectiveFrom: string;
+  effectiveTo: string;
+  note: string;
 }
 
 export interface ManagerOption {
@@ -52,6 +122,7 @@ export interface EmploymentTypeOption {
   name: string;
   category: "PERMANENT" | "FIXED_TERM" | "PART_TIME_PROJECT";
   wageType: "MONTHLY" | "HOURLY";
+  appliesBpjs?: boolean;
   defaultHourlyRate: number | null;
   description: string | null;
 }
@@ -96,6 +167,10 @@ export interface InitialEmployeeData {
   bankAccountName?: string | null;
   ptkpStatus?: PtkpStatus | null;
   taxMethod?: TaxMethod | null;
+  gradeOverrideId?: string | null;
+  nikMasked?: string | null;
+  npwpMasked?: string | null;
+  bankAccountMasked?: string | null;
   hasNik?: boolean;
   hasNpwp?: boolean;
   hasBankAccount?: boolean;
@@ -147,7 +222,13 @@ export interface InitialEmployeeData {
     componentId: string;
     code: string;
     name: string;
+    type?: "EARNING" | "DEDUCTION";
+    category?: string;
+    valueType?: "AMOUNT" | "PERCENT";
     amount: number;
+    effectiveFrom?: string;
+    effectiveTo?: string | null;
+    note?: string | null;
   }[];
   familyMembers?: {
     id?: string;
@@ -243,6 +324,7 @@ export interface EmployeeFormData {
   contractStartDate: string;
   contractEndDate: string;
   baseSalary: number | string;
+  gradeOverrideId: string;
   allowancePosition: number | string;
   allowanceTransport: number | string;
   allowanceCommunication: number | string;
@@ -303,4 +385,8 @@ export interface WizardEmployeeFormProps {
   workLocations?: WorkLocationOption[];
   legalEntities?: LegalEntityOption[];
   conversionCandidate?: CandidateConversionContext | null;
+  masterSalaryComponents?: MasterSalaryComponentOption[];
+  grades?: GradeOption[];
+  statutoryRates?: StatutoryRateOption[];
+  jkkRiskClass?: "VERY_LOW" | "LOW" | "MEDIUM" | "HIGH" | "VERY_HIGH";
 }
