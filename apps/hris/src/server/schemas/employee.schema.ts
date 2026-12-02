@@ -119,7 +119,7 @@ export const baseEmployeeSchema = z.object({
   allowanceOtherNote: z.string().optional().or(z.literal("")),
   gradeOverrideId: z.string().optional().nullable().or(z.literal("")),
   dynamicSalaryComponents: z.array(dynamicSalaryComponentInputSchema).optional(),
-  syncSalaryComponents: z.boolean().optional().default(false),
+  syncSalaryComponents: z.boolean().optional(),
   contractNotes: z.string().optional(),
   contractNumber: z
     .string()

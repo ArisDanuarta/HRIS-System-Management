@@ -24,7 +24,7 @@ export interface PayrollSettingsData {
   signatureUrl: string | null;
   stampKey: string | null;
   stampUrl: string | null;
-  jkkRiskClass: string;
+  jkkRiskClass: "VERY_LOW" | "LOW" | "MEDIUM" | "HIGH" | "VERY_HIGH";
   showBankInfo: boolean;
   bpjsFootnoteText: string | null;
   nettTaxFootnoteText: string | null;
@@ -156,7 +156,12 @@ export async function getPayrollSettings(): Promise<PayrollSettingsData> {
     signatureUrl,
     stampKey: setting.stampKey,
     stampUrl,
-    jkkRiskClass: setting.jkkRiskClass || "VERY_LOW",
+    jkkRiskClass: (setting.jkkRiskClass || "VERY_LOW") as
+      | "VERY_LOW"
+      | "LOW"
+      | "MEDIUM"
+      | "HIGH"
+      | "VERY_HIGH",
     showBankInfo: setting.showBankInfo ?? true,
     bpjsFootnoteText: setting.bpjsFootnoteText ?? null,
     nettTaxFootnoteText: setting.nettTaxFootnoteText ?? null,

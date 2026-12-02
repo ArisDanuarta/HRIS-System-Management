@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { SalaryComponentModal, SalaryComponentItem } from "./salary-component-modal";
 import { deleteSalaryComponentAction } from "@/server/actions/payroll.actions";
+import { AUTO_SYSTEM_COMPONENT_CATEGORIES } from "@/lib/payroll/payslip-calculator-core";
 
 interface SalaryComponentsTableProps {
   components: SalaryComponentItem[];
@@ -35,17 +36,22 @@ export function SalaryComponentsTable({
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
 
-  // Filter komponen: sembunyikan komponen internal sistem (Gaji Pokok & PPh 21 lama) agar tidak membingungkan HR
-  const items = components
-    .filter((c) => !deletedIds.has(c.id))
-    .filter(
-      (c) =>
-        c.code !== "BASE_SALARY" &&
-        c.code !== "DED_PPH21" &&
-        c.code !== "POT_PPH21" &&
-        !c.name.toLowerCase().includes("gaji pokok") &&
-        !c.name.toLowerCase().includes("pph 21"),
-    );
+  const visibleAll = components.filter((c) => !deletedIds.has(c.id));
+  // Pisahkan komponen yang bisa diisi/diberikan ke pegawai vs komponen otomatis sistem (Gaji Pokok, BPJS, Pajak)
+  const items = visibleAll.filter(
+    (c) =>
+      !AUTO_SYSTEM_COMPONENT_CATEGORIES.has(c.category ?? "OTHER") &&
+      c.code !== "BASE_SALARY" &&
+      c.code !== "DED_PPH21" &&
+      c.code !== "POT_PPH21",
+  );
+  const systemAutoItems = visibleAll.filter(
+    (c) =>
+      AUTO_SYSTEM_COMPONENT_CATEGORIES.has(c.category ?? "OTHER") ||
+      c.code === "BASE_SALARY" ||
+      c.code === "DED_PPH21" ||
+      c.code === "POT_PPH21",
+  );
   const earnings = items.filter((c) => c.type === "EARNING");
   const deductions = items.filter((c) => c.type === "DEDUCTION");
 
@@ -166,14 +172,17 @@ export function SalaryComponentsTable({
         </div>
         <div className="space-y-1 text-xs leading-relaxed">
           <p className="font-bold text-[#102E50]">
-            Panduan Pengelolaan Komponen Gaji & Tunjangan PSPK:
+            Panduan Katalog Komponen Gaji & Sinkronisasi Form Pegawai:
           </p>
           <p className="text-slate-600">
-            Daftar di bawah ini berfungsi sebagai <strong>katalog resmi nama tunjangan dan potongan</strong> di pembukuan lembaga. 
-            Besaran <strong>Gaji Pokok</strong> dan <strong>Tunjangan Perorangan</strong> (seperti Tunjangan Jabatan, Transport, Komunikasi) diatur langsung secara spesifik untuk setiap staf melalui <strong>Formulir Pegawai (Kontrak & Kompensasi)</strong>, sehingga tidak dipukul rata.
+            Seluruh komponen aktif pada <strong>Katalog Tunjangan & Potongan Pegawai</strong> di bawah
+            otomatis tersedia untuk diisi pada <strong>Form Tambah/Ubah Pegawai</strong> dan{" "}
+            <strong>Detail Pegawai</strong>.
           </p>
           <p className="text-slate-600 text-[11px] pt-0.5">
-            💡 <strong>Pajak PPh 21 & BPJS:</strong> Dihitung otomatis oleh sistem sesuai regulasi resmi pemerintah (PP 58/2023 TER bulanan, Pasal 17 akhir tahun, serta BPJS Kesehatan 1% & BPJS Ketenagakerjaan 2%).
+            • <strong>Nilai Bawaan Rp 0:</strong> nominal diisi manual sesuai kontrak masing-masing pegawai.{" "}
+            • <strong>Nilai Bawaan &gt; Rp 0:</strong> berlaku otomatis untuk seluruh pegawai kecuali disesuaikan per orang.{" "}
+            • <strong>BPJS & PPh 21:</strong> dihitung otomatis oleh sistem dari tarif aktif.
           </p>
         </div>
       </div>
@@ -356,7 +365,17 @@ export function SalaryComponentsTable({
                       {/* Kode & Nama */}
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900 text-xs">{c.name}</div>
-                        <div className="text-[11px] font-mono text-slate-400">{c.code}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className="text-[11px] font-mono text-slate-400">{c.code}</span>
+                          {c.inBpjsBase && c.type === "EARNING" && (
+                            <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                              Masuk Dasar BPJS
+                            </span>
+                          )}
+                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                            {c.taxTreatment === "NON_TAXABLE" ? "Bebas PPh 21" : "Objek PPh 21"}
+                          </span>
+                        </div>
                       </td>
 
                       {/* Kategori */}
@@ -380,12 +399,14 @@ export function SalaryComponentsTable({
                       {/* Nilai Default */}
                       <td className="py-3 px-4 text-right font-mono text-xs text-slate-800">
                         {c.calcType === "PERCENT_OF_BASE"
-                          ? `${c.defaultValue}% dari Pokok`
+                          ? Number(c.defaultValue) === 0
+                            ? "Diisi per pegawai (%)"
+                            : `Semua: ${c.defaultValue}% Pokok`
                           : c.calcType === "MANUAL"
-                            ? "Sesuai Input"
+                            ? "Diisi per pegawai"
                             : Number(c.defaultValue) === 0
-                              ? "Per Kontrak Pegawai (Rp 0)"
-                              : formatRupiah(c.defaultValue)}
+                              ? "Diisi per pegawai (Rp 0)"
+                              : `Semua: ${formatRupiah(c.defaultValue)}`}
                       </td>
 
                       {/* Status */}
@@ -445,6 +466,50 @@ export function SalaryComponentsTable({
           </table>
         </div>
       </div>
+
+      {/* Bagian Terpisah: Komponen Otomatis Sistem (BPJS & PPh 21) */}
+      {systemAutoItems.length > 0 && (
+        <div className="bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-bold text-[#102E50] uppercase tracking-wider">
+                Komponen Otomatis Sistem ({systemAutoItems.length} item)
+              </h2>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Dihitung otomatis oleh mesin penggajian dari gaji pokok, tarif BPJS aktif, dan aturan pajak TER/Pasal 17 (tidak perlu diisi per pegawai).
+              </p>
+            </div>
+            <Link
+              href="/tata-kelola?tab=payroll-settings"
+              className="text-[11px] font-semibold text-[#102E50] hover:underline shrink-0"
+            >
+              Atur Tarif BPJS & Pajak →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {systemAutoItems.map((sys) => (
+              <div
+                key={sys.id}
+                className="bg-white border border-slate-200/80 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-800 truncate">{sys.name}</div>
+                  <div className="text-[10px] font-mono text-slate-400">{sys.code}</div>
+                </div>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                    sys.type === "EARNING"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-rose-50 text-rose-700 border-rose-200"
+                  }`}
+                >
+                  {sys.type === "EARNING" ? "Otomatis (+)" : "Otomatis (-)"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Modal Tambah / Edit */}
       <SalaryComponentModal
