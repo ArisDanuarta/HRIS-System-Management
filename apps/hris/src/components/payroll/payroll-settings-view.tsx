@@ -23,12 +23,27 @@ import {
   updatePayrollSettingsAction,
   uploadPayrollBrandingAction,
   deletePayrollBrandingAction,
+  createStatutoryRateAction,
   PayrollSettingsInput,
 } from "@/server/actions/payroll-settings.actions";
 import { PayrollDocumentPreview } from "./payroll-document-preview";
 
+export interface StatutoryRateItem {
+  id: string;
+  program: string;
+  party: string;
+  riskClass: string | null;
+  rate: number;
+  wageCap: number | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  note: string | null;
+  sourceRef: string | null;
+}
+
 interface PayrollSettingsViewProps {
   initialSettings: PayrollSettingsData;
+  statutoryRates?: StatutoryRateItem[];
   isEmbedded?: boolean;
   activeSubTab?: "bank" | "document";
   hideSubNav?: boolean;
@@ -76,6 +91,7 @@ const BORDER_PRESETS = [
 
 export function PayrollSettingsView({
   initialSettings,
+  statutoryRates = [],
   isEmbedded = false,
   activeSubTab,
   hideSubNav = false,
@@ -95,6 +111,25 @@ export function PayrollSettingsView({
   const [addressLine, setAddressLine] = useState(initialSettings.addressLine || "");
   const [borderStyle, setBorderStyle] = useState(initialSettings.borderStyle);
   const [disclaimerText, setDisclaimerText] = useState(initialSettings.disclaimerText);
+  const [jkkRiskClass, setJkkRiskClass] = useState<
+    "VERY_LOW" | "LOW" | "MEDIUM" | "HIGH" | "VERY_HIGH"
+  >((initialSettings.jkkRiskClass as "VERY_LOW" | "LOW" | "MEDIUM" | "HIGH" | "VERY_HIGH") || "VERY_LOW");
+  const [showBankInfo, setShowBankInfo] = useState<boolean>(initialSettings.showBankInfo ?? true);
+  const [bpjsFootnoteText, setBpjsFootnoteText] = useState<string>(
+    initialSettings.bpjsFootnoteText || "",
+  );
+  const [nettTaxFootnoteText, setNettTaxFootnoteText] = useState<string>(
+    initialSettings.nettTaxFootnoteText || "",
+  );
+
+  // Statutory Rate Quick Add State
+  const [rateProgram, setRateProgram] = useState<"BPJS_KES" | "JHT" | "JP" | "JKK" | "JKM">("JP");
+  const [rateParty, setRateParty] = useState<"EMPLOYER" | "EMPLOYEE">("EMPLOYEE");
+  const [ratePercent, setRatePercent] = useState<string>("1");
+  const [rateWageCap, setRateWageCap] = useState<string>("");
+  const [rateEffectiveFrom, setRateEffectiveFrom] = useState<string>("2026-03-01");
+  const [rateNote, setRateNote] = useState<string>("");
+  const [isSavingRate, startSavingRate] = useTransition();
 
   // Branding State
   const [logoKey, setLogoKey] = useState<string | null>(initialSettings.logoKey);
@@ -328,6 +363,10 @@ export function PayrollSettingsView({
       authorizedSignerTitle: authorizedSignerTitle.trim() || null,
       signatureKey,
       stampKey,
+      jkkRiskClass,
+      showBankInfo,
+      bpjsFootnoteText: bpjsFootnoteText.trim() || null,
+      nettTaxFootnoteText: nettTaxFootnoteText.trim() || null,
     };
 
     startTransition(async () => {
@@ -377,6 +416,9 @@ export function PayrollSettingsView({
     payrollTransferNote,
     authorizedSignerName,
     authorizedSignerTitle,
+    showBankInfo,
+    bpjsFootnoteText: bpjsFootnoteText.trim() || null,
+    nettTaxFootnoteText: nettTaxFootnoteText.trim() || null,
   };
 
   return (
@@ -974,6 +1016,199 @@ export function PayrollSettingsView({
                       </label>
                     )}
                   </div>
+                </div>
+              </div>
+
+              {/* Opsi Slip Gaji & Aturan BPJS */}
+              <div className="space-y-3 pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">
+                      Kelas Risiko JKK Lembaga
+                    </label>
+                    <select
+                      value={jkkRiskClass}
+                      onChange={(e) =>
+                        setJkkRiskClass(
+                          e.target.value as
+                            | "VERY_LOW"
+                            | "LOW"
+                            | "MEDIUM"
+                            | "HIGH"
+                            | "VERY_HIGH",
+                        )
+                      }
+                      className="w-full text-xs font-medium px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                    >
+                      <option value="VERY_LOW">Sangat Rendah (0,24% — Pekerjaan Kantor)</option>
+                      <option value="LOW">Rendah (0,54%)</option>
+                      <option value="MEDIUM">Sedang (0,89%)</option>
+                      <option value="HIGH">Tinggi (1,27%)</option>
+                      <option value="VERY_HIGH">Sangat Tinggi (1,74%)</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end pb-1">
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showBankInfo}
+                        onChange={(e) => setShowBankInfo(e.target.checked)}
+                        className="w-4 h-4 rounded text-[#102E50] border-slate-300"
+                      />
+                      <span>Tampilkan Rekening Tujuan di Slip Gaji</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 block mb-1">
+                      Catatan Kaki BPJS Yayasan (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={bpjsFootnoteText}
+                      onChange={(e) => setBpjsFootnoteText(e.target.value)}
+                      placeholder="Default: Premi BPJS porsi Yayasan dicatat..."
+                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 block mb-1">
+                      Catatan Kaki Pajak NETT (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={nettTaxFootnoteText}
+                      onChange={(e) => setNettTaxFootnoteText(e.target.value)}
+                      placeholder="Default: Pajak PPh 21 ditanggung oleh Yayasan."
+                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#102E50]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Manajemen Tarif BPJS Berversi (StatutoryRate) */}
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-[#102E50]">
+                      Tarif & Batas Upah BPJS Berversi
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Dipakai otomatis saat kalkulasi payroll sesuai tanggal periode (mis. batas upah JP tiap Maret).
+                    </p>
+                  </div>
+                </div>
+
+                {statutoryRates.length > 0 && (
+                  <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-[11px] text-left">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0">
+                        <tr>
+                          <th className="py-1.5 px-2.5">Program</th>
+                          <th className="py-1.5 px-2.5">Pihak</th>
+                          <th className="py-1.5 px-2.5 text-right">Tarif</th>
+                          <th className="py-1.5 px-2.5 text-right">Batas Upah</th>
+                          <th className="py-1.5 px-2.5">Berlaku</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {statutoryRates.map((r) => (
+                          <tr key={r.id}>
+                            <td className="py-1.5 px-2.5 font-semibold text-[#102E50]">
+                              {r.program}
+                              {r.riskClass ? ` (${r.riskClass})` : ""}
+                            </td>
+                            <td className="py-1.5 px-2.5 text-slate-600">{r.party}</td>
+                            <td className="py-1.5 px-2.5 text-right font-mono">
+                              {(r.rate * 100).toFixed(2).replace(/\.00$/, "")}%
+                            </td>
+                            <td className="py-1.5 px-2.5 text-right font-mono">
+                              {r.wageCap ? `Rp ${r.wageCap.toLocaleString("id-ID")}` : "Tanpa batas"}
+                            </td>
+                            <td className="py-1.5 px-2.5 text-slate-500 font-mono">
+                              {r.effectiveFrom}
+                              {r.effectiveTo ? ` s/d ${r.effectiveTo}` : " — kini"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                  <select
+                    value={rateProgram}
+                    onChange={(e) =>
+                      setRateProgram(
+                        e.target.value as "BPJS_KES" | "JHT" | "JP" | "JKK" | "JKM",
+                      )
+                    }
+                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white"
+                  >
+                    <option value="JP">JP</option>
+                    <option value="BPJS_KES">BPJS_KES</option>
+                    <option value="JHT">JHT</option>
+                    <option value="JKK">JKK</option>
+                    <option value="JKM">JKM</option>
+                  </select>
+                  <select
+                    value={rateParty}
+                    onChange={(e) => setRateParty(e.target.value as "EMPLOYER" | "EMPLOYEE")}
+                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white"
+                  >
+                    <option value="EMPLOYEE">Karyawan</option>
+                    <option value="EMPLOYER">Yayasan</option>
+                  </select>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={ratePercent}
+                    onChange={(e) => setRatePercent(e.target.value)}
+                    placeholder="Tarif (%)"
+                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                  <input
+                    type="number"
+                    value={rateWageCap}
+                    onChange={(e) => setRateWageCap(e.target.value)}
+                    placeholder="Batas Rp (opsional)"
+                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                  <input
+                    type="date"
+                    value={rateEffectiveFrom}
+                    onChange={(e) => setRateEffectiveFrom(e.target.value)}
+                    className="text-[11px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                  <button
+                    type="button"
+                    disabled={isSavingRate}
+                    onClick={() => {
+                      setStatusMessage(null);
+                      startSavingRate(async () => {
+                        const res = await createStatutoryRateAction({
+                          program: rateProgram,
+                          party: rateParty,
+                          ratePercent: Number(ratePercent) || 0,
+                          wageCap: rateWageCap ? Number(rateWageCap) : null,
+                          effectiveFrom: rateEffectiveFrom,
+                          note: rateNote || null,
+                        });
+                        if (res.ok) {
+                          setStatusMessage({ type: "success", text: res.message });
+                          setRateNote("");
+                        } else {
+                          setStatusMessage({ type: "error", text: res.error });
+                        }
+                      });
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#102E50] text-white text-[11px] font-semibold hover:bg-[#0c233d] cursor-pointer disabled:opacity-50"
+                  >
+                    {isSavingRate ? "..." : "+ Tarif"}
+                  </button>
                 </div>
               </div>
 

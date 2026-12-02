@@ -305,18 +305,20 @@ export function SalaryComponentsTable({
                         <Edit2 className="w-3.5 h-3.5 text-slate-500" />
                         <span>Ubah</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFeedback(null);
-                          setDeletingComponent(c);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
-                        title="Hapus Komponen"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                        <span>Hapus</span>
-                      </button>
+                      {!c.isSystem && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFeedback(null);
+                            setDeletingComponent(c);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
+                          title="Hapus Komponen"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                          <span>Hapus</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -419,18 +421,20 @@ export function SalaryComponentsTable({
                             <Edit2 className="w-3.5 h-3.5 text-slate-500" />
                             <span>Ubah</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFeedback(null);
-                              setDeletingComponent(c);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-medium transition-colors shadow-2xs cursor-pointer"
-                            title="Hapus Komponen"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                            <span>Hapus</span>
-                          </button>
+                          {!c.isSystem && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFeedback(null);
+                                setDeletingComponent(c);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 rounded-lg text-xs font-medium transition-colors shadow-2xs cursor-pointer"
+                              title="Hapus Komponen"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                              <span>Hapus</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
