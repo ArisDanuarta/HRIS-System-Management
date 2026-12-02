@@ -2,8 +2,8 @@ import {
   PayslipDocumentData,
   PayslipDocumentRow,
   PayslipDocumentTimesheetEntry,
-} from "@/components/payslip/payslip-document-types";
-import { PAYSLIP_LABELS } from "@/components/payslip/payslip-labels";
+} from "../components/payslip/payslip-document-types";
+import { PAYSLIP_LABELS } from "../components/payslip/payslip-labels";
 
 const MAX_EXTRA_ROWS_ON_PAGE_1 = 4;
 

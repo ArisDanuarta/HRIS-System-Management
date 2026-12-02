@@ -5,7 +5,7 @@ import {
   buildPayslipDocumentData,
   buildSamplePayslipDocumentData,
   PayslipBuilderInput,
-} from "@/lib/payslip-document-builder";
+} from "../../lib/payslip-document-builder";
 import { PayslipDocument } from "./payslip-document";
 
 function makeBaseInput(overrides: Partial<PayslipBuilderInput> = {}): PayslipBuilderInput {
@@ -89,10 +89,14 @@ function makeBaseInput(overrides: Partial<PayslipBuilderInput> = {}): PayslipBui
   };
 }
 
+function renderPayslipHtml(data: ReturnType<typeof buildPayslipDocumentData>): string {
+  return renderToStaticMarkup(React.createElement(PayslipDocument, { data }));
+}
+
 describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
   it("1. Skenario Pegawai Bulanan (tanpa banner): snapshot cocok dan menampilkan semua baris tetap", () => {
     const data = buildPayslipDocumentData(makeBaseInput());
-    const html = renderToStaticMarkup(<PayslipDocument data={data} />);
+    const html = renderPayslipHtml(data);
 
     expect(html).toContain("Siti Rahmawati");
     expect(html).toContain("G3 - Peneliti Muda");
@@ -125,7 +129,7 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
         ],
       }),
     );
-    const html = renderToStaticMarkup(<PayslipDocument data={data} />);
+    const html = renderPayslipHtml(data);
 
     expect(html).toContain("Upah Jam Kerja (40 jam)");
     expect(html).toContain("payslip-attachment");
@@ -146,7 +150,7 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
       },
       employee: { ...base.employee, taxMethod: "NETT" },
     });
-    const html = renderToStaticMarkup(<PayslipDocument data={data} />);
+    const html = renderPayslipHtml(data);
 
     expect(html).toContain("Pajak PPh 21 ditanggung oleh Yayasan.");
     expect(html).toMatchSnapshot();
@@ -169,7 +173,7 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
         { code: "ALW_TAX", label: "Tunjangan PPh 21", type: "EARNING", amount: 125000 },
       ],
     });
-    const html = renderToStaticMarkup(<PayslipDocument data={data} />);
+    const html = renderPayslipHtml(data);
 
     expect(html).toContain("Tunjangan PPh 21");
     expect(html).toMatchSnapshot();
@@ -188,7 +192,7 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
         { code: "EXT_5", label: "Tunjangan Khusus", type: "EARNING", amount: 100000 },
       ],
     });
-    const html = renderToStaticMarkup(<PayslipDocument data={data} />);
+    const html = renderPayslipHtml(data);
 
     expect(html).toContain("lihat lampiran");
     expect(html).toContain("Rincian Komponen Tambahan");
@@ -205,7 +209,7 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
         headerBannerUrl: "/api/documents/banner-test.png",
       },
     });
-    const html = renderToStaticMarkup(<PayslipDocument data={data} />);
+    const html = renderPayslipHtml(data);
 
     expect(html).toContain("banner-test.png");
     expect(html).toContain("Rahasia");
@@ -225,7 +229,7 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
         ],
       }),
     );
-    const html = renderToStaticMarkup(<PayslipDocument data={data} />);
+    const html = renderPayslipHtml(data);
 
     expect(data.isLegacy).toBe(true);
     expect(html).toContain("arsip periode sebelum pembaruan format");
