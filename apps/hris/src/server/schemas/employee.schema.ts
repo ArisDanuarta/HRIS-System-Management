@@ -29,6 +29,18 @@ export const PtkpStatusEnum = z.enum([
 
 export const TaxMethodEnum = z.enum(["GROSS", "GROSS_UP", "NETT"]);
 
+export const dynamicSalaryComponentInputSchema = z.object({
+  id: z.string().optional(),
+  componentId: z.string().min(1, "Komponen gaji wajib dipilih"),
+  valueType: z.enum(["AMOUNT", "PERCENT"]).default("AMOUNT"),
+  amount: z.coerce.number().min(0, "Nominal komponen tidak boleh negatif"),
+  effectiveFrom: z.string().optional().nullable().or(z.literal("")),
+  effectiveTo: z.string().optional().nullable().or(z.literal("")),
+  note: z.string().max(300, "Catatan maksimal 300 karakter").optional().nullable().or(z.literal("")),
+});
+
+export type DynamicSalaryComponentInput = z.infer<typeof dynamicSalaryComponentInputSchema>;
+
 export const employeeFamilyMemberInputSchema = z.object({
   id: z.string().optional(),
   name: z.string().min(1, "Nama anggota keluarga wajib diisi"),
@@ -105,6 +117,9 @@ export const baseEmployeeSchema = z.object({
   allowanceCommunication: z.coerce.number().min(0, "Tunjangan komunikasi tidak boleh negatif").optional().default(0),
   allowanceOther: z.coerce.number().min(0, "Tunjangan lainnya tidak boleh negatif").optional().default(0),
   allowanceOtherNote: z.string().optional().or(z.literal("")),
+  gradeOverrideId: z.string().optional().nullable().or(z.literal("")),
+  dynamicSalaryComponents: z.array(dynamicSalaryComponentInputSchema).optional(),
+  syncSalaryComponents: z.boolean().optional().default(false),
   contractNotes: z.string().optional(),
   contractNumber: z
     .string()

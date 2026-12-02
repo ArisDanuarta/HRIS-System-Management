@@ -61,6 +61,7 @@ export async function getActiveEmploymentTypes() {
       name: true,
       category: true,
       wageType: true,
+      appliesBpjs: true,
       defaultHourlyRate: true,
       description: true,
     },
@@ -72,6 +73,7 @@ export async function getActiveEmploymentTypes() {
     name: t.name,
     category: t.category,
     wageType: t.wageType,
+    appliesBpjs: t.appliesBpjs,
     defaultHourlyRate: t.defaultHourlyRate ? Number(t.defaultHourlyRate) : null,
     description: t.description,
   }));

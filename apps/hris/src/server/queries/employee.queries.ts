@@ -273,7 +273,24 @@ export async function getEmployeeById(id: string) {
     where: { id },
     include: {
       currentDepartment: true,
-      currentPosition: true,
+      currentPosition: {
+        include: {
+          grade: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+            },
+          },
+        },
+      },
+      gradeOverride: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+        },
+      },
       manager: {
         select: {
           id: true,
@@ -397,6 +414,7 @@ export async function getEmployeeById(id: string) {
       code: sc.component.code,
       name: sc.component.name,
       type: sc.component.type,
+      category: sc.component.category,
       valueType: sc.valueType,
       amount: Number(sc.amount),
       effectiveFrom: sc.effectiveFrom.toISOString().slice(0, 10),
@@ -463,11 +481,40 @@ export async function getOrgStructureData() {
     include: {
       positions: {
         orderBy: { title: "asc" },
+        include: {
+          grade: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              salaryMin: true,
+              salaryMid: true,
+              salaryMax: true,
+            },
+          },
+        },
       },
     },
   });
 
-  return sortByTypeOrder(departments);
+  const normalized = departments.map((dept) => ({
+    ...dept,
+    positions: dept.positions.map((pos) => ({
+      ...pos,
+      grade: pos.grade
+        ? {
+            id: pos.grade.id,
+            code: pos.grade.code,
+            name: pos.grade.name,
+            salaryMin: pos.grade.salaryMin ? Number(pos.grade.salaryMin) : null,
+            salaryMid: pos.grade.salaryMid ? Number(pos.grade.salaryMid) : null,
+            salaryMax: pos.grade.salaryMax ? Number(pos.grade.salaryMax) : null,
+          }
+        : null,
+    })),
+  }));
+
+  return sortByTypeOrder(normalized);
 }
 
 export async function getOrgStructureDetail() {
