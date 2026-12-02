@@ -33,13 +33,17 @@ export default async function SlipGajiPage({ searchParams }: SlipGajiPageProps) 
   }
 
   const resolvedParams = await searchParams;
-  const yearFilter = resolvedParams.year ? parseInt(resolvedParams.year, 10) : undefined;
-  const kindFilter = resolvedParams.kind || undefined;
+  const initialYear = resolvedParams.year || "ALL";
+  const initialKind = resolvedParams.kind || "ALL";
 
-  const summary = await getMyPayslips(ctx, {
-    year: yearFilter,
-    kind: kindFilter,
-  });
+  const summary = await getMyPayslips(ctx);
 
-  return <PayslipListView summary={summary} employeeName={session.user.name || "Karyawan"} />;
+  return (
+    <PayslipListView
+      summary={summary}
+      employeeName={session.user.name || "Karyawan"}
+      initialYear={initialYear}
+      initialKind={initialKind}
+    />
+  );
 }
