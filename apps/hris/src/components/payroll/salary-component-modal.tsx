@@ -11,6 +11,20 @@ export interface SalaryComponentItem {
   type: "EARNING" | "DEDUCTION";
   calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL";
   defaultValue: number | string | null;
+  category?:
+    | "BASE"
+    | "ALLOWANCE_FIXED"
+    | "ALLOWANCE_NONFIXED"
+    | "EMPLOYER_BENEFIT"
+    | "EMPLOYEE_CONTRIBUTION"
+    | "TAX"
+    | "OTHER";
+  taxTreatment?: "TAXABLE_CASH" | "TAXABLE_NATURA" | "NON_TAXABLE" | "PENSION_DEDUCTION";
+  inBpjsBase?: boolean;
+  isPinned?: boolean;
+  slotCode?: string | null;
+  sortOrder?: number;
+  isSystem?: boolean;
   isActive: boolean;
 }
 
@@ -82,6 +96,16 @@ function SalaryComponentForm({
   const [defaultValue, setDefaultValue] = useState<string>(
     component ? String(component.defaultValue || 0) : "0",
   );
+  const [category, setCategory] = useState<NonNullable<SalaryComponentItem["category"]>>(
+    component?.category ?? "ALLOWANCE_NONFIXED",
+  );
+  const [taxTreatment, setTaxTreatment] = useState<
+    NonNullable<SalaryComponentItem["taxTreatment"]>
+  >(component?.taxTreatment ?? "TAXABLE_CASH");
+  const [inBpjsBase, setInBpjsBase] = useState<boolean>(component?.inBpjsBase ?? false);
+  const [sortOrder, setSortOrder] = useState<string>(
+    component?.sortOrder !== undefined ? String(component.sortOrder) : "100",
+  );
   const [isActive, setIsActive] = useState(component ? component.isActive : true);
 
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +125,10 @@ function SalaryComponentForm({
         type,
         calcType,
         defaultValue: Number(defaultValue) || 0,
+        category,
+        taxTreatment,
+        inBpjsBase,
+        sortOrder: Number(sortOrder) || 100,
         isActive,
       });
 
@@ -210,20 +238,108 @@ function SalaryComponentForm({
         </div>
 
         {/* Nilai Default */}
-        <div>
-          <label className="text-xs font-semibold text-slate-700 block mb-1">
-            {calcType === "PERCENT_OF_BASE"
-              ? "Persentase Bawaan (%)"
-              : "Nilai Bawaan (Rp)"}
-          </label>
-          <input
-            type="number"
-            step={calcType === "PERCENT_OF_BASE" ? "0.1" : "1"}
-            value={defaultValue}
-            onChange={(e) => setDefaultValue(e.target.value)}
-            className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 font-mono focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              {calcType === "PERCENT_OF_BASE"
+                ? "Persentase Bawaan (%)"
+                : "Nilai Bawaan (Rp)"}
+            </label>
+            <input
+              type="number"
+              step={calcType === "PERCENT_OF_BASE" ? "0.1" : "1"}
+              value={defaultValue}
+              onChange={(e) => setDefaultValue(e.target.value)}
+              className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 font-mono focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Urutan di Slip
+            </label>
+            <input
+              type="number"
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value)}
+              className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 font-mono focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+            />
+          </div>
         </div>
+
+        {/* Metadata Klasifikasi & Pajak */}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Klasifikasi Komponen
+            </label>
+            <select
+              value={category}
+              disabled={Boolean(component?.isSystem)}
+              onChange={(e) => {
+                const val = e.target.value as NonNullable<SalaryComponentItem["category"]>;
+                setCategory(val);
+                if (val === "ALLOWANCE_FIXED") setInBpjsBase(true);
+                else if (val === "ALLOWANCE_NONFIXED") setInBpjsBase(false);
+              }}
+              className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-white text-slate-800 disabled:bg-slate-100"
+            >
+              <option value="ALLOWANCE_FIXED">Tunjangan Tetap</option>
+              <option value="ALLOWANCE_NONFIXED">Tunjangan Tidak Tetap</option>
+              <option value="OTHER">Lainnya (Bonus / Kasbon / Potongan)</option>
+              {component?.isSystem && (
+                <>
+                  <option value="BASE">Gaji Pokok (Sistem)</option>
+                  <option value="EMPLOYER_BENEFIT">Premi Yayasan (Sistem)</option>
+                  <option value="EMPLOYEE_CONTRIBUTION">Iuran Karyawan (Sistem)</option>
+                  <option value="TAX">Pajak (Sistem)</option>
+                </>
+              )}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
+              Perlakuan PPh 21
+            </label>
+            <select
+              value={taxTreatment}
+              disabled={Boolean(component?.isSystem)}
+              onChange={(e) =>
+                setTaxTreatment(
+                  e.target.value as NonNullable<SalaryComponentItem["taxTreatment"]>,
+                )
+              }
+              className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-white text-slate-800 disabled:bg-slate-100"
+            >
+              <option value="TAXABLE_CASH">Objek Pajak Tunai</option>
+              <option value="NON_TAXABLE">Bukan Objek Pajak</option>
+              {component?.isSystem && (
+                <>
+                  <option value="TAXABLE_NATURA">Natura BPJS (Sistem)</option>
+                  <option value="PENSION_DEDUCTION">Pengurang Pensiun (Sistem)</option>
+                </>
+              )}
+            </select>
+          </div>
+        </div>
+
+        {/* Masuk Dasar Upah BPJS */}
+        {type === "EARNING" && !component?.isSystem && (
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="inBpjsBaseComp"
+              checked={inBpjsBase}
+              onChange={(e) => setInBpjsBase(e.target.checked)}
+              className="w-4 h-4 rounded text-[#102E50] border-slate-300 focus:ring-[#102E50]"
+            />
+            <label
+              htmlFor="inBpjsBaseComp"
+              className="text-xs font-medium text-slate-700 cursor-pointer"
+            >
+              Ikut masuk dasar upah perhitungan iuran BPJS
+            </label>
+          </div>
+        )}
 
         {/* Status Aktif */}
         <div className="flex items-center gap-2 pt-1">
