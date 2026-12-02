@@ -8,6 +8,8 @@ const {
   mockPayslipFindMany,
   mockPayslipDeleteMany,
   mockPayslipCreate,
+  mockStatutoryRateFindMany,
+  mockPayrollSettingFindFirst,
   mockTimesheetSubmissionFindMany,
   mockGetTimesheetValidation,
 } = vi.hoisted(() => ({
@@ -18,6 +20,8 @@ const {
   mockPayslipFindMany: vi.fn(),
   mockPayslipDeleteMany: vi.fn(),
   mockPayslipCreate: vi.fn(),
+  mockStatutoryRateFindMany: vi.fn(),
+  mockPayrollSettingFindFirst: vi.fn(),
   mockTimesheetSubmissionFindMany: vi.fn(),
   mockGetTimesheetValidation: vi.fn(),
 }));
@@ -43,6 +47,12 @@ vi.mock("@pspk/db", () => {
       deleteMany: (...args: unknown[]) => mockPayslipDeleteMany(...args),
       create: (...args: unknown[]) => mockPayslipCreate(...args),
     },
+    statutoryRate: {
+      findMany: (...args: unknown[]) => mockStatutoryRateFindMany(...args),
+    },
+    payrollSetting: {
+      findFirst: (...args: unknown[]) => mockPayrollSettingFindFirst(...args),
+    },
     timesheetSubmission: {
       findMany: (...args: unknown[]) => mockTimesheetSubmissionFindMany(...args),
       update: vi.fn(),
@@ -65,7 +75,7 @@ vi.mock("@pspk/db", () => {
 
 import { calculatePeriodPayroll } from "./payroll.service";
 
-describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
+describe("payroll.service - Kalkulasi BPJS StatutoryRate & ValueType Eksplisit", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
@@ -84,6 +94,102 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
       status: "DRAFT",
     });
 
+    mockStatutoryRateFindMany.mockResolvedValue([
+      {
+        program: "BPJS_KES",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.04,
+        wageCap: 12000000,
+        effectiveFrom: new Date("2020-01-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "BPJS_KES",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.01,
+        wageCap: 12000000,
+        effectiveFrom: new Date("2020-01-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JHT",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.037,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JHT",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.02,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JP",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.02,
+        wageCap: 11086300,
+        effectiveFrom: new Date("2026-03-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JP",
+        party: "EMPLOYEE",
+        riskClass: null,
+        rate: 0.01,
+        wageCap: 11086300,
+        effectiveFrom: new Date("2026-03-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JKK",
+        party: "EMPLOYER",
+        riskClass: "VERY_LOW",
+        rate: 0.0024,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+      {
+        program: "JKM",
+        party: "EMPLOYER",
+        riskClass: null,
+        rate: 0.003,
+        wageCap: null,
+        effectiveFrom: new Date("2015-07-01"),
+        effectiveTo: null,
+      },
+    ]);
+
+    mockPayrollSettingFindFirst.mockResolvedValue({
+      institutionName: "PSPK",
+      subHeader: "HR & Finance",
+      addressLine: null,
+      logoKey: null,
+      headerBannerKey: null,
+      borderStyle: "NAVY_SOLID",
+      disclaimerText: "Sah",
+      senderBankName: "BCA",
+      senderBankAccountEnc: null,
+      senderAccountName: "PSPK",
+      authorizedSignerName: null,
+      authorizedSignerTitle: null,
+      signatureKey: null,
+      stampKey: null,
+      jkkRiskClass: "VERY_LOW",
+      showBankInfo: true,
+      bpjsFootnoteText: null,
+      nettTaxFootnoteText: null,
+    });
+
     mockPayslipFindMany.mockResolvedValue([]);
     mockTimesheetSubmissionFindMany.mockResolvedValue([]);
     mockPayslipDeleteMany.mockResolvedValue({ count: 0 });
@@ -91,7 +197,7 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
     mockPayslipCreate.mockResolvedValue({});
   });
 
-  it("harus menghitung BPJS Kes 1% dan BPJS TK 2% dari Gaji Pokok secara wajar saat tidak ada override", async () => {
+  it("harus menghitung BPJS Kes 1% (capped 12jt = 120rb), JHT 2% (250rb), dan JP 1% (capped 11.086.300 = 110.863) dari StatutoryRate", async () => {
     mockSalaryComponentFindMany.mockResolvedValue([
       {
         id: "comp-gapok",
@@ -100,24 +206,7 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
         type: "EARNING",
         calcType: "FIXED",
         defaultValue: 0,
-        isActive: true,
-      },
-      {
-        id: "comp-bpjs-kes",
-        code: "DED_BPJS_KES",
-        name: "Iuran BPJS Kesehatan (1% Pegawai)",
-        type: "DEDUCTION",
-        calcType: "PERCENT_OF_BASE",
-        defaultValue: 1, // 1%
-        isActive: true,
-      },
-      {
-        id: "comp-bpjs-tk",
-        code: "DED_BPJS_TK",
-        name: "Iuran BPJS Ketenagakerjaan (2% Pegawai)",
-        type: "DEDUCTION",
-        calcType: "PERCENT_OF_BASE",
-        defaultValue: 2, // 2%
+        isSystem: true,
         isActive: true,
       },
     ]);
@@ -125,8 +214,10 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
     mockEmployeeFindMany.mockResolvedValue([
       {
         id: "emp-vinda",
+        employeeNo: "PSPK-099",
         fullName: "Vinda Permata Andini",
         ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
         contracts: [
           {
             wageType: "MONTHLY",
@@ -134,7 +225,7 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
             hourlyRate: null,
           },
         ],
-        salaryComponents: [], // Tanpa override
+        salaryComponents: [],
       },
     ]);
 
@@ -142,72 +233,75 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
 
     expect(mockPayslipCreate).toHaveBeenCalledTimes(1);
     const firstCall = mockPayslipCreate.mock.calls[0];
-    if (!firstCall || !firstCall[0]) throw new Error("Payslip create was not called with arguments");
+    if (!firstCall || !firstCall[0]) throw new Error("Payslip create was not called");
     const createdData = firstCall[0].data;
 
-    // Periksa baris lines
     const lines = createdData.lines.create;
-    const bpjsKesLine = lines.find((l: { label: string }) => l.label.includes("Kesehatan"));
-    const bpjsTkLine = lines.find((l: { label: string }) => l.label.includes("Ketenagakerjaan"));
+    const bpjsKesLine = lines.find((l: { code: string }) => l.code === "EE_KES");
+    const bpjsJhtLine = lines.find((l: { code: string }) => l.code === "EE_JHT");
+    const bpjsJpLine = lines.find((l: { code: string }) => l.code === "EE_JP");
 
-    expect(bpjsKesLine).toBeDefined();
-    expect(bpjsKesLine.amount).toBe(125000); // 1% dari 12.500.000 = 125.000
-    expect(bpjsTkLine).toBeDefined();
-    expect(bpjsTkLine.amount).toBe(250000); // 2% dari 12.500.000 = 250.000
+    expect(bpjsKesLine?.amount).toBe(120000); // 1% dari batas 12.000.000
+    expect(bpjsJhtLine?.amount).toBe(250000); // 2% dari 12.500.000
+    expect(bpjsJpLine?.amount).toBe(110863); // 1% dari batas 11.086.300
   });
 
-  it("harus menangani secara defensif jika override bernilai nominal rupiah (> 100) dan TIDAK mengalikannya sebagai persentase", async () => {
+  it("harus menghormati valueType eksplisit AMOUNT vs PERCENT pada EmployeeSalaryComponent tanpa heuristik angka > 100", async () => {
     mockSalaryComponentFindMany.mockResolvedValue([
       {
-        id: "comp-gapok",
-        code: "BASE_SALARY",
-        name: "Gaji Pokok",
+        id: "comp-bonus",
+        code: "ALW_BONUS",
+        name: "Tunjangan Kinerja",
         type: "EARNING",
-        calcType: "FIXED",
+        calcType: "MANUAL",
         defaultValue: 0,
+        category: "ALLOWANCE_NONFIXED",
+        inBpjsBase: false,
+        isSystem: false,
         isActive: true,
       },
       {
-        id: "comp-bpjs-kes",
-        code: "DED_BPJS_KES",
-        name: "Iuran BPJS Kesehatan (1% Pegawai)",
+        id: "comp-pot",
+        code: "DED_KASBON",
+        name: "Potongan Kasbon",
         type: "DEDUCTION",
-        calcType: "PERCENT_OF_BASE",
-        defaultValue: 1,
-        isActive: true,
-      },
-      {
-        id: "comp-bpjs-tk",
-        code: "DED_BPJS_TK",
-        name: "Iuran BPJS Ketenagakerjaan (2% Pegawai)",
-        type: "DEDUCTION",
-        calcType: "PERCENT_OF_BASE",
-        defaultValue: 2,
+        calcType: "MANUAL",
+        defaultValue: 0,
+        category: "OTHER",
+        inBpjsBase: false,
+        isSystem: false,
         isActive: true,
       },
     ]);
 
-    // Karyawan dengan anomali override nominal (120000 dan 240000 dari seed)
     mockEmployeeFindMany.mockResolvedValue([
       {
-        id: "emp-vinda",
-        fullName: "Vinda Permata Andini",
+        id: "emp-test",
+        employeeNo: "PSPK-100",
+        fullName: "Pegawai Uji",
         ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
         contracts: [
           {
             wageType: "MONTHLY",
-            baseSalary: 12500000,
+            baseSalary: 10000000,
             hourlyRate: null,
           },
         ],
         salaryComponents: [
           {
-            componentId: "comp-bpjs-kes",
-            amount: 120000, // Nominal Rp 120.000
+            componentId: "comp-bonus",
+            valueType: "PERCENT",
+            amount: 10, // 10% dari 10.000.000 = 1.000.000
+            effectiveFrom: new Date("2026-01-01"),
+            effectiveTo: null,
           },
           {
-            componentId: "comp-bpjs-tk",
-            amount: 240000, // Nominal Rp 240.000
+            componentId: "comp-pot",
+            valueType: "AMOUNT",
+            amount: 50, // Nominal Rp 50 (meski <= 100, tetap dianggap rupiah karena valueType=AMOUNT!)
+            effectiveFrom: new Date("2026-01-01"),
+            effectiveTo: null,
           },
         ],
       },
@@ -215,23 +309,12 @@ describe("payroll.service - Kalkulasi Komponen BPJS PERCENT_OF_BASE", () => {
 
     await calculatePeriodPayroll("period-nov-2026");
 
-    expect(mockPayslipCreate).toHaveBeenCalledTimes(1);
-    const firstCall = mockPayslipCreate.mock.calls[0];
-    if (!firstCall || !firstCall[0]) throw new Error("Payslip create was not called with arguments");
-    const createdData = firstCall[0].data;
-
+    const createdData = mockPayslipCreate.mock.calls[0]![0].data;
     const lines = createdData.lines.create;
-    const bpjsKesLine = lines.find((l: { label: string }) => l.label.includes("Kesehatan"));
-    const bpjsTkLine = lines.find((l: { label: string }) => l.label.includes("Ketenagakerjaan"));
+    const bonusLine = lines.find((l: { code: string }) => l.code === "ALW_BONUS");
+    const potLine = lines.find((l: { code: string }) => l.code === "DED_KASBON");
 
-    // Harus berupa Rp 120.000 dan Rp 240.000, BUKAN Rp 15 Miliar dan Rp 30 Miliar!
-    expect(bpjsKesLine.amount).toBe(120000);
-    expect(bpjsTkLine.amount).toBe(240000);
-    expect(bpjsKesLine.amount).toBeLessThan(1000000);
-    expect(bpjsTkLine.amount).toBeLessThan(1000000);
-
-    // Total potongan harus di bawah Rp 1.500.000 (termasuk pph21) dan Netto tetap positif
-    expect(Number(createdData.totalDeduction)).toBeLessThan(2000000);
-    expect(Number(createdData.netAmount)).toBeGreaterThan(10000000);
+    expect(bonusLine?.amount).toBe(1000000);
+    expect(potLine?.amount).toBe(50);
   });
 });

@@ -442,8 +442,8 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
     const taxLine = lines.find((l: { label: string }) => l.label.includes("PPh 21"));
     expect(taxLine).toBeUndefined();
 
-    // THP utuh 8.000.000
-    expect(createdData.netAmount).toBe(8000000);
+    // THP = 8.000.000 dikurangi iuran BPJS karyawan (320.000), tanpa potongan PPh 21
+    expect(createdData.netAmount).toBe(7680000);
   });
 
   it("Masa Desember (Bulan 12): Menjalankan rekonsiliasi tahunan Pasal 17 UU HPP", async () => {

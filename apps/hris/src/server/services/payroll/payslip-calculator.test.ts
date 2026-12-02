@@ -1,0 +1,363 @@
+import { describe, it, expect } from "vitest";
+import {
+  calculateEmployeePayslip,
+  MasterSalaryComponentInput,
+  PayslipEmployeeInput,
+  StatutoryRateInput,
+} from "./payslip-calculator";
+
+const STANDARD_RATES: StatutoryRateInput[] = [
+  {
+    program: "BPJS_KES",
+    party: "EMPLOYER",
+    riskClass: null,
+    rate: 0.04,
+    wageCap: 12000000,
+    effectiveFrom: new Date("2020-01-01"),
+    effectiveTo: null,
+  },
+  {
+    program: "BPJS_KES",
+    party: "EMPLOYEE",
+    riskClass: null,
+    rate: 0.01,
+    wageCap: 12000000,
+    effectiveFrom: new Date("2020-01-01"),
+    effectiveTo: null,
+  },
+  {
+    program: "JHT",
+    party: "EMPLOYER",
+    riskClass: null,
+    rate: 0.037,
+    wageCap: null,
+    effectiveFrom: new Date("2015-07-01"),
+    effectiveTo: null,
+  },
+  {
+    program: "JHT",
+    party: "EMPLOYEE",
+    riskClass: null,
+    rate: 0.02,
+    wageCap: null,
+    effectiveFrom: new Date("2015-07-01"),
+    effectiveTo: null,
+  },
+  // JP 2025 (Mar 2025 - Feb 2026)
+  {
+    program: "JP",
+    party: "EMPLOYER",
+    riskClass: null,
+    rate: 0.02,
+    wageCap: 10547400,
+    effectiveFrom: new Date("2025-03-01"),
+    effectiveTo: new Date("2026-02-28"),
+  },
+  {
+    program: "JP",
+    party: "EMPLOYEE",
+    riskClass: null,
+    rate: 0.01,
+    wageCap: 10547400,
+    effectiveFrom: new Date("2025-03-01"),
+    effectiveTo: new Date("2026-02-28"),
+  },
+  // JP 2026 (mulai Mar 2026)
+  {
+    program: "JP",
+    party: "EMPLOYER",
+    riskClass: null,
+    rate: 0.02,
+    wageCap: 11086300,
+    effectiveFrom: new Date("2026-03-01"),
+    effectiveTo: null,
+  },
+  {
+    program: "JP",
+    party: "EMPLOYEE",
+    riskClass: null,
+    rate: 0.01,
+    wageCap: 11086300,
+    effectiveFrom: new Date("2026-03-01"),
+    effectiveTo: null,
+  },
+  {
+    program: "JKK",
+    party: "EMPLOYER",
+    riskClass: "VERY_LOW",
+    rate: 0.0024,
+    wageCap: null,
+    effectiveFrom: new Date("2015-07-01"),
+    effectiveTo: null,
+  },
+  {
+    program: "JKM",
+    party: "EMPLOYER",
+    riskClass: null,
+    rate: 0.003,
+    wageCap: null,
+    effectiveFrom: new Date("2015-07-01"),
+    effectiveTo: null,
+  },
+];
+
+const MASTER_COMPONENTS: MasterSalaryComponentInput[] = [
+  {
+    id: "c-pos",
+    code: "ALLOWANCE_POSITION",
+    name: "Tunjangan Jabatan",
+    type: "EARNING",
+    calcType: "MANUAL",
+    defaultValue: 0,
+    category: "ALLOWANCE_FIXED",
+    taxTreatment: "TAXABLE_CASH",
+    inBpjsBase: true,
+    isPinned: true,
+    slotCode: "ALW_POSITION",
+    sortOrder: 20,
+    isSystem: false,
+    isActive: true,
+  },
+  {
+    id: "c-daily",
+    code: "ALW_DAILY",
+    name: "Tunjangan Harian",
+    type: "EARNING",
+    calcType: "MANUAL",
+    defaultValue: 0,
+    category: "ALLOWANCE_NONFIXED",
+    taxTreatment: "TAXABLE_CASH",
+    inBpjsBase: false,
+    isPinned: true,
+    slotCode: "ALW_DAILY",
+    sortOrder: 40,
+    isSystem: false,
+    isActive: true,
+  },
+];
+
+function makeEmployee(overrides: Partial<PayslipEmployeeInput> = {}): PayslipEmployeeInput {
+  return {
+    id: "emp-1",
+    employeeNo: "PSPK-001",
+    fullName: "Pegawai Uji",
+    joinDate: new Date("2024-01-01"),
+    ptkpStatus: "TK_0",
+    taxMethod: "GROSS",
+    bankName: "BCA",
+    bankAccountEnc: null,
+    departmentName: "Riset",
+    positionTitle: "Peneliti",
+    gradeCode: "G3",
+    gradeName: "Grade 3",
+    employmentTypeName: "Pegawai Tetap (Permanent)",
+    appliesBpjs: true,
+    wageType: "MONTHLY",
+    baseSalary: 5000000,
+    hourlyRate: 0,
+    totalHours: 0,
+    salaryComponents: [],
+    ...overrides,
+  };
+}
+
+describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Invarian)", () => {
+  it("Kasus A (U = 5.000.000, JKK 0,24%): menghitung seluruh premi & DPP tepat sesuai spesifikasi", () => {
+    // U = 4.000.000 (gapok) + 1.000.000 (tunjangan jabatan inBpjsBase=true) = 5.000.000
+    // Tunjangan harian 500.000 (inBpjsBase=false) tidak menambah U
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 10,
+      employee: makeEmployee({
+        baseSalary: 4000000,
+        salaryComponents: [
+          {
+            componentId: "c-pos",
+            valueType: "AMOUNT",
+            amount: 1000000,
+            effectiveFrom: new Date("2026-01-01"),
+            effectiveTo: null,
+          },
+          {
+            componentId: "c-daily",
+            valueType: "AMOUNT",
+            amount: 500000,
+            effectiveFrom: new Date("2026-01-01"),
+            effectiveTo: null,
+          },
+        ],
+      }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(res.bpjsBaseWage).toBe(5000000);
+    const byCode = new Map(res.lines.map((l) => [l.code, l.amount]));
+
+    expect(byCode.get("ER_KES_EARN")).toBe(200000);
+    expect(byCode.get("EE_KES")).toBe(50000);
+    expect(byCode.get("ER_JHT_EARN")).toBe(185000);
+    expect(byCode.get("EE_JHT")).toBe(100000);
+    expect(byCode.get("ER_JP_EARN")).toBe(100000);
+    expect(byCode.get("EE_JP")).toBe(50000);
+    expect(byCode.get("ER_JKK_EARN")).toBe(12000);
+    expect(byCode.get("ER_JKM_EARN")).toBe(15000);
+
+    // DPP = tunai (5.500.000) + 200.000 + 12.000 + 15.000 = 5.727.000 (tanpa JHT & JP Yayasan)
+    expect(res.cashEarningsAmount).toBe(5500000);
+    expect(res.taxableGross).toBe(5727000);
+  });
+
+  it("Kasus B (U = 15.000.000 di atas batas, periode >= Mar 2026): menerapkan batas upah Kes 12jt & JP 11.086.300", () => {
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 10,
+      employee: makeEmployee({ baseSalary: 15000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(res.bpjsBaseWage).toBe(15000000);
+    const byCode = new Map(res.lines.map((l) => [l.code, l.amount]));
+
+    expect(byCode.get("ER_KES_EARN")).toBe(480000);
+    expect(byCode.get("EE_KES")).toBe(120000);
+    expect(byCode.get("ER_JHT_EARN")).toBe(555000);
+    expect(byCode.get("EE_JHT")).toBe(300000);
+    expect(byCode.get("ER_JP_EARN")).toBe(221726);
+    expect(byCode.get("EE_JP")).toBe(110863);
+    expect(byCode.get("ER_JKK_EARN")).toBe(36000);
+    expect(byCode.get("ER_JKM_EARN")).toBe(45000);
+  });
+
+  it("Invarian 1 & 2: Jumlah premi Yayasan di pendapatan == di potongan, dan netAmount == tunai - potongan karyawan - PPh 21", () => {
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 10,
+      employee: makeEmployee({ baseSalary: 15000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    const erEarnSum = res.lines
+      .filter((l) => l.type === "EARNING" && l.code?.startsWith("ER_"))
+      .reduce((s, l) => s + l.amount, 0);
+    const erDedSum = res.lines
+      .filter((l) => l.type === "DEDUCTION" && l.code?.startsWith("ER_"))
+      .reduce((s, l) => s + l.amount, 0);
+    const eeDedSum = res.lines
+      .filter((l) => l.type === "DEDUCTION" && l.code?.startsWith("EE_"))
+      .reduce((s, l) => s + l.amount, 0);
+
+    expect(erEarnSum).toBe(erDedSum);
+    expect(res.netAmount).toBe(res.cashEarningsAmount - eeDedSum - res.pph21Amount);
+  });
+
+  it("Invarian 3: Premi JHT & JP Yayasan tidak pernah masuk taxableGross", () => {
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 10,
+      employee: makeEmployee({ baseSalary: 10000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    const byCode = new Map(res.lines.map((l) => [l.code, l.amount]));
+    const expectedDpp =
+      res.cashEarningsAmount +
+      (byCode.get("ER_KES_EARN") ?? 0) +
+      (byCode.get("ER_JKK_EARN") ?? 0) +
+      (byCode.get("ER_JKM_EARN") ?? 0);
+
+    expect(res.taxableGross).toBe(expectedDpp);
+  });
+
+  it("Invarian 4: Desember (Pasal 17) pengurang pensiun hanya menghitung EE_JHT & EE_JP, tidak terpengaruh ER_*", () => {
+    const janToNov = calculateEmployeePayslip({
+      year: 2026,
+      month: 10,
+      employee: makeEmployee({ baseSalary: 10000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    const pastSlips = Array.from({ length: 11 }, () => ({
+      taxableGross: janToNov.taxableGross,
+      grossAmount: janToNov.grossAmount,
+      pph21Amount: janToNov.pph21Amount,
+      lines: janToNov.lines,
+    }));
+
+    const decWithEr = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: makeEmployee({ baseSalary: 10000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    // Bandingkan dengan pastSlips tanpa baris ER_* sama sekali
+    const pastSlipsWithoutEr = pastSlips.map((p) => ({
+      ...p,
+      lines: p.lines.filter((l) => !l.code?.startsWith("ER_")),
+    }));
+
+    const decWithoutErPast = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: makeEmployee({ baseSalary: 10000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlipsWithoutEr,
+    });
+
+    expect(decWithEr.pph21Amount).toBe(decWithoutErPast.pph21Amount);
+  });
+
+  it("Invarian 5: Perubahan tarif berversi — Feb 2026 memakai batas JP 10.547.400, Mar 2026 memakai batas JP 11.086.300", () => {
+    const feb2026 = calculateEmployeePayslip({
+      year: 2026,
+      month: 2,
+      employee: makeEmployee({ baseSalary: 15000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+    const mar2026 = calculateEmployeePayslip({
+      year: 2026,
+      month: 3,
+      employee: makeEmployee({ baseSalary: 15000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(feb2026.lines.find((l) => l.code === "EE_JP")?.amount).toBe(105474);
+    expect(mar2026.lines.find((l) => l.code === "EE_JP")?.amount).toBe(110863);
+  });
+
+  it("Invarian 6: Pegawai dengan appliesBpjs = false tidak menerima baris premi BPJS apa pun", () => {
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 10,
+      employee: makeEmployee({ appliesBpjs: false, baseSalary: 10000000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(res.lines.some((l) => l.code?.startsWith("ER_") || l.code?.startsWith("EE_"))).toBe(
+      false,
+    );
+    expect(res.cashEarningsAmount).toBe(10000000);
+    expect(res.grossAmount).toBe(10000000);
+  });
+});
