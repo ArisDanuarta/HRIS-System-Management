@@ -31,7 +31,7 @@ export interface EmployeeListItem {
   employeeNo: string;
   fullName: string;
   nickname: string | null;
-  workEmail: string;
+  workEmail: string | null;
   phone: string | null;
   photoKey: string | null;
   gender?: string | null;
@@ -473,7 +473,7 @@ export function EmployeeTable({
                           >
                             {emp.fullName}
                           </Link>
-                          <span className="text-[11px] text-slate-500 truncate">{emp.workEmail}</span>
+                          <span className="text-[11px] text-slate-500 truncate">{emp.workEmail || "-"}</span>
                         </div>
                       </div>
                       <StatusBadge status={emp.status} size="sm" />
@@ -606,10 +606,10 @@ export function EmployeeTable({
                                 {emp.fullName}
                               </Link>
                               <span
-                                title={emp.workEmail}
+                                title={emp.workEmail ?? undefined}
                                 className="text-xs text-slate-500 truncate max-w-[220px]"
                               >
-                                {emp.workEmail}
+                                {emp.workEmail || "-"}
                               </span>
                             </div>
                           </div>

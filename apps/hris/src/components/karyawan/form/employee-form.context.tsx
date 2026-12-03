@@ -1454,7 +1454,7 @@ export function EmployeeFormProvider({
             id: res.data.id,
             employeeNo: res.data.employeeNo,
             fullName: payload.fullName,
-            workEmail: res.data.credentials.workEmail,
+            workEmail: res.data.credentials.workEmail ?? "",
             temporaryPassword: res.data.credentials.temporaryPassword,
             roleKey: res.data.credentials.roleKey,
             roleName: res.data.credentials.roleName,
