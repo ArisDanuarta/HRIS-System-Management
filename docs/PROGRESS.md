@@ -4,6 +4,18 @@ Dokumen ini diperbarui secara berkala pada setiap akhir fase/tugas.
 
 ---
 
+## [Fleksibilitas Email Pegawai (@pspk.id Opsional), Handover Akun, & Broadcast Email Proyek] — 2026-12-03
+
+- **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (`typecheck` 9/9 lolos, `lint` 3/3 bersih, `test` 92/92 file 699/699 lulus, `build` 3/3 sukses)
+- **Acuan:** [`docs/superpowers/plans/2026-12-02-flexible-employee-email-and-broadcast.md`](superpowers/plans/2026-12-02-flexible-employee-email-and-broadcast.md) & [Keputusan Arsitektur #16](DECISIONS.md)
+- **Ringkasan Implementasi:**
+  1. **Helper Email Terpusat (`@pspk/shared`):** Menambahkan [`packages/shared/src/employee-email.ts`](../packages/shared/src/employee-email.ts) (`PSPK_WORK_EMAIL_DOMAIN`, `normalizeOptionalEmail`, `isPspkWorkEmail`, `resolveEmployeeDeliveryEmail`, `resolveEmployeeLoginEmail`, `resolveEmployeeContactEmail`) untuk menyeragamkan resolusi 3 profil email pegawai (`workEmail` `@pspk.id` → fallback `personalEmail` → `User.email`).
+  2. **Skema Database & Migrasi Non-Destruktif (`@pspk/db`):** Mengubah `Employee.workEmail` menjadi opsional (`String? @unique`) serta menambahkan kolom `EmailBroadcast.additionalEmails String[] @default([])` lewat migrasi `20261203163300_flexible_employee_email`.
+  3. **Validasi Skema Zod & Layanan HR (`@pspk/hris`):** Memperbarui `employee.schema.ts` (`hasWorkEmail`, `workEmail` opsional, `validateEmployeeEmailFields` via `.superRefine`) dan `broadcast.schema.ts` (`additionalEmails` maks 50 alamat unik huruf kecil), serta `employee.service.ts`, `user-role.actions.ts`, dan `employee.actions.ts` (impor massal) agar pembuatan/pembaruan pegawai tanpa `@pspk.id`, *handover* atau sinkronisasi otomatis `User.email` secara atomik dalam transaksi (beserta audit `before.loginEmail`/`after.loginEmail`), dan pencegahan bentrok tautan `User` antar pegawai aktif berjalan aman.
+  4. **Layanan Pengumuman & Penerima Tambahan:** Memperbarui `broadcast-email.service.ts`, `broadcast.actions.ts`, dan `pengumuman/[id]/page.tsx` untuk fallback email pribadi penerima aktif, deduplikasi dan antrean pengiriman `additionalEmails` (`employeeId: null` di `EmailBroadcastRecipient`), pengiriman ulang gagal untuk penerima pegawai maupun eksternal, serta pencocokan status baca lintas `workEmail`/`personalEmail`/`session.user.email`.
+  5. **Pembaruan Antarmuka HRIS & SysMgmt:** Menambahkan kotak centang `hasWorkEmail` beserta panel panduan *handover* pada form tambah/ubah pegawai (`step-1-identity.tsx`, `step-5-review-confirm.tsx`, `employee-workspace-edit.tsx`), penanda `Pribadi` dan resolusi kontak di tabel/profil pegawai/dashboard/kinerja/aset SysMgmt (`mailto:null` diperbaiki), chip input **Email Proyek / Tambahan (Opsional)** di form broadcast, serta kelonggaran impor Excel tanpa `workEmail` bila `personalEmail` valid.
+  6. **Catatan Deploy / Migrasi:** Saat deploy ke server/VPS, pastikan menjalankan `pnpm --filter @pspk/db deploy:prod` (`prisma migrate deploy`) agar migrasi `20261203163300_flexible_employee_email` terpasang sebelum trafik aplikasi baru masuk.
+
 ## [Unifikasi Penginputan Gaji, Komponen Dinamis, & Form Pegawai Full-Width] — 2026-12-02
 
 - **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (`typecheck` 9/9 lolos, `lint` bersih, `test` 87/87 files 656/656 PASS, `build` 3/3 sukses)
