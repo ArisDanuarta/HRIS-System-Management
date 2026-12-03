@@ -1197,6 +1197,7 @@ export async function getTalentDetail(
       id: true,
       fullName: true,
       workEmail: true,
+      personalEmail: true,
       phone: true,
       status: true,
       joinDate: true,
@@ -1396,7 +1397,7 @@ export async function getTalentDetail(
     sourceType: "EMPLOYEE",
     subSource: isAlumni ? "ALUMNI" : "EMPLOYEE",
     fullName: employee.fullName,
-    email: employee.workEmail,
+    email: resolveEmployeeContactEmail(employee) ?? "",
     phone: employee.phone,
     headline: [employee.currentPosition?.title, employee.currentDepartment?.name]
       .filter(Boolean)

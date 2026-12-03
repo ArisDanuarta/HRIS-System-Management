@@ -10,7 +10,12 @@ import {
   EducationLevel,
   Prisma,
 } from "@pspk/db";
-import { encryptField, decryptField } from "@pspk/shared";
+import {
+  encryptField,
+  decryptField,
+  normalizeOptionalEmail,
+  resolveEmployeeLoginEmail,
+} from "@pspk/shared";
 import { hashPassword } from "@pspk/auth";
 import { getStorageProvider } from "@pspk/storage";
 import { TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES } from "../../lib/talent-pool-constants";
@@ -763,7 +768,8 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
         after: {
           employeeNo: newEmployee.employeeNo,
           fullName: newEmployee.fullName,
-          workEmail: newEmployee.workEmail,
+          workEmail:
+          resolveEmployeeLoginEmail(newEmployee) ?? data.personalEmail?.trim() ?? "",
           departmentId: newEmployee.currentDepartmentId,
           positionId: newEmployee.currentPositionId,
           contractType: newContract.type,
@@ -802,7 +808,8 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
       emailResult = await sendEmployeeCredentialsEmail({
         to: data.personalEmail.trim(),
         fullName: newEmployee.fullName,
-        workEmail: newEmployee.workEmail,
+        workEmail:
+          resolveEmployeeLoginEmail(newEmployee) ?? data.personalEmail?.trim() ?? "",
         temporaryPassword: generatedPassword,
         roleName: assignedRoleName,
       });
@@ -822,7 +829,8 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
     credentials:
       data.createUserAccount && generatedPassword
         ? {
-            workEmail: newEmployee.workEmail,
+            workEmail:
+          resolveEmployeeLoginEmail(newEmployee) ?? data.personalEmail?.trim() ?? "",
             temporaryPassword: generatedPassword,
             roleKey: assignedRoleKey,
             roleName: assignedRoleName,
@@ -846,9 +854,11 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
   }
 
   // Check email conflict
-  if (data.workEmail.toLowerCase().trim() !== current.workEmail.toLowerCase()) {
+  const nextWorkEmail = normalizeOptionalEmail(data.workEmail);
+  const currentWorkEmail = normalizeOptionalEmail(current.workEmail);
+  if (nextWorkEmail && nextWorkEmail !== currentWorkEmail) {
     const existingEmail = await prisma.employee.findUnique({
-      where: { workEmail: data.workEmail.toLowerCase().trim() },
+      where: { workEmail: nextWorkEmail },
     });
     if (existingEmail && existingEmail.id !== data.id) {
       throw new Error(`Email ${data.workEmail} sudah digunakan pegawai lain.`);
