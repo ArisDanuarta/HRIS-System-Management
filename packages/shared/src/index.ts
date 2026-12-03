@@ -6,3 +6,4 @@ export * from "./leave";
 export * from "./performance";
 export * from "./observances";
 export * from "./statutory-links";
+export * from "./employee-email";
