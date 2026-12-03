@@ -5,7 +5,12 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan, AuthContext } from "@pspk/rbac";
-import { extractClientIp, encryptField } from "@pspk/shared";
+import {
+  extractClientIp,
+  encryptField,
+  isPspkWorkEmail,
+  normalizeOptionalEmail,
+} from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
 import {
   createEmployeeSchema,
@@ -475,8 +480,8 @@ export type ImportEmployeeRow = {
   fullName: string;
   nickname?: string;
   employeeNo: string;
-  workEmail: string;
-  personalEmail?: string;
+  workEmail?: string | null;
+  personalEmail?: string | null;
   phone?: string;
   departmentName: string;
   positionTitle: string;
@@ -517,16 +522,62 @@ export async function importEmployeesBatchAction(rows: ImportEmployeeRow[]) {
       let importedCount = 0;
       const failedRows: { row: number; reason: string }[] = [];
 
+      const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
         if (!r) continue;
 
-        // Check if NIP or email already exists
+        const employeeNo = r.employeeNo.trim();
+        const fullName = r.fullName.trim();
+        const normalizedWorkEmail = normalizeOptionalEmail(r.workEmail);
+        const normalizedPersonalEmail = normalizeOptionalEmail(r.personalEmail);
+
+        if (!employeeNo || !fullName) {
+          failedRows.push({
+            row: i + 1,
+            reason: "NIP dan Nama Lengkap wajib diisi",
+          });
+          continue;
+        }
+
+        if (!normalizedWorkEmail && !normalizedPersonalEmail) {
+          failedRows.push({
+            row: i + 1,
+            reason: "Email kantor (@pspk.id) atau Email Pribadi wajib diisi",
+          });
+          continue;
+        }
+
+        if (
+          normalizedWorkEmail &&
+          (!emailPattern.test(normalizedWorkEmail) || !isPspkWorkEmail(normalizedWorkEmail))
+        ) {
+          failedRows.push({
+            row: i + 1,
+            reason: `Email kantor (${normalizedWorkEmail}) harus menggunakan domain @pspk.id yang valid`,
+          });
+          continue;
+        }
+
+        if (
+          normalizedPersonalEmail &&
+          (!emailPattern.test(normalizedPersonalEmail) ||
+            isPspkWorkEmail(normalizedPersonalEmail))
+        ) {
+          failedRows.push({
+            row: i + 1,
+            reason: `Email pribadi (${normalizedPersonalEmail}) tidak valid atau tidak boleh menggunakan domain @pspk.id`,
+          });
+          continue;
+        }
+
+        // Check if NIP or workEmail (when provided) already exists
         const existing = await tx.employee.findFirst({
           where: {
             OR: [
-              { employeeNo: r.employeeNo.trim() },
-              { workEmail: r.workEmail.toLowerCase().trim() },
+              { employeeNo },
+              ...(normalizedWorkEmail ? [{ workEmail: normalizedWorkEmail }] : []),
             ],
           },
         });
@@ -534,7 +585,9 @@ export async function importEmployeesBatchAction(rows: ImportEmployeeRow[]) {
         if (existing) {
           failedRows.push({
             row: i + 1,
-            reason: `NIP ${r.employeeNo} atau Email ${r.workEmail} sudah ada di database`,
+            reason: normalizedWorkEmail
+              ? `NIP ${employeeNo} atau Email ${normalizedWorkEmail} sudah ada di database`
+              : `NIP ${employeeNo} sudah ada di database`,
           });
           continue;
         }
@@ -603,11 +656,11 @@ export async function importEmployeesBatchAction(rows: ImportEmployeeRow[]) {
         // Create employee
         await tx.employee.create({
           data: {
-            employeeNo: r.employeeNo.trim(),
-            fullName: r.fullName.trim(),
+            employeeNo,
+            fullName,
             nickname: r.nickname?.trim() || null,
-            workEmail: r.workEmail.toLowerCase().trim(),
-            personalEmail: r.personalEmail?.trim() || null,
+            workEmail: normalizedWorkEmail,
+            personalEmail: normalizedPersonalEmail,
             phone: r.phone?.trim() || null,
             gender: r.gender || "MALE",
             maritalStatus: r.maritalStatus || "SINGLE",

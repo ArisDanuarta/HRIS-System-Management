@@ -210,10 +210,6 @@ function buildUpdateInput(overrides?: Partial<UpdateEmployeeInput>): UpdateEmplo
     baseSalary: 10000000,
     ptkpStatus: "TK_0",
     taxMethod: "GROSS",
-    familyMembers: [],
-    educations: [],
-    trainings: [],
-    workExperiences: [],
     ...overrides,
   } as UpdateEmployeeInput;
 }

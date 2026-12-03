@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma, writeAudit } from "@pspk/db";
 import { getSession, getAuthContext, hashPassword } from "@pspk/auth";
-import { extractClientIp } from "@pspk/shared";
+import { extractClientIp, normalizeOptionalEmail, resolveEmployeeLoginEmail } from "@pspk/shared";
 import { generateSecureTemporaryPassword } from "../services/employee.service";
 import { sendEmployeeCredentialsEmail } from "../services/email.service";
 
@@ -257,15 +257,15 @@ export async function createEmployeeLoginAccountAction(input: {
       };
     }
 
-    if (!employee.workEmail) {
+    const loginEmail = resolveEmployeeLoginEmail(employee);
+    if (!loginEmail) {
       return {
         ok: false as const,
         error:
-          "Pegawai belum memiliki alamat email kantor (@pspk.id). Harap lengkapi email kantor terlebih dahulu.",
+          "Pegawai belum memiliki alamat email aktif. Harap lengkapi minimal Email Pribadi atau Email Kantor (@pspk.id) terlebih dahulu.",
       };
     }
 
-    const workEmail = employee.workEmail.toLowerCase().trim();
     const temporaryPassword = generateSecureTemporaryPassword();
     const hashedPassword = await hashPassword(temporaryPassword);
 
@@ -280,18 +280,26 @@ export async function createEmployeeLoginAccountAction(input: {
     await prisma.$transaction(async (tx) => {
       // Periksa apakah user dengan email ini sudah ada di skema core
       let user = await tx.user.findUnique({
-        where: { email: workEmail },
+        where: { email: loginEmail },
+        include: { employee: { select: { id: true, fullName: true, deletedAt: true } } },
       });
+
+      if (user?.employee && user.employee.id !== employee.id && !user.employee.deletedAt) {
+        throw new Error(
+          `Email login ${loginEmail} sudah terhubung dengan akun pegawai lain (${user.employee.fullName}).`,
+        );
+      }
 
       if (!user) {
         user = await tx.user.create({
           data: {
-            email: workEmail,
+            email: loginEmail,
             name: employee.fullName,
             isActive: true,
             emailVerified: true,
             mustChangePassword: true,
           },
+          include: { employee: { select: { id: true, fullName: true, deletedAt: true } } },
         });
       } else {
         await tx.user.update({
@@ -353,7 +361,8 @@ export async function createEmployeeLoginAccountAction(input: {
           entityId: user.id,
           after: {
             employeeId: employee.id,
-            workEmail,
+            loginEmail,
+            workEmail: employee.workEmail ?? null,
             roleKey: targetRole.key,
             roleName: targetRole.name,
           },
@@ -369,13 +378,14 @@ export async function createEmployeeLoginAccountAction(input: {
     // Kirim email kredensial ke email pribadi staf jika ada
     let emailSent = false;
     let emailMessage = "Email pribadi tidak tersedia.";
+    const personalEmail = normalizeOptionalEmail(employee.personalEmail);
 
-    if (employee.personalEmail) {
+    if (personalEmail) {
       try {
         const mailRes = await sendEmployeeCredentialsEmail({
-          to: employee.personalEmail.trim(),
+          to: personalEmail,
           fullName: employee.fullName,
-          workEmail,
+          workEmail: loginEmail,
           temporaryPassword,
           roleName: targetRole.name,
         });
@@ -394,11 +404,11 @@ export async function createEmployeeLoginAccountAction(input: {
       ok: true as const,
       message: `Akun login untuk ${employee.fullName} berhasil dibuat!`,
       credentials: {
-        workEmail,
+        workEmail: loginEmail,
         temporaryPassword,
         roleName: targetRole.name,
         roleKey: targetRole.key,
-        personalEmail: employee.personalEmail,
+        personalEmail,
         emailSent,
         emailMessage,
       },
