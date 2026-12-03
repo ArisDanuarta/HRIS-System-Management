@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SerializedAsset, ActiveEmployeeOption } from "@/server/queries/asset.queries";
+import { resolveEmployeeContactEmail } from "@pspk/shared";
 import { checkoutAssetAction } from "@/server/actions/asset.actions";
 import {
   X,
@@ -156,7 +157,7 @@ function AssetCheckoutInnerModal({
             {selectedEmployee && (
               <p className="text-[11px] text-slate-500 mt-1">
                 Posisi: <span className="font-medium text-slate-700">{selectedEmployee.positionTitle}</span> |
-                Email: <span className="font-medium text-slate-700">{selectedEmployee.workEmail}</span>
+                Email: <span className="font-medium text-slate-700">{resolveEmployeeContactEmail(selectedEmployee) || "-"}</span>
               </p>
             )}
           </div>

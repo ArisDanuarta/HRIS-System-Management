@@ -65,7 +65,7 @@ export interface StaffDashboardData {
     fullName: string;
     nickname?: string | null;
     employeeNo: string;
-    workEmail: string;
+    workEmail: string | null;
     phone?: string | null;
     photoKey?: string | null;
     status: string;

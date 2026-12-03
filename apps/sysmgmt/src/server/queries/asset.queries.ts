@@ -22,7 +22,7 @@ export interface SerializedAssetAssignment {
     employeeNo: string;
     fullName: string;
     nickname: string | null;
-    workEmail: string;
+    workEmail: string | null;
     departmentName: string | null;
     positionTitle: string | null;
   };
@@ -65,7 +65,8 @@ export interface ActiveEmployeeOption {
   employeeNo: string;
   fullName: string;
   nickname: string | null;
-  workEmail: string;
+  workEmail: string | null;
+  personalEmail?: string | null;
   departmentName: string;
   positionTitle: string;
 }
@@ -344,6 +345,7 @@ export async function getActiveEmployeesForAssignment() {
       fullName: true,
       nickname: true,
       workEmail: true,
+      personalEmail: true,
       currentDepartment: { select: { id: true, name: true } },
       currentPosition: { select: { id: true, title: true } },
     },
@@ -355,6 +357,7 @@ export async function getActiveEmployeesForAssignment() {
     fullName: emp.fullName,
     nickname: emp.nickname,
     workEmail: emp.workEmail,
+    personalEmail: emp.personalEmail,
     departmentName: emp.currentDepartment?.name ?? "-",
     positionTitle: emp.currentPosition?.title ?? "-",
   }));
