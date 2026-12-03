@@ -528,8 +528,8 @@ export async function importEmployeesBatchAction(rows: ImportEmployeeRow[]) {
         const r = rows[i];
         if (!r) continue;
 
-        const employeeNo = r.employeeNo.trim();
-        const fullName = r.fullName.trim();
+        const employeeNo = (r.employeeNo ?? "").trim();
+        const fullName = (r.fullName ?? "").trim();
         const normalizedWorkEmail = normalizeOptionalEmail(r.workEmail);
         const normalizedPersonalEmail = normalizeOptionalEmail(r.personalEmail);
 

@@ -93,15 +93,18 @@ export async function updateEmployeeRolesAction(input: { employeeId: string; rol
     }
 
     let user = employee.user;
-    if (!user && (employee.workEmail || employee.personalEmail)) {
+    const normalizedWorkEmail = normalizeOptionalEmail(employee.workEmail);
+    const normalizedPersonalEmail = normalizeOptionalEmail(employee.personalEmail);
+    if (!user && (normalizedWorkEmail || normalizedPersonalEmail)) {
       const existingUser = await prisma.user.findFirst({
         where: {
           OR: [
-            ...(employee.workEmail ? [{ email: employee.workEmail }] : []),
-            ...(employee.personalEmail ? [{ email: employee.personalEmail }] : []),
+            ...(normalizedWorkEmail ? [{ email: normalizedWorkEmail }] : []),
+            ...(normalizedPersonalEmail ? [{ email: normalizedPersonalEmail }] : []),
           ],
         },
         include: {
+          employee: { select: { id: true, deletedAt: true } },
           roles: {
             include: {
               role: true,
@@ -110,7 +113,12 @@ export async function updateEmployeeRolesAction(input: { employeeId: string; rol
         },
       });
 
-      if (existingUser) {
+      if (
+        existingUser &&
+        (!existingUser.employee ||
+          existingUser.employee.id === employee.id ||
+          Boolean(existingUser.employee.deletedAt))
+      ) {
         await prisma.employee.update({
           where: { id: employee.id },
           data: { userId: existingUser.id },
@@ -279,19 +287,24 @@ export async function createEmployeeLoginAccountAction(input: {
 
     await prisma.$transaction(async (tx) => {
       // Periksa apakah user dengan email ini sudah ada di skema core
-      let user = await tx.user.findUnique({
+      const existingUser = await tx.user.findUnique({
         where: { email: loginEmail },
         include: { employee: { select: { id: true, fullName: true, deletedAt: true } } },
       });
 
-      if (user?.employee && user.employee.id !== employee.id && !user.employee.deletedAt) {
+      if (
+        existingUser?.employee &&
+        existingUser.employee.id !== employee.id &&
+        !existingUser.employee.deletedAt
+      ) {
         throw new Error(
-          `Email login ${loginEmail} sudah terhubung dengan akun pegawai lain (${user.employee.fullName}).`,
+          `Email login ${loginEmail} sudah terhubung dengan akun pegawai lain (${existingUser.employee.fullName}).`,
         );
       }
 
-      if (!user) {
-        user = await tx.user.create({
+      let userId: string;
+      if (!existingUser) {
+        const createdUser = await tx.user.create({
           data: {
             email: loginEmail,
             name: employee.fullName,
@@ -299,25 +312,26 @@ export async function createEmployeeLoginAccountAction(input: {
             emailVerified: true,
             mustChangePassword: true,
           },
-          include: { employee: { select: { id: true, fullName: true, deletedAt: true } } },
         });
+        userId = createdUser.id;
       } else {
         await tx.user.update({
-          where: { id: user.id },
+          where: { id: existingUser.id },
           data: { mustChangePassword: true },
         });
+        userId = existingUser.id;
       }
 
       // Upsert Better Auth account credential
       const existingAcc = await tx.account.findFirst({
-        where: { userId: user.id, providerId: "credential" },
+        where: { userId, providerId: "credential" },
       });
 
       if (!existingAcc) {
         await tx.account.create({
           data: {
-            userId: user.id,
-            accountId: user.id,
+            userId,
+            accountId: userId,
             providerId: "credential",
             password: hashedPassword,
           },
@@ -333,12 +347,12 @@ export async function createEmployeeLoginAccountAction(input: {
       await tx.userRole.upsert({
         where: {
           userId_roleId: {
-            userId: user.id,
+            userId,
             roleId: targetRole.id,
           },
         },
         create: {
-          userId: user.id,
+          userId,
           roleId: targetRole.id,
         },
         update: {},
@@ -347,7 +361,7 @@ export async function createEmployeeLoginAccountAction(input: {
       // Tautkan user ke employee
       const updatedEmp = await tx.employee.update({
         where: { id: employee.id },
-        data: { userId: user.id },
+        data: { userId },
       });
 
       // Audit Log
@@ -358,7 +372,7 @@ export async function createEmployeeLoginAccountAction(input: {
           app: "hris",
           action: "CREATE",
           entityType: "UserAccount",
-          entityId: user.id,
+          entityId: userId,
           after: {
             employeeId: employee.id,
             loginEmail,
@@ -372,7 +386,7 @@ export async function createEmployeeLoginAccountAction(input: {
         tx,
       );
 
-      return { user, updatedEmp };
+      return { userId, updatedEmp };
     });
 
     // Kirim email kredensial ke email pribadi staf jika ada

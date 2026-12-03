@@ -351,7 +351,7 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
       generatedPassword = generateSecureTemporaryPassword();
       const hashedPassword = await hashPassword(generatedPassword);
 
-      let existingUser = await tx.user.findUnique({
+      const existingUser = await tx.user.findUnique({
         where: { email: loginEmail },
         include: { employee: { select: { id: true, fullName: true, deletedAt: true } } },
       });
@@ -362,8 +362,9 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
         );
       }
 
+      let userId: string;
       if (!existingUser) {
-        existingUser = await tx.user.create({
+        const createdUser = await tx.user.create({
           data: {
             email: loginEmail,
             name: data.fullName.trim(),
@@ -372,12 +373,13 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
             mustChangePassword: true,
           },
         });
+        userId = createdUser.id;
 
         // Buat akun kredensial password untuk Better Auth
         await tx.account.create({
           data: {
-            userId: existingUser.id,
-            accountId: existingUser.id,
+            userId,
+            accountId: userId,
             providerId: "credential",
             password: hashedPassword,
           },
@@ -392,26 +394,28 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
           assignedRoleName = targetRole.name;
           await tx.userRole.create({
             data: {
-              userId: existingUser.id,
+              userId,
               roleId: targetRole.id,
             },
           });
         }
       } else {
+        userId = existingUser.id;
+
         // Jika user sudah ada, sinkronkan kredensial password dan tandai wajib ganti password
         await tx.user.update({
-          where: { id: existingUser.id },
+          where: { id: userId },
           data: { mustChangePassword: true },
         });
 
         const existingAcc = await tx.account.findFirst({
-          where: { userId: existingUser.id, providerId: "credential" },
+          where: { userId, providerId: "credential" },
         });
         if (!existingAcc) {
           await tx.account.create({
             data: {
-              userId: existingUser.id,
-              accountId: existingUser.id,
+              userId,
+              accountId: userId,
               providerId: "credential",
               password: hashedPassword,
             },
@@ -432,19 +436,19 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
           await tx.userRole.upsert({
             where: {
               userId_roleId: {
-                userId: existingUser.id,
+                userId,
                 roleId: targetRole.id,
               },
             },
             create: {
-              userId: existingUser.id,
+              userId,
               roleId: targetRole.id,
             },
             update: {},
           });
         }
       }
-      linkedUserId = existingUser.id;
+      linkedUserId = userId;
     }
 
     // Create employee
