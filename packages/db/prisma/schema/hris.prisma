@@ -439,7 +439,7 @@ model Employee {
   userId                String?        @unique @map("user_id")
   fullName              String         @map("full_name")
   nickname              String?
-  workEmail             String         @unique @map("work_email")
+  workEmail             String?        @unique @map("work_email")
   personalEmail         String?        @map("personal_email")
   phone                 String?
   birthDate             DateTime?      @map("birth_date") @db.Date
@@ -1396,6 +1396,7 @@ model EmailBroadcast {
   targetDepartmentIds String[]       @default([]) @map("target_department_ids")
   customEmployeeIds   String[]       @default([]) @map("custom_employee_ids")
   excludedEmployeeIds String[]       @default([]) @map("excluded_employee_ids")
+  additionalEmails    String[]       @default([]) @map("additional_emails")
   totalRecipients    Int             @default(0) @map("total_recipients")
   sentCount          Int             @default(0) @map("sent_count")
   failedCount        Int             @default(0) @map("failed_count")
