@@ -14,7 +14,7 @@ import { hasDeliverableEmail } from "@/server/schemas/broadcast.schema";
 export interface RecipientPickerEmployee {
   id: string;
   fullName: string;
-  workEmail: string;
+  workEmail: string | null;
   departmentId: string | null;
   departmentName: string | null;
 }
@@ -22,7 +22,7 @@ export interface RecipientPickerEmployee {
 export interface RecipientPickerTeamMember {
   id: string;
   fullName: string;
-  workEmail: string;
+  workEmail: string | null;
   positionTitle: string | null;
 }
 
@@ -111,7 +111,7 @@ export function RecipientPicker({
       const matchSearch =
         q === "" ||
         emp.fullName.toLowerCase().includes(q) ||
-        emp.workEmail.toLowerCase().includes(q);
+        (emp.workEmail ?? "").toLowerCase().includes(q);
       return matchDept && matchSearch;
     });
   }, [employees, customSearch, customDeptFilter, isDeliverable]);
@@ -189,7 +189,7 @@ export function RecipientPicker({
     return pool.filter(
       (p) =>
         p.fullName.toLowerCase().includes(q) ||
-        p.workEmail.toLowerCase().includes(q),
+        (p.workEmail ?? "").toLowerCase().includes(q),
     );
   }, [
     targetScope,

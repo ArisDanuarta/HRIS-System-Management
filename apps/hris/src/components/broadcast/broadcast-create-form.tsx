@@ -603,7 +603,7 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
     customReplyToEmail,
   );
 
-  type Person = { id: string; fullName: string; workEmail: string };
+  type Person = { id: string; fullName: string; workEmail: string | null };
 
   // Aturan identik dengan server: bukan pengirim, email valid, & tidak dikecualikan
   const deliverable = (list: Person[]) =>
