@@ -2,6 +2,7 @@ import React from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile } from "@pspk/auth";
+import { SYSTEM_MODULE_DEFINITIONS } from "@pspk/db";
 import { getAllUsers, getUserStats, getAllSystemRoles } from "@/server/queries/user.queries";
 import { getRoleMatrixData } from "@/server/queries/role.queries";
 import { getModuleGovernanceData } from "@/server/queries/module.queries";
@@ -111,7 +112,7 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
         activeTab={activeTab}
         userCount={stats.totalUsers}
         roleCount={allRoles.length}
-        moduleCount={6}
+        moduleCount={SYSTEM_MODULE_DEFINITIONS.length}
       />
 
       {/* Konten Tab 1: Akun Pengguna */}

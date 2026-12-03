@@ -525,7 +525,7 @@ export function SysmgmtNavbar({
 
       {/* Menu Mobile / Drawer Terorganisir */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200/90 bg-white/98 backdrop-blur-md px-4 pt-3 pb-6 space-y-4 animate-in slide-in-from-top duration-200 shadow-xl">
+        <div className="md:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-slate-200/90 bg-white/98 backdrop-blur-md px-4 pt-3 pb-6 space-y-4 animate-in slide-in-from-top duration-200 shadow-xl">
           {/* Kelompok: Navigasi Utama */}
           <div className="space-y-1">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1">

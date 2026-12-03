@@ -658,100 +658,102 @@ export function ApplicationsBoard({
             </div>
           ) : (
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {canManage && (
-                      <th className="py-3 px-4 w-10">
-                        <input
-                          type="checkbox"
-                          checked={
-                            visibleListItems.length > 0 &&
-                            visibleListItems.every((i) => selectedIds.includes(i.id))
-                          }
-                          onChange={toggleSelectAllVisible}
-                          aria-label="Pilih semua baris"
-                          className="w-4 h-4 rounded border-slate-300 text-[#102E50] accent-[#102E50] cursor-pointer"
-                        />
-                      </th>
-                    )}
-                    <th className="py-3 px-4">Pelamar</th>
-                    <th className="py-3 px-4">Lowongan</th>
-                    <th className="py-3 px-4">Tahap</th>
-                    <th className="py-3 px-4">Berkas & Wawancara</th>
-                    <th className="py-3 px-4">Masuk</th>
-                    <th className="py-3 px-4 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {visibleListItems.map((app) => (
-                    <tr key={app.id} className="hover:bg-slate-50/60">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       {canManage && (
-                        <td className="py-3 px-4">
+                        <th className="py-3 px-4 w-10">
                           <input
                             type="checkbox"
-                            checked={selectedIds.includes(app.id)}
-                            onChange={() => toggleSelect(app.id)}
-                            aria-label={`Pilih ${app.candidateName}`}
+                            checked={
+                              visibleListItems.length > 0 &&
+                              visibleListItems.every((i) => selectedIds.includes(i.id))
+                            }
+                            onChange={toggleSelectAllVisible}
+                            aria-label="Pilih semua baris"
                             className="w-4 h-4 rounded border-slate-300 text-[#102E50] accent-[#102E50] cursor-pointer"
                           />
-                        </td>
+                        </th>
                       )}
-                      <td className="py-3 px-4">
-                        <button
-                          type="button"
-                          onClick={() => onSelectApplication(app.id)}
-                          className="text-left cursor-pointer group"
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-[#102E50] group-hover:underline">
-                              {app.candidateName}
-                            </span>
-                            {!app.readAt && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
-                                Baru
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-500">{app.candidateEmail}</p>
-                        </button>
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-700">
-                        <span>{app.jobTitle}</span>
-                        {app.jobStatus === "ARCHIVED" && (
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">
-                            Arsip
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
-                            APPLICATION_STAGE_BADGE_MAP[app.stage] || ""
-                          }`}
-                        >
-                          {APPLICATION_STAGE_LABELS[app.stage] || app.stage}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">
-                        {app.documentsCount} berkas • {app.interviewsCount} wawancara
-                      </td>
-                      <td className="py-3 px-4 text-slate-500">
-                        {formatDateShort(app.submittedAt)}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => onSelectApplication(app.id)}
-                          className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#102E50] hover:bg-slate-100 cursor-pointer transition-colors"
-                        >
-                          Tinjau
-                        </button>
-                      </td>
+                      <th className="py-3 px-4">Pelamar</th>
+                      <th className="py-3 px-4">Lowongan</th>
+                      <th className="py-3 px-4">Tahap</th>
+                      <th className="py-3 px-4">Berkas & Wawancara</th>
+                      <th className="py-3 px-4">Masuk</th>
+                      <th className="py-3 px-4 text-right">Aksi</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {visibleListItems.map((app) => (
+                      <tr key={app.id} className="hover:bg-slate-50/60">
+                        {canManage && (
+                          <td className="py-3 px-4">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(app.id)}
+                              onChange={() => toggleSelect(app.id)}
+                              aria-label={`Pilih ${app.candidateName}`}
+                              className="w-4 h-4 rounded border-slate-300 text-[#102E50] accent-[#102E50] cursor-pointer"
+                            />
+                          </td>
+                        )}
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={() => onSelectApplication(app.id)}
+                            className="text-left cursor-pointer group"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-[#102E50] group-hover:underline">
+                                {app.candidateName}
+                              </span>
+                              {!app.readAt && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                                  Baru
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500">{app.candidateEmail}</p>
+                          </button>
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-700">
+                          <span>{app.jobTitle}</span>
+                          {app.jobStatus === "ARCHIVED" && (
+                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                              Arsip
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
+                              APPLICATION_STAGE_BADGE_MAP[app.stage] || ""
+                            }`}
+                          >
+                            {APPLICATION_STAGE_LABELS[app.stage] || app.stage}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-600">
+                          {app.documentsCount} berkas • {app.interviewsCount} wawancara
+                        </td>
+                        <td className="py-3 px-4 text-slate-500">
+                          {formatDateShort(app.submittedAt)}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => onSelectApplication(app.id)}
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#102E50] hover:bg-slate-100 cursor-pointer transition-colors"
+                          >
+                            Tinjau
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

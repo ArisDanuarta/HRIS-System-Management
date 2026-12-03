@@ -26,6 +26,7 @@ import {
   toggleUserStatusAction,
   resetUserPasswordAction,
 } from "../../server/actions/user.actions";
+import { resolveAppUrl } from "@pspk/shared";
 
 interface SystemRole {
   id: string;
@@ -568,7 +569,7 @@ export function UserManagementTable({
                           {/* Tautan ke Detail Pegawai di HRIS jika terhubung */}
                           {u.employee && (
                             <a
-                              href={`${process.env.NEXT_PUBLIC_HRIS_URL || "http://localhost:3001"}/karyawan/${u.employee.id}?tab=akun`}
+                              href={`${resolveAppUrl("hris")}/karyawan/${u.employee.id}?tab=akun`}
                               target="_blank"
                               rel="noreferrer"
                               className="p-1.5 rounded-lg text-slate-400 hover:text-[#102E50] hover:bg-slate-100 transition-all active:scale-90"

@@ -4474,3 +4474,20 @@ pnpm build         # Next.js standalone build
 3. **Verifikasi Akhir & Kesiapan Seluruh Tahap (Tahap 0–4):**
    - Menambahkan 3 tes unit antrean offline (`timesheet-offline-db.test.ts`) dan 3 tes endpoint cron (`api/cron/timesheet-reminder/route.test.ts`).
    - Full Gate Verification: `pnpm typecheck` (9/9 package), `pnpm lint` (0 error), `pnpm test` (**83 file uji, 630 tes lulus 100%**), dan `pnpm build` (`@pspk/hris` & `@pspk/sysmgmt` sukses 100%).
+
+---
+
+## Perbaikan Sinkronisasi RBAC Production, Skrip Deploy/Backup, & Tautan/Responsivitas Lintas Portal (3 Desember 2026 — Selesai)
+
+1. **Sinkronisasi RBAC & Data Referensi Production (`@pspk/db`):**
+   - Mengekstrak data referensi sistem ke `packages/db/src/reference-data.ts` dan logika sinkronisasi *idempotent* ke `packages/db/src/sync-prod.ts` (`syncProductionData`) beserta entrypoint CLI `packages/db/prisma/sync-prod.ts` (`pnpm --filter @pspk/db sync:prod` / `pnpm db:sync`).
+   - Memastikan permission fitur baru (termasuk 8 permission Rekrutmen & CV Vault untuk `admin_hr` & `super_admin`), modul sistem, preferensi global, komponen gaji sistem, dan `StatutoryRate` tersinkron otomatis tanpa menyentuh `User`/`Account`, tanpa menimpa `SystemSetting.value`, serta menjaga kustomisasi role non-`super_admin` yang pernah diubah di Sysmgmt.
+   - Memperbaiki `packages/db/prisma/seed.ts` agar memakai ulang `syncProductionData` dan tidak lagi menimpa password akun `it@pspk.id` yang sudah ada.
+   - Menambahkan 3 unit test di `packages/db/src/sync-prod.test.ts`.
+2. **Integrasi Docker Migrate, Backup, & Skrip Deploy VPS:**
+   - Memperbarui `packages/db/package.json` (`deploy:prod`: `prisma migrate deploy && tsx prisma/sync-prod.ts` tanpa ketergantungan `.env`) dan `docker/Dockerfile.migrate` (`CMD ["pnpm", "--filter", "@pspk/db", "deploy:prod"]`).
+   - Memperbaiki `scripts/backup.sh` agar memuat `--env-file .env.production`, menulis dump ke file sementara tervalidasi, dan merapikan retensi 14 hari; menambahkan `scripts/deploy.sh`; serta memperbarui `scripts/restore.md` dan `docs/DEPLOYMENT_VPS_GUIDE.md`.
+3. **Perbaikan Lintas Portal, Badge Modul, & Responsivitas UI (`apps/hris` & `apps/sysmgmt`):**
+   - Mengganti `moduleCount={6}` yang statis di `apps/sysmgmt/src/app/(app)/pengguna/page.tsx` menjadi `SYSTEM_MODULE_DEFINITIONS.length` (8).
+   - Mengganti pembacaan langsung `process.env.NEXT_PUBLIC_*` pada komponen klien (`hr-dashboard.tsx`, `it-dashboard.tsx`, `user-management-table.tsx`) menjadi `resolveAppUrl()` dari `@pspk/shared` agar tautan lintas portal di Docker VPS tidak jatuh ke `localhost`.
+   - Menambahkan `overflow-x-auto` pada tabel daftar pelamar (`applications-board.tsx`) untuk layar Tablet dan `max-h-[calc(100dvh-4rem)] overflow-y-auto` pada menu drawer mobile (`sysmgmt-navbar.tsx`).

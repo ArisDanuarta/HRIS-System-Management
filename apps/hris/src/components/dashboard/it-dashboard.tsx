@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Search, ExternalLink, ShieldCheck, Users } from "lucide-react";
+import { resolveAppUrl } from "@pspk/shared";
 
 export function ItDashboard() {
   return (
@@ -23,7 +24,7 @@ export function ItDashboard() {
         </div>
 
         <a
-          href={process.env.NEXT_PUBLIC_SYSMGMT_URL || "http://localhost:3002"}
+          href={resolveAppUrl("sysmgmt")}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#f2af3e] text-[#102e50] text-xs font-bold hover:bg-[#ffddb0] transition-all shrink-0 shadow-xs"

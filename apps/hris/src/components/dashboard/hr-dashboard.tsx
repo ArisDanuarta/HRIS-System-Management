@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { HrDashboardData } from "@/server/queries/dashboard/hr-dashboard";
 import type { StaffDashboardData } from "@/server/queries/dashboard/staff-dashboard";
+import { resolveAppUrl } from "@pspk/shared";
 import { TodayAttendanceCard } from "@/components/absensi/today-attendance-card";
 import { LeaveBalanceCards } from "@/components/cuti/leave-balance-cards";
 import { OutOfOfficePanel } from "./out-of-office-panel";
@@ -112,7 +113,7 @@ export function HrDashboard({
             </div>
           </div>
           <a
-            href={process.env.NEXT_PUBLIC_SYSMGMT_URL || "http://localhost:3002"}
+            href={resolveAppUrl("sysmgmt")}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
