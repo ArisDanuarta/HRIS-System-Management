@@ -1,5 +1,6 @@
 import { prisma, Prisma } from "@pspk/db";
 import { assertCan, can, AuthContext } from "@pspk/rbac";
+import { resolveEmployeeContactEmail } from "@pspk/shared";
 import { TALENT_SAFE_EMPLOYEE_DOC_CATEGORIES } from "../../lib/talent-pool-constants";
 import { TalentPoolFilterInput, talentPoolFilterSchema } from "../schemas/talent-pool.schema";
 

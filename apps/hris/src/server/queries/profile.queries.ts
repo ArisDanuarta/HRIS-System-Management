@@ -27,7 +27,7 @@ export interface UserProfileData {
     employeeNo: string;
     fullName: string;
     nickname: string | null;
-    workEmail: string;
+    workEmail: string | null;
     phone: string | null;
     avatarUrl: string | null;
     employmentType: string | null;

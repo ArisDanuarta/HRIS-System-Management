@@ -5,7 +5,7 @@ export interface OrgChartNode {
   fullName: string;
   nickname: string | null;
   employeeNo: string;
-  workEmail: string;
+  workEmail: string | null;
   phone: string | null;
   avatarUrl: string | null;
   gender?: string | null;

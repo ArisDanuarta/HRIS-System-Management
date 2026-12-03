@@ -68,7 +68,7 @@ export interface MyPayslipDetail {
     employeeNo: string;
     fullName: string;
     nickname: string | null;
-    workEmail: string;
+    workEmail: string | null;
     departmentName: string;
     positionTitle: string;
     gradeLabel: string | null;

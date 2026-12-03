@@ -162,36 +162,42 @@ export function SupervisorProfileModal({
                   <span className="text-[11px] text-slate-500 font-medium block">
                     Email Kerja Institusi
                   </span>
-                  <a
-                    href={`mailto:${supervisor.workEmail}`}
-                    className="text-xs sm:text-sm font-semibold text-[#102E50] hover:underline truncate block"
-                    title={supervisor.workEmail}
-                  >
-                    {supervisor.workEmail}
-                  </a>
+                  {supervisor.workEmail ? (
+                    <a
+                      href={`mailto:${supervisor.workEmail}`}
+                      className="text-xs sm:text-sm font-semibold text-[#102E50] hover:underline truncate block"
+                      title={supervisor.workEmail}
+                    >
+                      {supervisor.workEmail}
+                    </a>
+                  ) : (
+                    <span className="text-xs sm:text-sm font-semibold text-slate-400 block">-</span>
+                  )}
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleCopy(supervisor.workEmail, "email")}
-                  className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                  title="Salin Email"
-                >
-                  {copiedField === "email" ? (
-                    <Check className="w-4 h-4 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                </button>
-                <a
-                  href={`mailto:${supervisor.workEmail}`}
-                  className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#102E50] transition-colors"
-                  title="Kirim Email"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              </div>
+              {supervisor.workEmail && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(supervisor.workEmail!, "email")}
+                    className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                    title="Salin Email"
+                  >
+                    {copiedField === "email" ? (
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
+                  <a
+                    href={`mailto:${supervisor.workEmail}`}
+                    className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#102E50] transition-colors"
+                    title="Kirim Email"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                </div>
+              )}
             </div>
 
             {/* Nomor Telepon / WA */}
