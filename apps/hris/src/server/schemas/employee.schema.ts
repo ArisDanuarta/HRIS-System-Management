@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPspkWorkEmail, normalizeOptionalEmail } from "@pspk/shared";
 
 export const EmployeeStatusEnum = z.enum([
   "ACTIVE",
@@ -84,13 +85,9 @@ export const employeeWorkExperienceInputSchema = z.object({
 export const baseEmployeeSchema = z.object({
   fullName: z.string().min(3, "Nama lengkap minimal 3 karakter"),
   nickname: z.string().optional(),
-  workEmail: z
-    .string()
-    .email("Format email kantor tidak valid")
-    .refine((val) => val.toLowerCase().trim().endsWith("@pspk.id"), {
-      message: "Email kantor wajib menggunakan domain resmi @pspk.id (contoh: nama@pspk.id)",
-    }),
-  personalEmail: z.string().email("Format email pribadi tidak valid").optional().or(z.literal("")),
+  hasWorkEmail: z.boolean().optional(),
+  workEmail: z.string().trim().optional().nullable().or(z.literal("")),
+  personalEmail: z.string().trim().optional().nullable().or(z.literal("")),
   phone: z.string().optional(),
   birthDate: z.string().optional(),
   birthPlace: z.string().optional(),
@@ -178,29 +175,84 @@ export const baseEmployeeSchema = z.object({
   fromApplicationId: z.string().uuid("ID lamaran tidak valid.").optional(),
 });
 
-export const createEmployeeSchema = baseEmployeeSchema.superRefine((data, ctx) => {
-  if (data.createUserAccount) {
-    if (!data.personalEmail || data.personalEmail.trim() === "") {
+const emailFormatValidator = z.string().email();
+
+function validateEmployeeEmailFields(
+  data: {
+    hasWorkEmail?: boolean;
+    workEmail?: string | null;
+    personalEmail?: string | null;
+  },
+  ctx: z.RefinementCtx,
+  options: { requirePersonalEmail: boolean },
+) {
+  const normalizedWork = normalizeOptionalEmail(data.workEmail);
+  const normalizedPersonal = normalizeOptionalEmail(data.personalEmail);
+
+  if (data.hasWorkEmail === true && !normalizedWork) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["workEmail"],
+      message: "Email resmi @pspk.id wajib diisi apabila opsi kepemilikan email @pspk.id dicentang.",
+    });
+  } else if (normalizedWork) {
+    if (!emailFormatValidator.safeParse(normalizedWork).success) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["personalEmail"],
-        message: "Email pribadi wajib diisi untuk pengiriman kredensial login akun pegawai.",
+        path: ["workEmail"],
+        message: "Format email kantor tidak valid",
       });
-    } else if (data.personalEmail.toLowerCase().trim().endsWith("@pspk.id")) {
+    } else if (!isPspkWorkEmail(normalizedWork)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["personalEmail"],
-        message: "Email pribadi harus merupakan email pribadi (bukan email kantor @pspk.id).",
+        path: ["workEmail"],
+        message: "Email kantor wajib menggunakan domain resmi @pspk.id (contoh: nama@pspk.id)",
       });
     }
   }
+
+  if (normalizedPersonal) {
+    if (!emailFormatValidator.safeParse(normalizedPersonal).success) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["personalEmail"],
+        message: "Format email pribadi tidak valid",
+      });
+    } else if (isPspkWorkEmail(normalizedPersonal)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["personalEmail"],
+        message: "Email pribadi tidak boleh menggunakan domain kantor @pspk.id.",
+      });
+    }
+  } else if (options.requirePersonalEmail) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["personalEmail"],
+      message: "Email pribadi aktif wajib diisi.",
+    });
+  } else if (!normalizedWork) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["personalEmail"],
+      message: "Email pribadi aktif wajib diisi apabila pegawai tidak memiliki email @pspk.id.",
+    });
+  }
+}
+
+export const createEmployeeSchema = baseEmployeeSchema.superRefine((data, ctx) => {
+  validateEmployeeEmailFields(data, ctx, { requirePersonalEmail: true });
 });
 
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
 
-export const updateEmployeeSchema = baseEmployeeSchema.extend({
-  id: z.string().min(1, "ID pegawai tidak valid"),
-});
+export const updateEmployeeSchema = baseEmployeeSchema
+  .extend({
+    id: z.string().min(1, "ID pegawai tidak valid"),
+  })
+  .superRefine((data, ctx) => {
+    validateEmployeeEmailFields(data, ctx, { requirePersonalEmail: false });
+  });
 
 export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;
 

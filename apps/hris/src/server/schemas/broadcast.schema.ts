@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeOptionalEmail } from "@pspk/shared";
 
 export const broadcastScopeSchema = z.enum([
   "ALL_EMPLOYEES",
@@ -64,6 +65,17 @@ export const sendBroadcastSchema = z.object({
   targetDepartmentIds: z.array(z.string().trim()).max(1000).optional().default([]),
   customEmployeeIds: z.array(z.string().trim()).max(1000).optional().default([]),
   excludedEmployeeIds: z.array(z.string().trim()).max(1000).optional().default([]),
+  additionalEmails: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .email("Terdapat alamat email proyek tambahan yang tidak valid."),
+    )
+    .max(50, "Maksimal 50 alamat email proyek tambahan.")
+    .optional()
+    .default([]),
   sendInApp: z.boolean().default(true),
   senderPersona: senderPersonaSchema.default("ORGANIZATION"),
   customSenderName: z
@@ -304,7 +316,8 @@ export interface BroadcastSenderContext {
 
 /** Aturan "email bisa dikirimi" yang SAMA dipakai di server dan client. */
 export function hasDeliverableEmail(email?: string | null): boolean {
-  return !!email && email.includes("@");
+  const normalized = normalizeOptionalEmail(email);
+  return Boolean(normalized && normalized.indexOf("@") > 0);
 }
 
 /** Cegah header injection / tanda kutip merusak header Reply-To. */
