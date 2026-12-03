@@ -65,7 +65,7 @@ export function RecipientPicker({
 
   // Helper filter pegawai yang dapat dikirimi (bukan pengirim sendiri & punya email valid)
   const isDeliverable = useCallback(
-    (emp: { id: string; workEmail: string }) =>
+    (emp: { id: string; workEmail: string | null }) =>
       emp.id !== senderEmployeeId && hasDeliverableEmail(emp.workEmail),
     [senderEmployeeId],
   );
@@ -149,7 +149,7 @@ export function RecipientPicker({
     let pool: Array<{
       id: string;
       fullName: string;
-      workEmail: string;
+      workEmail: string | null;
       meta?: string | null;
     }> = [];
 
