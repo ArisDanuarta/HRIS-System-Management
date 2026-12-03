@@ -341,13 +341,26 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
       workEmail: normalizedWorkEmail,
       personalEmail: normalizedPersonalEmail,
     });
-    if (data.createUserAccount && loginEmail) {
+    if (data.createUserAccount) {
+      if (!loginEmail) {
+        throw new Error(
+          "Pegawai membutuhkan minimal Email Pribadi atau Email Kantor (@pspk.id) untuk membuat akun login.",
+        );
+      }
+
       generatedPassword = generateSecureTemporaryPassword();
       const hashedPassword = await hashPassword(generatedPassword);
 
       let existingUser = await tx.user.findUnique({
         where: { email: loginEmail },
+        include: { employee: { select: { id: true, fullName: true, deletedAt: true } } },
       });
+
+      if (existingUser?.employee && !existingUser.employee.deletedAt) {
+        throw new Error(
+          `Email login ${loginEmail} sudah terhubung dengan akun pegawai lain (${existingUser.employee.fullName}).`,
+        );
+      }
 
       if (!existingUser) {
         existingUser = await tx.user.create({
@@ -808,16 +821,16 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
   }
 
   const { newEmployee, generatedPassword, assignedRoleKey, assignedRoleName } = result;
+  const effectiveLoginEmail = resolveEmployeeLoginEmail(newEmployee) ?? normalizedPersonalEmail ?? "";
 
   // Kirim email kredensial ke email pribadi staf jika akun berhasil dibuat
   let emailResult = null;
-  if (data.createUserAccount && generatedPassword && data.personalEmail) {
+  if (data.createUserAccount && generatedPassword && normalizedPersonalEmail) {
     try {
       emailResult = await sendEmployeeCredentialsEmail({
-        to: data.personalEmail.trim(),
+        to: normalizedPersonalEmail,
         fullName: newEmployee.fullName,
-        workEmail:
-          resolveEmployeeLoginEmail(newEmployee) ?? data.personalEmail?.trim() ?? "",
+        workEmail: effectiveLoginEmail,
         temporaryPassword: generatedPassword,
         roleName: assignedRoleName,
       });
@@ -837,12 +850,11 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
     credentials:
       data.createUserAccount && generatedPassword
         ? {
-            workEmail:
-          resolveEmployeeLoginEmail(newEmployee) ?? data.personalEmail?.trim() ?? "",
+            workEmail: effectiveLoginEmail,
             temporaryPassword: generatedPassword,
             roleKey: assignedRoleKey,
             roleName: assignedRoleName,
-            personalEmail: data.personalEmail || null,
+            personalEmail: normalizedPersonalEmail,
             emailSent: emailResult?.success ?? false,
             emailSimulated: emailResult?.simulated ?? false,
             emailMessage: emailResult?.message ?? "Email tidak dikirim.",
@@ -861,8 +873,9 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
     throw new Error("Data pegawai tidak ditemukan.");
   }
 
-  // Check email conflict
+  // Check email conflict and resolve login email handover target
   const nextWorkEmail = normalizeOptionalEmail(data.workEmail);
+  const nextPersonalEmail = normalizeOptionalEmail(data.personalEmail);
   const currentWorkEmail = normalizeOptionalEmail(current.workEmail);
   if (nextWorkEmail && nextWorkEmail !== currentWorkEmail) {
     const existingEmail = await prisma.employee.findUnique({
@@ -871,6 +884,16 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
     if (existingEmail && existingEmail.id !== data.id) {
       throw new Error(`Email ${data.workEmail} sudah digunakan pegawai lain.`);
     }
+  }
+
+  const nextLoginEmail = resolveEmployeeLoginEmail({
+    workEmail: nextWorkEmail,
+    personalEmail: nextPersonalEmail,
+  });
+  if (current.userId && nextLoginEmail === null) {
+    throw new Error(
+      "Pegawai ini memiliki akun login aktif; isi Email Pribadi sebelum melepaskan Email @pspk.id.",
+    );
   }
 
   // Handle sensitive data updates
@@ -928,6 +951,34 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    // Sync login email in core.users if employee has an active user account (handover / new @pspk.id)
+    let syncedLoginEmailBefore: string | null = null;
+    let syncedLoginEmailAfter: string | null = null;
+    if (current.userId && nextLoginEmail) {
+      const currentUser = await tx.user.findUnique({
+        where: { id: current.userId },
+        select: { id: true, email: true },
+      });
+      const currentUserEmail = normalizeOptionalEmail(currentUser?.email);
+      if (currentUser && currentUserEmail !== nextLoginEmail) {
+        const conflictingUser = await tx.user.findUnique({
+          where: { email: nextLoginEmail },
+          select: { id: true },
+        });
+        if (conflictingUser && conflictingUser.id !== current.userId) {
+          throw new Error(
+            `Email login ${nextLoginEmail} sudah digunakan oleh akun pengguna lain.`,
+          );
+        }
+        await tx.user.update({
+          where: { id: current.userId },
+          data: { email: nextLoginEmail },
+        });
+        syncedLoginEmailBefore = currentUserEmail;
+        syncedLoginEmailAfter = nextLoginEmail;
+      }
+    }
+
     // Check if position or department changed to log history
     const isTransferred =
       data.currentDepartmentId !== current.currentDepartmentId ||
@@ -966,7 +1017,7 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
         fullName: data.fullName.trim(),
         nickname: data.nickname?.trim() || null,
         workEmail: nextWorkEmail,
-        personalEmail: normalizeOptionalEmail(data.personalEmail),
+        personalEmail: nextPersonalEmail,
         phone: data.phone?.trim() || null,
         birthDate: data.birthDate ? new Date(data.birthDate) : null,
         birthPlace: data.birthPlace?.trim() || null,
@@ -1382,6 +1433,7 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
         before: {
           fullName: current.fullName,
           workEmail: current.workEmail,
+          ...(syncedLoginEmailBefore !== null ? { loginEmail: syncedLoginEmailBefore } : {}),
           status: current.status,
           departmentId: current.currentDepartmentId,
           positionId: current.currentPositionId,
@@ -1392,6 +1444,7 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
         after: {
           fullName: updated.fullName,
           workEmail: updated.workEmail,
+          ...(syncedLoginEmailAfter !== null ? { loginEmail: syncedLoginEmailAfter } : {}),
           status: updated.status,
           departmentId: updated.currentDepartmentId,
           positionId: updated.currentPositionId,
