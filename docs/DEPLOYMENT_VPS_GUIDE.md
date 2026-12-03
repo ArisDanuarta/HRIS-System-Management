@@ -324,33 +324,19 @@ docker compose -f docker-compose.prod.yml logs -f hris
 
 ## 8. Inisialisasi Database & Akun Super Admin
 
-Saat pertama kali dijalankan di database produksi baru, tabel-tabel PostgreSQL telah terbentuk berkat kontainer `migrate`. Namun, sistem memerlukan **data peran master (RBAC)** dan **akun Super Admin pertama** untuk dapat login.
-
-Jalankan perintah seed resmi melalui kontainer `hris`:
+Saat pertama kali dijalankan di database produksi baru, kontainer `migrate` secara otomatis menjalankan `prisma migrate deploy` dan sinkronisasi data sistem/RBAC (`sync:prod`). Namun, untuk **inisialisasi pertama kali** akun Super Admin, hari libur nasional, kategori dokumen, dan tipe/lokasi aset default, jalankan skrip seed melalui kontainer `migrate`:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec hris \
-  node -e '
-    const { PrismaClient } = require("@prisma/client");
-    const { hashPassword } = require("better-auth/crypto");
-    // Jalankan skrip inisialisasi akun super admin produksi
-  '
-```
-
-Atau, cara paling mudah dan bersih adalah menjalankan seed dari CLI monorepo:
-
-```bash
-# Jalankan Prisma seed resmi di dalam kontainer:
-docker compose -f docker-compose.prod.yml run --rm migrate \
+# Jalankan Prisma seed resmi di dalam kontainer (hanya saat setup awal, tidak menimpa password yang sudah diubah):
+docker compose -f docker-compose.prod.yml --env-file .env.production run --rm migrate \
   pnpm --filter @pspk/db seed
 ```
 
 Perintah di atas akan secara otomatis:
-1. Memasukkan 5 Role Standar: `super_admin`, `admin_hr`, `admin_it`, `manager`, `staff`.
-2. Menghubungkan seluruh hak akses (56 permissions).
-3. Membuat akun administrator awal:
-   - **Email:** `superadmin@pspk.id`
-   - **Password Awal:** `Admin123!` (Segera ubah kata sandi ini setelah berhasil login pertama kali di menu Profil).
+1. Menyinkronkan 5 Role Standar (`super_admin`, `admin_hr`, `admin_it`, `manager`, `staff`), seluruh permission RBAC, pengaturan modul, komponen gaji sistem, dan tarif BPJS.
+2. Membuat akun administrator awal jika belum ada (jika sudah ada, password lama tidak ditimpa):
+   - **Email:** `it@pspk.id`
+   - **Password Awal:** sesuai `SEED_SUPERADMIN_PASSWORD` (atau default `Superadmin321!` — segera ubah kata sandi ini setelah login pertama kali).
 
 ---
 
@@ -410,12 +396,13 @@ cd /opt/pspk-platform
 # 2. Ambil perubahan kode terbaru dari Git
 git pull origin main
 
-# 3. Build ulang image kontainer yang berubah dan jalankan ulang
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
-
-# 4. Bersihkan image lama yang sudah tidak terpakai untuk menghemat ruang disk
-docker image prune -f
+# 3. Jalankan skrip deploy standar (build image, migrate + sync RBAC/data sistem, restart hris/sysmgmt/caddy)
+chmod +x scripts/deploy.sh
+./scripts/deploy.sh
 ```
+
+> [!NOTE]
+> Skrip `scripts/deploy.sh` otomatis menjalankan kontainer `migrate` (`prisma migrate deploy && tsx prisma/sync-prod.ts`) sebelum me-restart `hris` dan `sysmgmt`, sehingga seluruh permission RBAC dan data referensi baru langsung tersinkron tanpa perlu menjalankan `seed` manual.
 
 ---
 

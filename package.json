@@ -20,6 +20,7 @@
     "db:generate": "pnpm --filter @pspk/db generate",
     "db:migrate": "pnpm --filter @pspk/db migrate:dev",
     "db:deploy": "pnpm --filter @pspk/db migrate:deploy",
+    "db:sync": "pnpm --filter @pspk/db sync:prod",
     "db:seed": "pnpm --filter @pspk/db seed",
     "db:seed:dummy": "pnpm --filter @pspk/db seed:dummy",
     "db:studio": "pnpm --filter @pspk/db studio"
