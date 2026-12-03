@@ -233,6 +233,7 @@ export async function getPerformanceReviewsByPeriod(periodId: string, filter?: P
         { fullName: { contains: q, mode: "insensitive" } },
         { employeeNo: { contains: q, mode: "insensitive" } },
         { workEmail: { contains: q, mode: "insensitive" } },
+        { personalEmail: { contains: q, mode: "insensitive" } },
       ],
     });
   }
@@ -258,6 +259,7 @@ export async function getPerformanceReviewsByPeriod(periodId: string, filter?: P
           employeeNo: true,
           fullName: true,
           workEmail: true,
+          personalEmail: true,
           currentPosition: {
             select: { id: true, title: true },
           },
@@ -337,6 +339,7 @@ export async function getPerformanceReviewsByPeriod(periodId: string, filter?: P
         employeeNo: r.employee.employeeNo,
         fullName: r.employee.fullName,
         workEmail: r.employee.workEmail,
+        personalEmail: r.employee.personalEmail,
         positionTitle: r.employee.currentPosition?.title || "Staff",
         departmentName: r.employee.currentDepartment?.name || "PSPK",
         departmentId: r.employee.currentDepartment?.id || null,
@@ -380,6 +383,7 @@ export async function getPerformanceReviewDetail(reviewId: string) {
           employeeNo: true,
           fullName: true,
           workEmail: true,
+          personalEmail: true,
           currentPosition: {
             select: { title: true },
           },

@@ -37,7 +37,9 @@ export function PerformanceTable({
         const q = search.toLowerCase().trim();
         const matchName = r.employee.fullName.toLowerCase().includes(q);
         const matchNo = r.employee.employeeNo.toLowerCase().includes(q);
-        const matchEmail = (r.employee.workEmail || "").toLowerCase().includes(q);
+        const matchEmail =
+          (r.employee.workEmail || "").toLowerCase().includes(q) ||
+          (r.employee.personalEmail || "").toLowerCase().includes(q);
         if (!matchName && !matchNo && !matchEmail) return false;
       }
 

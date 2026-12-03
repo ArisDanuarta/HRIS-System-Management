@@ -21,6 +21,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { importEmployeesBatchAction, ImportEmployeeRow } from "@/server/actions/employee.actions";
+import { isPspkWorkEmail, normalizeOptionalEmail } from "@pspk/shared";
 import {
   downloadEmployeeTemplateXlsx,
   downloadAttendanceTemplateXlsx,
@@ -193,13 +194,13 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
           const rawFullName = String(row[colFullName] || "").trim();
           const rawNip = String(row[colNip] || "").trim();
           const rawWorkEmail = String(row[colWorkEmail] || "").trim();
-
-          // Lewati baris kosong
-          if (!rawFullName && !rawNip && !rawWorkEmail) continue;
-
-          const rawNickname = idxNickname !== -1 ? String(row[idxNickname] || "").trim() : "";
           const rawPersonalEmail =
             idxPersonalEmail !== -1 ? String(row[idxPersonalEmail] || "").trim() : "";
+
+          // Lewati baris kosong
+          if (!rawFullName && !rawNip && !rawWorkEmail && !rawPersonalEmail) continue;
+
+          const rawNickname = idxNickname !== -1 ? String(row[idxNickname] || "").trim() : "";
           const rawPhone = idxPhone !== -1 ? String(row[idxPhone] || "").trim() : "";
           // Normalisasi nomor telepon jika terpotong angka 0 di depan oleh Excel
           let cleanPhone = rawPhone;
@@ -272,12 +273,27 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
 
           // Validasi Baris
           const errors: string[] = [];
+          const normalizedWorkEmail = normalizeOptionalEmail(rawWorkEmail);
+          const normalizedPersonalEmail = normalizeOptionalEmail(rawPersonalEmail);
+          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
           if (!rawFullName) errors.push("Nama Lengkap wajib diisi");
           if (!rawNip) errors.push("NIP wajib diisi");
-          if (!rawWorkEmail) {
-            errors.push("Email Kantor wajib diisi");
-          } else if (!rawWorkEmail.includes("@")) {
-            errors.push("Format Email Kantor tidak valid");
+          if (!normalizedWorkEmail && !normalizedPersonalEmail) {
+            errors.push("Email Kantor (@pspk.id) atau Email Pribadi wajib diisi");
+          } else {
+            if (
+              normalizedWorkEmail &&
+              (!emailRegex.test(normalizedWorkEmail) || !isPspkWorkEmail(normalizedWorkEmail))
+            ) {
+              errors.push("Email Kantor harus valid dan menggunakan domain @pspk.id");
+            }
+            if (
+              normalizedPersonalEmail &&
+              (!emailRegex.test(normalizedPersonalEmail) || isPspkWorkEmail(normalizedPersonalEmail))
+            ) {
+              errors.push("Email Pribadi tidak valid atau menggunakan domain @pspk.id");
+            }
           }
 
           results.push({
@@ -285,8 +301,8 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
             fullName: rawFullName,
             nickname: rawNickname || undefined,
             employeeNo: rawNip,
-            workEmail: rawWorkEmail,
-            personalEmail: rawPersonalEmail || undefined,
+            workEmail: normalizedWorkEmail ?? "",
+            personalEmail: normalizedPersonalEmail ?? undefined,
             phone: cleanPhone || undefined,
             departmentName: rawDept || "Divisi Operasional & Finansial",
             positionTitle: rawPos || "Staf Teknis Riset",
@@ -971,7 +987,9 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
 
                     <td className="py-2 px-3">
                       <div className="font-semibold text-slate-900">{r.fullName}</div>
-                      <div className="text-[11px] text-slate-400">{r.workEmail}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {r.workEmail || (r.personalEmail ? `${r.personalEmail} (Pribadi)` : "-")}
+                      </div>
                       {r.validationErrors.length > 0 && (
                         <div className="text-[10px] text-rose-600 mt-0.5 font-medium">
                           {r.validationErrors.join("; ")}

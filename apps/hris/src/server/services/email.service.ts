@@ -132,7 +132,7 @@ Halo ${fullName},
 Selamat bergabung di tim PSPK! Akun akses resmi Anda ke dalam Portal HRIS PSPK telah berhasil dibuat.
 
 Kredensial Login Anda:
-- Email Login Kantor: ${workEmail}
+- Email Login Portal: ${workEmail}
 - Kata Sandi Sementara: ${temporaryPassword}
 - Hak Akses (Role): ${roleName}
 - Tautan Masuk: ${loginUrl}
@@ -194,7 +194,7 @@ Pusat Studi Pendidikan dan Kebijakan
 --------------------------------------------------------------------------------
 Kepada (Email Pribadi) : ${to}
 Nama Pegawai           : ${fullName}
-Email Login Kantor     : ${workEmail}
+Email Login Portal     : ${workEmail}
 Kata Sandi Sementara   : ${temporaryPassword}
 Peran Sistem (Role)    : ${roleName}
 Tautan Login           : ${loginUrl}
@@ -314,7 +314,7 @@ Halo ${fullName},
 Pemberitahuan keamanan: Kata sandi untuk akun Portal HRIS resmi Anda (${workEmail}) telah berhasil diperbarui pada ${timeFormatted} WIB.
 
 Rincian:
-- Akun Kantor: ${workEmail}
+- Akun Portal HRIS: ${workEmail}
 - Waktu: ${timeFormatted} WIB
 - Dikirimkan ke: ${to} (Email Pribadi)
 
@@ -375,7 +375,7 @@ Pusat Studi Pendidikan dan Kebijakan
 --------------------------------------------------------------------------------
 Kepada (Email Pribadi) : ${to}
 Nama Pegawai           : ${fullName}
-Email Akun Kantor      : ${workEmail}
+Email Akun Portal      : ${workEmail}
 Waktu Perubahan        : ${timeFormatted} WIB
 Catatan                : SMTP_HOST belum dikonfigurasi di file .env.
                          Email ini disimulasikan ke log server.

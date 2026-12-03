@@ -9,12 +9,16 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { normalizeOptionalEmail, resolveEmployeeContactEmail } from "@pspk/shared";
 import { hasDeliverableEmail } from "@/server/schemas/broadcast.schema";
 
 export interface RecipientPickerEmployee {
   id: string;
   fullName: string;
   workEmail: string | null;
+  personalEmail?: string | null;
+  deliveryEmail?: string | null;
+  emailSource?: "WORK" | "PERSONAL" | null;
   departmentId: string | null;
   departmentName: string | null;
 }
@@ -23,7 +27,28 @@ export interface RecipientPickerTeamMember {
   id: string;
   fullName: string;
   workEmail: string | null;
+  personalEmail?: string | null;
+  deliveryEmail?: string | null;
+  emailSource?: "WORK" | "PERSONAL" | null;
   positionTitle: string | null;
+}
+
+function getPickerEffectiveEmail(emp: {
+  workEmail: string | null;
+  personalEmail?: string | null;
+  deliveryEmail?: string | null;
+}): string {
+  return emp.deliveryEmail || resolveEmployeeContactEmail(emp) || "";
+}
+
+function isPickerPersonalFallback(emp: {
+  workEmail: string | null;
+  personalEmail?: string | null;
+  emailSource?: "WORK" | "PERSONAL" | null;
+}): boolean {
+  if (emp.emailSource === "PERSONAL") return true;
+  if (emp.emailSource === "WORK") return false;
+  return !normalizeOptionalEmail(emp.workEmail) && Boolean(normalizeOptionalEmail(emp.personalEmail));
 }
 
 export interface RecipientPickerProps {
@@ -65,8 +90,12 @@ export function RecipientPicker({
 
   // Helper filter pegawai yang dapat dikirimi (bukan pengirim sendiri & punya email valid)
   const isDeliverable = useCallback(
-    (emp: { id: string; workEmail: string | null }) =>
-      emp.id !== senderEmployeeId && hasDeliverableEmail(emp.workEmail),
+    (emp: {
+      id: string;
+      workEmail: string | null;
+      personalEmail?: string | null;
+      deliveryEmail?: string | null;
+    }) => emp.id !== senderEmployeeId && hasDeliverableEmail(getPickerEffectiveEmail(emp)),
     [senderEmployeeId],
   );
 
@@ -111,7 +140,8 @@ export function RecipientPicker({
       const matchSearch =
         q === "" ||
         emp.fullName.toLowerCase().includes(q) ||
-        (emp.workEmail ?? "").toLowerCase().includes(q);
+        getPickerEffectiveEmail(emp).toLowerCase().includes(q) ||
+        (emp.personalEmail ?? "").toLowerCase().includes(q);
       return matchDept && matchSearch;
     });
   }, [employees, customSearch, customDeptFilter, isDeliverable]);
@@ -150,6 +180,9 @@ export function RecipientPicker({
       id: string;
       fullName: string;
       workEmail: string | null;
+      personalEmail?: string | null;
+      deliveryEmail?: string | null;
+      emailSource?: "WORK" | "PERSONAL" | null;
       meta?: string | null;
     }> = [];
 
@@ -160,6 +193,9 @@ export function RecipientPicker({
           id: m.id,
           fullName: m.fullName,
           workEmail: m.workEmail,
+          personalEmail: m.personalEmail,
+          deliveryEmail: m.deliveryEmail,
+          emailSource: m.emailSource,
           meta: m.positionTitle,
         }));
     } else if (targetScope === "DEPARTMENT") {
@@ -169,6 +205,9 @@ export function RecipientPicker({
           id: e.id,
           fullName: e.fullName,
           workEmail: e.workEmail,
+          personalEmail: e.personalEmail,
+          deliveryEmail: e.deliveryEmail,
+          emailSource: e.emailSource,
           meta: e.departmentName,
         }));
     } else {
@@ -179,6 +218,9 @@ export function RecipientPicker({
           id: e.id,
           fullName: e.fullName,
           workEmail: e.workEmail,
+          personalEmail: e.personalEmail,
+          deliveryEmail: e.deliveryEmail,
+          emailSource: e.emailSource,
           meta: e.departmentName,
         }));
     }
@@ -189,7 +231,8 @@ export function RecipientPicker({
     return pool.filter(
       (p) =>
         p.fullName.toLowerCase().includes(q) ||
-        (p.workEmail ?? "").toLowerCase().includes(q),
+        getPickerEffectiveEmail(p).toLowerCase().includes(q) ||
+        (p.personalEmail ?? "").toLowerCase().includes(q),
     );
   }, [
     targetScope,
@@ -383,9 +426,16 @@ export function RecipientPicker({
                         <span className="font-semibold text-slate-900 block truncate">
                           {emp.fullName}
                         </span>
-                        <span className="text-slate-500 text-xs block truncate">
-                          {emp.workEmail}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-slate-500 text-xs truncate">
+                            {getPickerEffectiveEmail(emp)}
+                          </span>
+                          {isPickerPersonalFallback(emp) && (
+                            <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                              Email Pribadi
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                     {emp.departmentName && (
@@ -514,9 +564,16 @@ export function RecipientPicker({
                           <span className="font-semibold text-slate-900 block truncate">
                             {emp.fullName}
                           </span>
-                          <span className="text-slate-500 text-xs block truncate">
-                            {emp.workEmail}
-                          </span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-slate-500 text-xs truncate">
+                              {getPickerEffectiveEmail(emp)}
+                            </span>
+                            {isPickerPersonalFallback(emp) && (
+                              <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                Email Pribadi
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                       {emp.meta && (

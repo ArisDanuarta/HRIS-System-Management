@@ -1,5 +1,5 @@
 import { prisma } from "@pspk/db";
-import { sanitizeCsvField } from "@pspk/shared";
+import { sanitizeCsvField, resolveEmployeeContactEmail } from "@pspk/shared";
 import {
   CreatePerformancePeriodInput,
   FinalizePerformanceReviewInput,
@@ -129,6 +129,7 @@ export async function generatePerformanceExportCsv(
           employeeNo: true,
           fullName: true,
           workEmail: true,
+          personalEmail: true,
           currentPosition: { select: { title: true } },
           currentDepartment: { select: { name: true } },
         },
@@ -172,7 +173,7 @@ export async function generatePerformanceExportCsv(
       idx + 1,
       r.employee.employeeNo,
       r.employee.fullName,
-      r.employee.workEmail || "-",
+      resolveEmployeeContactEmail(r.employee) || "-",
       r.employee.currentDepartment?.name || "-",
       r.employee.currentPosition?.title || "-",
       r.reviewer ? r.reviewer.fullName : "-",

@@ -28,7 +28,10 @@ import {
   Trash2,
   UploadCloud,
   Clock,
+  Plus,
+  X,
 } from "lucide-react";
+import { normalizeOptionalEmail, resolveEmployeeContactEmail } from "@pspk/shared";
 import dynamic from "next/dynamic";
 import { BroadcastEmailPreview } from "./broadcast-email-preview";
 
@@ -134,6 +137,9 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
   );
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
   const [excludedEmployeeIds, setExcludedEmployeeIds] = useState<string[]>([]);
+  const [additionalEmails, setAdditionalEmails] = useState<string[]>([]);
+  const [additionalEmailInput, setAdditionalEmailInput] = useState("");
+  const [additionalEmailError, setAdditionalEmailError] = useState<string | null>(null);
 
   // Sender Persona & Reply-To State
   const [senderExpanded, setSenderExpanded] = useState(false);
@@ -603,16 +609,74 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
     customReplyToEmail,
   );
 
-  type Person = { id: string; fullName: string; workEmail: string | null };
+  type Person = {
+    id: string;
+    fullName: string;
+    workEmail: string | null;
+    personalEmail?: string | null;
+    deliveryEmail?: string | null;
+    emailSource?: "WORK" | "PERSONAL" | null;
+  };
 
-  // Aturan identik dengan server: bukan pengirim, email valid, & tidak dikecualikan
+  const getPersonEmail = (p: Person) =>
+    p.deliveryEmail ?? resolveEmployeeContactEmail(p) ?? "";
+
+  const isPersonPersonalFallback = (p: Person) =>
+    p.emailSource === "PERSONAL" ||
+    (p.emailSource !== "WORK" &&
+      !normalizeOptionalEmail(p.workEmail) &&
+      Boolean(normalizeOptionalEmail(p.personalEmail)));
+
+  // Aturan identik dengan server: bukan pengirim, email valid (kantor atau pribadi), & tidak dikecualikan
   const deliverable = (list: Person[]) =>
     list.filter(
       (p) =>
         p.id !== senderCtx.employeeId &&
-        hasDeliverableEmail(p.workEmail) &&
+        hasDeliverableEmail(getPersonEmail(p)) &&
         !excludedEmployeeIds.includes(p.id),
     );
+
+  const handleAddAdditionalEmails = (raw?: string) => {
+    const rawValue = (raw ?? additionalEmailInput).trim();
+    if (!rawValue) {
+      setAdditionalEmailError(null);
+      return true;
+    }
+
+    const tokens = rawValue
+      .split(/[\s,;]+/)
+      .map((t) => normalizeOptionalEmail(t))
+      .filter((t): t is string => Boolean(t));
+
+    if (tokens.length === 0) {
+      setAdditionalEmailError(null);
+      setAdditionalEmailInput("");
+      return true;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const invalid = tokens.find((t) => !emailRegex.test(t));
+    if (invalid) {
+      setAdditionalEmailError(`Format alamat email tidak valid: ${invalid}`);
+      return false;
+    }
+
+    const next = Array.from(new Set([...additionalEmails, ...tokens]));
+    if (next.length > 50) {
+      setAdditionalEmailError("Maksimal 50 alamat email proyek/tambahan per broadcast.");
+      return false;
+    }
+
+    setAdditionalEmails(next);
+    setAdditionalEmailInput("");
+    setAdditionalEmailError(null);
+    return true;
+  };
+
+  const handleRemoveAdditionalEmail = (emailToRemove: string) => {
+    setAdditionalEmails((prev) => prev.filter((e) => e !== emailToRemove));
+    setAdditionalEmailError(null);
+  };
 
   const getRecipientSummary = () => {
     let label = "";
@@ -644,9 +708,20 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
     }
 
     const list = deliverable(source);
+    const employeeEmails = new Set(
+      list.map((p) => normalizeOptionalEmail(getPersonEmail(p))).filter(Boolean),
+    );
+    const additionalList = additionalEmails.filter((e) => !employeeEmails.has(e));
+    const totalCount = list.length + additionalList.length;
+
     return {
-      label,
-      count: list.length,
+      label:
+        additionalList.length > 0
+          ? `${label} + ${additionalList.length} Email Tambahan`
+          : label,
+      count: totalCount,
+      employeeCount: list.length,
+      additionalList,
       skipped: source.length - list.length,
       list,
     };
@@ -694,6 +769,10 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
       return;
     }
 
+    if (!handleAddAdditionalEmails()) {
+      return;
+    }
+
     if (targetScope === "DEPARTMENT" && selectedDepartmentIds.length === 0) {
       setFeedback({
         type: "error",
@@ -702,15 +781,15 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
       return;
     }
 
-    if (targetScope === "CUSTOM" && selectedEmployeeIds.length === 0) {
+    if (targetScope === "CUSTOM" && selectedEmployeeIds.length === 0 && additionalEmails.length === 0) {
       setFeedback({
         type: "error",
-        message: "Harap pilih minimal 1 orang karyawan penerima untuk target kustom.",
+        message: "Harap pilih minimal 1 orang karyawan penerima atau tambahkan alamat email tujuan.",
       });
       return;
     }
 
-    if (targetScope === "TEAM" && teamMembers.length === 0) {
+    if (targetScope === "TEAM" && teamMembers.length === 0 && additionalEmails.length === 0) {
       setFeedback({
         type: "error",
         message: "Tidak ada anggota tim bawahan aktif yang terdaftar di bawah akun Anda.",
@@ -783,6 +862,7 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
         customEmployeeIds:
           targetScope === "CUSTOM" ? selectedEmployeeIds : [],
         excludedEmployeeIds,
+        additionalEmails: recipientSummary.additionalList,
         sendInApp,
         scheduledAt:
           deliveryTimeMode === "SCHEDULED" && scheduledDateString
@@ -816,6 +896,9 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
         setSubject("");
         setContentHtml("");
         setAttachments([]);
+        setAdditionalEmails([]);
+        setAdditionalEmailInput("");
+        setAdditionalEmailError(null);
       } else {
         setShowConfirmModal(false);
         setFeedback({
@@ -1176,6 +1259,80 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
               onChangeExcludedIds={setExcludedEmployeeIds}
             />
 
+            {/* EMAIL PROYEK / TAMBAHAN (OPSIONAL) */}
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
+              <div className="flex flex-col gap-0.5">
+                <label
+                  htmlFor="additional-emails-input"
+                  className="text-xs font-semibold text-slate-800"
+                >
+                  Email Proyek / Tambahan (Opsional)
+                </label>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Tambahkan alamat email proyek atau jabatan terpisah (contoh:{" "}
+                  <span className="font-mono text-slate-700">pemantik@pspk.id</span>) bila dipegang
+                  staf yang sudah menerima lewat email pribadi/individu.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="additional-emails-input"
+                  type="text"
+                  value={additionalEmailInput}
+                  onChange={(e) => {
+                    setAdditionalEmailInput(e.target.value);
+                    if (additionalEmailError) setAdditionalEmailError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === ",") {
+                      e.preventDefault();
+                      handleAddAdditionalEmails();
+                    }
+                  }}
+                  placeholder="Ketik email lalu tekan Enter atau Tambah (pisahkan koma jika lebih dari satu)"
+                  className={`flex-1 min-h-[40px] px-3 py-2 text-xs bg-white border rounded-lg font-mono focus:outline-none focus:ring-2 ${
+                    additionalEmailError
+                      ? "border-rose-400 focus:ring-rose-200"
+                      : "border-slate-300 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleAddAdditionalEmails()}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#102E50] text-white hover:bg-[#0c233d] transition-colors cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Tambah</span>
+                </button>
+              </div>
+
+              {additionalEmailError && (
+                <p className="text-[11px] font-medium text-rose-600">{additionalEmailError}</p>
+              )}
+
+              {additionalEmails.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {additionalEmails.map((email) => (
+                    <span
+                      key={email}
+                      className="inline-flex items-center gap-1.5 text-xs font-mono font-medium bg-white text-[#102E50] border border-[#adc8f2] rounded-lg px-2.5 py-1 shadow-2xs"
+                    >
+                      <span>{email}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAdditionalEmail(email)}
+                        aria-label={`Hapus ${email}`}
+                        className="text-slate-400 hover:text-rose-600 p-0.5 rounded-full hover:bg-rose-50 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* RECIPIENT COUNT BADGE */}
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-sm text-slate-700 bg-slate-50 px-3 py-2.5 rounded-lg border border-slate-200">
@@ -1217,11 +1374,24 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
                   <summary className="cursor-pointer font-medium text-navy-800">
                     Lihat daftar penerima
                   </summary>
-                  <ul className="mt-2 max-h-40 overflow-y-auto space-y-0.5 columns-1 sm:columns-2">
+                  <ul className="mt-2 max-h-40 overflow-y-auto space-y-1 columns-1 sm:columns-2">
                     {recipientSummary.list.map((p) => (
-                      <li key={p.id}>
+                      <li key={p.id} className="break-inside-avoid">
                         {p.fullName}{" "}
-                        <span className="text-slate-500">({p.workEmail})</span>
+                        <span className="text-slate-500">({getPersonEmail(p)})</span>
+                        {isPersonPersonalFallback(p) && (
+                          <span className="ml-1 inline-block text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                            Email Pribadi
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                    {recipientSummary.additionalList.map((email) => (
+                      <li key={`extra-${email}`} className="break-inside-avoid">
+                        <span className="font-mono text-[#102E50]">{email}</span>
+                        <span className="ml-1 inline-block text-[9px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">
+                          Tambahan
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -2204,13 +2374,16 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
                 <div className="flex justify-between">
                   <span className="text-slate-500">Total Penerima:</span>
                   <span className="font-bold text-emerald-700 text-sm">
-                    {recipientSummary.count} Orang Pegawai
+                    {recipientSummary.count} Penerima
                   </span>
                 </div>
                 <div className="pt-2 border-t border-slate-200/60">
                   <span className="text-slate-500 block mb-1">Penerima:</span>
                   <p className="text-slate-800 leading-relaxed max-h-24 overflow-y-auto">
-                    {recipientSummary.list.map((p) => p.fullName).join(", ")}
+                    {[
+                      ...recipientSummary.list.map((p) => p.fullName),
+                      ...recipientSummary.additionalList,
+                    ].join(", ")}
                   </p>
                 </div>
               </div>

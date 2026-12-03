@@ -53,6 +53,7 @@ export interface PerformanceReviewItem {
     employeeNo: string;
     fullName: string;
     workEmail: string | null;
+    personalEmail?: string | null;
     positionTitle: string;
     departmentName: string;
     departmentId: string | null;
