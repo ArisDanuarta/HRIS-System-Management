@@ -41,7 +41,7 @@ export interface EmployeeBiodataTabProps {
     bloodType?: string | null;
     motherName?: string | null;
     landlinePhone?: string | null;
-    workEmail: string;
+    workEmail?: string | null;
     personalEmail?: string | null;
     phone?: string | null;
     address?: string | null; // legacy fallback
@@ -241,12 +241,16 @@ export function EmployeeBiodataTab({ employee }: EmployeeBiodataTabProps) {
                 <Mail className="w-4 h-4 text-slate-400 shrink-0" />
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="text-[11px] text-slate-400">Email Kantor Resmi</span>
-                  <a
-                    href={`mailto:${employee.workEmail}`}
-                    className="font-semibold text-slate-800 truncate hover:text-[#102E50] hover:underline"
-                  >
-                    {employee.workEmail}
-                  </a>
+                  {employee.workEmail ? (
+                    <a
+                      href={`mailto:${employee.workEmail}`}
+                      className="font-semibold text-slate-800 truncate hover:text-[#102E50] hover:underline"
+                    >
+                      {employee.workEmail}
+                    </a>
+                  ) : (
+                    <span className="font-semibold text-slate-400">-</span>
+                  )}
                 </div>
               </div>
 

@@ -198,7 +198,7 @@ export async function getBroadcastRecipients(
   let recipients: Array<{
     id: string;
     fullName: string;
-    workEmail: string;
+    workEmail: string | null;
     userId: string | null;
     currentDepartment?: { name: string } | null;
   }> = [];
@@ -292,7 +292,7 @@ export async function getBroadcastRecipients(
     .map((r) => ({
       id: r.id,
       fullName: r.fullName,
-      workEmail: r.workEmail,
+      workEmail: r.workEmail ?? "",
       userId: r.userId,
       departmentName: r.currentDepartment?.name || null,
     }));

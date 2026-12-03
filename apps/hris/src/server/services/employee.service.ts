@@ -768,8 +768,7 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
         after: {
           employeeNo: newEmployee.employeeNo,
           fullName: newEmployee.fullName,
-          workEmail:
-          resolveEmployeeLoginEmail(newEmployee) ?? data.personalEmail?.trim() ?? "",
+          workEmail: newEmployee.workEmail,
           departmentId: newEmployee.currentDepartmentId,
           positionId: newEmployee.currentPositionId,
           contractType: newContract.type,

@@ -23,7 +23,7 @@ import {
 export interface EmployeeAccountRoleCardProps {
   employeeId: string;
   fullName: string;
-  workEmail: string;
+  workEmail: string | null;
   personalEmail?: string | null;
   user: {
     id: string;

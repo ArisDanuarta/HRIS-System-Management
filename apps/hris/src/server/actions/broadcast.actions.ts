@@ -31,14 +31,14 @@ export interface BroadcastFormData {
   employees: Array<{
     id: string;
     fullName: string;
-    workEmail: string;
+    workEmail: string | null;
     departmentId: string | null;
     departmentName: string | null;
   }>;
   teamMembers: Array<{
     id: string;
     fullName: string;
-    workEmail: string;
+    workEmail: string | null;
     positionTitle: string | null;
   }>;
 }
@@ -97,7 +97,7 @@ export async function getBroadcastFormDataAction(): Promise<{
     let teamMembers: Array<{
       id: string;
       fullName: string;
-      workEmail: string;
+      workEmail: string | null;
       positionTitle: string | null;
     }> = [];
 

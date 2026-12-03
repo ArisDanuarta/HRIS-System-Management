@@ -146,7 +146,7 @@ export interface InitialEmployeeData {
   id: string;
   fullName: string;
   nickname?: string | null;
-  workEmail: string;
+  workEmail?: string | null;
   personalEmail?: string | null;
   phone?: string | null;
   birthDate?: Date | string | null;
