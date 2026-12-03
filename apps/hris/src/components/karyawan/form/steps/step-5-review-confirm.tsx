@@ -14,7 +14,7 @@ import {
   Shield,
 } from "lucide-react";
 import { useEmployeeForm } from "../employee-form.context";
-import { formatRupiah, formatDate } from "@pspk/shared";
+import { formatRupiah, formatDate, resolveEmployeeLoginEmail } from "@pspk/shared";
 import { StatusBadge } from "../../status-badge";
 import { buildFormCompensationPreview } from "../compensation-simulation";
 
@@ -260,13 +260,32 @@ export function Step5ReviewConfirm() {
             </div>
 
             <div className="divide-y divide-slate-100 pt-2 border-t border-slate-100">
-              <div className="py-1.5 flex items-center justify-between">
-                <span className="text-slate-500">Email Kantor Resmi:</span>
-                <span className="font-semibold text-slate-900 font-mono">{formData.workEmail}</span>
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-slate-500">Status Email @pspk.id:</span>
+                <span className="font-semibold text-slate-900">
+                  {formData.hasWorkEmail ? "Memiliki @pspk.id" : "Tanpa @pspk.id (Pakai Email Pribadi)"}
+                </span>
               </div>
-              <div className="py-1.5 flex items-center justify-between">
-                <span className="text-slate-500">Email Pribadi:</span>
-                <span className="font-semibold text-slate-800 font-mono">{formData.personalEmail || "—"}</span>
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-slate-500">Email Kantor / Project:</span>
+                <span className="font-semibold text-slate-900 font-mono truncate">
+                  {formData.hasWorkEmail && formData.workEmail ? formData.workEmail : "—"}
+                </span>
+              </div>
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-slate-500">Email Pribadi Aktif:</span>
+                <span className="font-semibold text-slate-800 font-mono truncate">
+                  {formData.personalEmail || "—"}
+                </span>
+              </div>
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-slate-500">Email Login &amp; Broadcast Efektif:</span>
+                <span className="font-semibold text-[#102E50] font-mono truncate">
+                  {resolveEmployeeLoginEmail({
+                    workEmail: formData.hasWorkEmail ? formData.workEmail : null,
+                    personalEmail: formData.personalEmail,
+                  }) || "—"}
+                </span>
               </div>
               <div className="py-1.5 flex items-center justify-between">
                 <span className="text-slate-500">Nomor WhatsApp:</span>

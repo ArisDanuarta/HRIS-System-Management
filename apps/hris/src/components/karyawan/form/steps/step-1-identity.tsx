@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { User, Phone, Home, HeartHandshake, Camera, Upload, Trash2 } from "lucide-react";
+import { User, Phone, Home, HeartHandshake, Camera, Upload, Trash2, Info, ShieldCheck } from "lucide-react";
 import { useEmployeeForm } from "../employee-form.context";
 import { FormSection } from "../../components/FormSection";
 import { AddressFields } from "../../components/AddressFields";
@@ -10,6 +10,8 @@ import { Gender, MaritalStatus, Religion, BloodType } from "@pspk/db";
 
 export function Step1Identity() {
   const {
+    mode,
+    errors,
     formData,
     updateField,
     addressKtp,
@@ -27,6 +29,10 @@ export function Step1Identity() {
     docKtp,
     setDocKtp,
   } = useEmployeeForm();
+
+  const personalEmailError = errors.find((e) => e.field === "personalEmail")?.message;
+  const workEmailError = errors.find((e) => e.field === "workEmail")?.message;
+  const isPersonalEmailRequired = mode === "create" || !formData.hasWorkEmail;
 
   return (
     <div className="w-full flex flex-col gap-6 animate-in fade-in duration-200">
@@ -321,76 +327,173 @@ export function Step1Identity() {
       <FormSection
         id="seksi-kontak"
         title="1.2 Informasi Kontak & Komunikasi"
-        subtitle="Alamat email resmi kantor, email pribadi untuk akses akun, dan nomor telepon aktif"
+        subtitle="Email pribadi aktif, status kepemilikan email resmi @pspk.id, dan nomor telepon aktif"
         icon={Phone}
         defaultOpen={true}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          {/* Email Kantor */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="workEmail" className="font-bold text-slate-700">
-              Email Kantor Resmi <span className="text-[#A8281C]">*</span>
-            </label>
-            <input
-              id="workEmail"
-              type="email"
-              required
-              value={formData.workEmail}
-              onChange={(e) => updateField("workEmail", e.target.value)}
-              placeholder="nama.pegawai@pspk.id"
-              className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all font-mono"
-            />
-            <span className="text-[10.5px] text-slate-400">
-              Wajib menggunakan domain resmi <strong>@pspk.id</strong>.
-            </span>
-          </div>
-
-          {/* Email Pribadi */}
+        <div className="flex flex-col gap-5 text-xs">
+          {/* Email Pribadi Aktif */}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="personalEmail" className="font-bold text-slate-700">
-              Email Pribadi {formData.createUserAccount && <span className="text-[#A8281C]">*</span>}
+              Email Pribadi Aktif {isPersonalEmailRequired && <span className="text-[#A8281C]">*</span>}
             </label>
             <input
               id="personalEmail"
               type="email"
+              required={isPersonalEmailRequired}
               value={formData.personalEmail}
               onChange={(e) => updateField("personalEmail", e.target.value)}
               placeholder="email.pribadi@gmail.com"
-              className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all font-mono"
+              aria-invalid={Boolean(personalEmailError)}
+              className={`h-11 px-3 rounded-lg border bg-white focus:outline-none focus:ring-2 transition-all font-mono ${
+                personalEmailError
+                  ? "border-rose-400 focus:ring-rose-200 focus:border-rose-500"
+                  : "border-slate-200 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+              }`}
             />
-            <span className="text-[10.5px] text-slate-400">
-              Digunakan untuk pengiriman kata sandi awal dan notifikasi akun.
-            </span>
+            {personalEmailError ? (
+              <span className="text-[11px] font-medium text-rose-600">{personalEmailError}</span>
+            ) : (
+              <span className="text-[11px] text-slate-500 leading-relaxed">
+                Wajib diisi (bukan <strong>@pspk.id</strong>). Digunakan untuk pengiriman kredensial
+                login awal dan fallback otomatis bila tidak memiliki email <strong>@pspk.id</strong>.
+              </span>
+            )}
           </div>
 
-          {/* Nomor HP / WhatsApp */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="phone" className="font-bold text-slate-700">
-              Nomor Handphone / WhatsApp
+          {/* Checkbox Kepemilikan Email @pspk.id + Panel Penjelasan HR */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col gap-4">
+            <label
+              htmlFor="hasWorkEmail"
+              className="flex items-start gap-3 min-h-[44px] py-1 cursor-pointer select-none"
+            >
+              <input
+                id="hasWorkEmail"
+                type="checkbox"
+                checked={formData.hasWorkEmail}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  updateField("hasWorkEmail", checked);
+                  if (!checked) {
+                    updateField("workEmail", "");
+                  }
+                }}
+                className="w-4 h-4 mt-0.5 rounded border-slate-300 text-[#102E50] focus:ring-[#102E50] shrink-0"
+              />
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="font-bold text-slate-900 text-xs sm:text-[13px]">
+                  Pegawai memiliki / memegang akun email resmi @pspk.id
+                </span>
+                <span className="text-[11px] text-slate-500 leading-relaxed">
+                  Centang jika pegawai dibekali akun email institusi atau email jabatan/proyek berdomain{" "}
+                  <span className="font-mono font-semibold text-slate-700">@pspk.id</span>.
+                </span>
+              </div>
             </label>
-            <input
-              id="phone"
-              type="tel"
-              value={formData.phone}
-              onChange={(e) => updateField("phone", e.target.value)}
-              placeholder="081234567890"
-              className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
-            />
+
+            {formData.hasWorkEmail ? (
+              <div className="flex flex-col gap-3 pt-1 border-t border-slate-200/80">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="workEmail" className="font-bold text-slate-700">
+                    Email Kantor / Project @pspk.id <span className="text-[#A8281C]">*</span>
+                  </label>
+                  <input
+                    id="workEmail"
+                    type="email"
+                    required
+                    value={formData.workEmail}
+                    onChange={(e) => updateField("workEmail", e.target.value)}
+                    placeholder="nama.pegawai@pspk.id atau proyek@pspk.id"
+                    aria-invalid={Boolean(workEmailError)}
+                    className={`h-11 px-3 rounded-lg border bg-white focus:outline-none focus:ring-2 transition-all font-mono ${
+                      workEmailError
+                        ? "border-rose-400 focus:ring-rose-200 focus:border-rose-500"
+                        : "border-slate-200 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                    }`}
+                  />
+                  {workEmailError && (
+                    <span className="text-[11px] font-medium text-rose-600">{workEmailError}</span>
+                  )}
+                </div>
+
+                <div
+                  role="note"
+                  className="rounded-lg border border-sky-200 bg-sky-50/80 p-3.5 text-[11px] text-sky-950 leading-relaxed flex items-start gap-2.5"
+                >
+                  <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="space-y-1.5 min-w-0">
+                    <p className="font-semibold text-sky-900">
+                      Ketentuan Email @pspk.id &amp; Serah Terima (Handover)
+                    </p>
+                    <p>
+                      Alamat <span className="font-mono font-semibold">@pspk.id</span> ini akan dipakai sebagai{" "}
+                      <strong>email login utama Portal HRIS</strong> (bila akun dibuatkan) serta tujuan{" "}
+                      <strong>broadcast pengumuman &amp; notifikasi otomatis</strong>.
+                    </p>
+                    <p className="text-sky-900/90">
+                      Jika alamat ini berupa <strong>akun jabatan atau proyek</strong> (misalnya{" "}
+                      <span className="font-mono">pemantik@pspk.id</span> atau{" "}
+                      <span className="font-mono">it@pspk.id</span>) yang suatu saat diwariskan ke
+                      pemegang berikutnya, cukup hapus centang atau ubah email ini saat serah terima:
+                      akun login pegawai lama otomatis beralih ke Email Pribadi Aktif miliknya dan
+                      email <span className="font-mono">@pspk.id</span> tersebut dapat langsung dipakai
+                      penggantinya.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                role="note"
+                className="rounded-lg border border-amber-200 bg-amber-50/80 p-3.5 text-[11px] text-amber-950 leading-relaxed flex items-start gap-2.5"
+              >
+                <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1 min-w-0">
+                  <p className="font-semibold text-amber-900">
+                    Mode Tanpa Email @pspk.id (Fallback Email Pribadi Aktif)
+                  </p>
+                  <p>
+                    Pegawai ini akan menggunakan <strong>Email Pribadi Aktif</strong> di atas untuk{" "}
+                    <strong>akses login Portal HRIS</strong> (bila akun dibuatkan),{" "}
+                    <strong>broadcast pengumuman</strong>, dan <strong>notifikasi otomatis</strong>.
+                    Bila di kemudian hari pegawai mendapat email <span className="font-mono">@pspk.id</span>,
+                    HR cukup mencentang opsi di atas dan akun login akan disinkronkan otomatis.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Telepon Rumah */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="landlinePhone" className="font-bold text-slate-700">
-              Telepon Rumah (Opsional)
-            </label>
-            <input
-              id="landlinePhone"
-              type="tel"
-              value={formData.landlinePhone}
-              onChange={(e) => updateField("landlinePhone", e.target.value)}
-              placeholder="021-12345678"
-              className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Nomor HP / WhatsApp */}
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="phone" className="font-bold text-slate-700">
+                Nomor Handphone / WhatsApp
+              </label>
+              <input
+                id="phone"
+                type="tel"
+                value={formData.phone}
+                onChange={(e) => updateField("phone", e.target.value)}
+                placeholder="081234567890"
+                className="h-11 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+              />
+            </div>
+
+            {/* Telepon Rumah */}
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="landlinePhone" className="font-bold text-slate-700">
+                Telepon Rumah (Opsional)
+              </label>
+              <input
+                id="landlinePhone"
+                type="tel"
+                value={formData.landlinePhone}
+                onChange={(e) => updateField("landlinePhone", e.target.value)}
+                placeholder="021-12345678"
+                className="h-11 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
+              />
+            </div>
           </div>
         </div>
       </FormSection>

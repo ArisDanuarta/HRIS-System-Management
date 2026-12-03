@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft, Edit, Shield, KeyRound } from "lucide-react";
+import { resolveEmployeeLoginEmail } from "@pspk/shared";
 import { useEmployeeForm } from "./employee-form.context";
 import { EditCategorySidebar } from "./navigation/edit-category-sidebar";
 import { StickyActionBar } from "./navigation/sticky-action-bar";
@@ -190,15 +191,26 @@ export function EmployeeWorkspaceEdit() {
                 defaultOpen={true}
               >
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Email Kerja Portal:</span>
-                    <span className="font-semibold text-slate-900 font-mono">
-                      {formData.workEmail}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-slate-500">Email Login &amp; Broadcast Efektif:</span>
+                    <span className="font-semibold text-slate-900 font-mono break-all">
+                      {resolveEmployeeLoginEmail({
+                        workEmail: formData.hasWorkEmail ? formData.workEmail : null,
+                        personalEmail: formData.personalEmail,
+                      }) || "Belum tersedia"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Email Pemulihan Pribadi:</span>
-                    <span className="font-semibold text-slate-800 font-mono">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-slate-500">Email Kantor / Project (@pspk.id):</span>
+                    <span className="font-semibold text-slate-800 font-mono break-all">
+                      {formData.hasWorkEmail && formData.workEmail
+                        ? formData.workEmail
+                        : "Tidak memegang @pspk.id"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-slate-500">Email Pribadi Aktif:</span>
+                    <span className="font-semibold text-slate-800 font-mono break-all">
                       {formData.personalEmail || "Belum diisi"}
                     </span>
                   </div>

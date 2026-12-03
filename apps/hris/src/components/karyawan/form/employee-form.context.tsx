@@ -844,6 +844,71 @@ export function EmployeeFormProvider({
   const [errors, setErrors] = useState<ValidationErrorItem[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
 
+const BASIC_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validateEmployeeIdentityEmails(
+  formData: EmployeeFormData,
+  mode: FormMode,
+): ValidationErrorItem[] {
+  const emailErrors: ValidationErrorItem[] = [];
+  const normalizedWork = formData.hasWorkEmail ? normalizeOptionalEmail(formData.workEmail) : null;
+  const normalizedPersonal = normalizeOptionalEmail(formData.personalEmail);
+
+  if (formData.hasWorkEmail) {
+    if (!normalizedWork) {
+      emailErrors.push({
+        field: "workEmail",
+        label: "Email Kantor / Project @pspk.id",
+        message: "Isi alamat email @pspk.id atau hapus centang kepemilikan email @pspk.id.",
+        step: 1,
+        category: "identitas",
+      });
+    } else if (!BASIC_EMAIL_PATTERN.test(normalizedWork) || !isPspkWorkEmail(normalizedWork)) {
+      emailErrors.push({
+        field: "workEmail",
+        label: "Email Kantor / Project @pspk.id",
+        message: "Email kantor wajib menggunakan format valid dengan domain resmi @pspk.id.",
+        step: 1,
+        category: "identitas",
+      });
+    }
+  }
+
+  const requiresPersonal = mode === "create" || !normalizedWork;
+  if (requiresPersonal && !normalizedPersonal) {
+    emailErrors.push({
+      field: "personalEmail",
+      label: "Email Pribadi Aktif",
+      message:
+        mode === "create"
+          ? "Email pribadi aktif wajib diisi."
+          : "Email pribadi aktif wajib diisi jika pegawai tidak memiliki email @pspk.id.",
+      step: 1,
+      category: "identitas",
+    });
+  } else if (normalizedPersonal) {
+    if (!BASIC_EMAIL_PATTERN.test(normalizedPersonal)) {
+      emailErrors.push({
+        field: "personalEmail",
+        label: "Email Pribadi Aktif",
+        message: "Format email pribadi tidak valid.",
+        step: 1,
+        category: "identitas",
+      });
+    } else if (isPspkWorkEmail(normalizedPersonal)) {
+      emailErrors.push({
+        field: "personalEmail",
+        label: "Email Pribadi Aktif",
+        message: "Email pribadi tidak boleh menggunakan domain kantor @pspk.id.",
+        step: 1,
+        category: "identitas",
+      });
+    }
+  }
+
+  return emailErrors;
+}
+
   const validateStep = useCallback(
     (step: CreateStepNumber): boolean => {
       const newErrors: ValidationErrorItem[] = [];
@@ -858,37 +923,7 @@ export function EmployeeFormProvider({
             category: "identitas",
           });
         }
-        const emailTrimmed = formData.workEmail.trim().toLowerCase();
-        if (!emailTrimmed || !emailTrimmed.includes("@") || !emailTrimmed.endsWith("@pspk.id")) {
-          newErrors.push({
-            field: "workEmail",
-            label: "Email Kantor",
-            message: "Email kantor wajib menggunakan domain resmi @pspk.id (contoh: nama@pspk.id).",
-            step: 1,
-            category: "identitas",
-          });
-        }
-        if (mode === "create" && formData.createUserAccount) {
-          const personalTrimmed = formData.personalEmail.trim().toLowerCase();
-          if (!personalTrimmed || !personalTrimmed.includes("@")) {
-            newErrors.push({
-              field: "personalEmail",
-              label: "Email Pribadi",
-              message:
-                "Email pribadi wajib diisi untuk pengiriman kredensial akun & kata sandi baru.",
-              step: 1,
-              category: "identitas",
-            });
-          } else if (personalTrimmed.endsWith("@pspk.id")) {
-            newErrors.push({
-              field: "personalEmail",
-              label: "Email Pribadi",
-              message: "Email pribadi harus berupa email personal (bukan domain @pspk.id).",
-              step: 1,
-              category: "identitas",
-            });
-          }
-        }
+        newErrors.push(...validateEmployeeIdentityEmails(formData, mode));
       } else if (step === 2) {
         // Step 2 is history & education (optional, no blocking validations unless needed)
       } else if (step === 3) {
@@ -995,28 +1030,7 @@ export function EmployeeFormProvider({
         category: "identitas",
       });
     }
-    const emailTrimmed = formData.workEmail.trim().toLowerCase();
-    if (!emailTrimmed || !emailTrimmed.includes("@") || !emailTrimmed.endsWith("@pspk.id")) {
-      allErrors.push({
-        field: "workEmail",
-        label: "Email Kantor",
-        message: "Email kantor wajib menggunakan domain resmi @pspk.id.",
-        step: 1,
-        category: "identitas",
-      });
-    }
-    if (mode === "create" && formData.createUserAccount) {
-      const personalTrimmed = formData.personalEmail.trim().toLowerCase();
-      if (!personalTrimmed || !personalTrimmed.includes("@")) {
-        allErrors.push({
-          field: "personalEmail",
-          label: "Email Pribadi",
-          message: "Email pribadi wajib diisi untuk aktivasi akun login.",
-          step: 1,
-          category: "identitas",
-        });
-      }
-    }
+    allErrors.push(...validateEmployeeIdentityEmails(formData, mode));
 
     // Step 3 (Placement)
     if (!formData.employeeNo.trim()) {
@@ -1133,8 +1147,9 @@ export function EmployeeFormProvider({
       const payload: CreateEmployeeInput = {
         fullName: formData.fullName.trim(),
         nickname: formData.nickname.trim() || undefined,
-        workEmail: formData.workEmail.toLowerCase().trim(),
-        personalEmail: formData.personalEmail.trim() || undefined,
+        hasWorkEmail: formData.hasWorkEmail,
+        workEmail: formData.hasWorkEmail ? formData.workEmail.toLowerCase().trim() : "",
+        personalEmail: formData.personalEmail.toLowerCase().trim() || undefined,
         phone: formData.phone.trim() || undefined,
         birthDate: formData.birthDate || undefined,
         birthPlace: formData.birthPlace.trim() || undefined,
@@ -1480,8 +1495,9 @@ export function EmployeeFormProvider({
         id: initialData.id,
         fullName: formData.fullName.trim(),
         nickname: formData.nickname?.trim() || undefined,
-        workEmail: formData.workEmail.trim(),
-        personalEmail: formData.personalEmail?.trim() || undefined,
+        hasWorkEmail: formData.hasWorkEmail,
+        workEmail: formData.hasWorkEmail ? formData.workEmail.toLowerCase().trim() : "",
+        personalEmail: formData.personalEmail?.toLowerCase().trim() || undefined,
         phone: formData.phone?.trim() || undefined,
         birthDate: formData.birthDate || undefined,
         birthPlace: formData.birthPlace?.trim() || undefined,

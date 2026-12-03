@@ -66,9 +66,9 @@ export function CredentialsModal({ data, onClose }: CredentialsModalProps) {
             </div>
 
             <div className="flex flex-col gap-1.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Email Kerja:</span>
-                <span className="font-semibold text-slate-900 font-mono">{data.workEmail}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">Email Login Portal:</span>
+                <span className="font-semibold text-slate-900 font-mono truncate">{data.workEmail}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Nomor Induk Pegawai:</span>
