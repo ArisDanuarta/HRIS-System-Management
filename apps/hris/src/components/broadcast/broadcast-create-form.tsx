@@ -118,9 +118,13 @@ function formatScheduledWib(date: Date): string {
 
 interface BroadcastCreateFormProps {
   initialData: BroadcastFormData;
+  dailyLimit?: number;
 }
 
-export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
+export function BroadcastCreateForm({
+  initialData,
+  dailyLimit = 400,
+}: BroadcastCreateFormProps) {
   const router = useRouter();
   const { senderCtx, departments, employees, teamMembers } = initialData;
 
@@ -1344,10 +1348,7 @@ export function BroadcastCreateForm({ initialData }: BroadcastCreateFormProps) {
               </div>
 
               {/* Peringatan Kuota Harian SMTP jika penerima melebihi batas */}
-              {recipientSummary.count >
-                (process.env.NEXT_PUBLIC_BROADCAST_DAILY_LIMIT
-                  ? parseInt(process.env.NEXT_PUBLIC_BROADCAST_DAILY_LIMIT, 10)
-                  : 400) && (
+              {recipientSummary.count > dailyLimit && (
                 <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 p-3 rounded-lg border border-amber-300">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>

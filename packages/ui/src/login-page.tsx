@@ -415,12 +415,12 @@ export function LoginPage({
                     className="flex items-center gap-1 text-sm font-medium text-[#121c2a]"
                     htmlFor="email-field"
                   >
-                    Alamat email PSPK
+                    Alamat email
                     <span className="text-[#ba1a1a]" aria-hidden="true">
                       *
                     </span>
                   </label>
-                  <span className="text-[11px] text-[#74777f]">Domain resmi @pspk.id</span>
+                  <span className="text-[11px] text-[#74777f]">@pspk.id / email terdaftar</span>
                 </div>
                 <div className="relative">
                   <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-[#43474e]">
@@ -436,7 +436,7 @@ export function LoginPage({
                     spellCheck={false}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nama@pspk.id"
+                    placeholder="nama@pspk.id atau email akun"
                     className="h-11 w-full rounded border border-[#adc8f2] bg-white pl-11 pr-4 text-sm text-[#121c2a] shadow-xs transition-all duration-200 placeholder:text-[#74777f] focus:outline-none focus:ring-2 focus:ring-[#102e50]"
                   />
                 </div>

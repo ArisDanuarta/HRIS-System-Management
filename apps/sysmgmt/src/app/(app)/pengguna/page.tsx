@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile } from "@pspk/auth";
 import { SYSTEM_MODULE_DEFINITIONS } from "@pspk/db";
+import { resolveAppUrl } from "@pspk/shared";
 import { getAllUsers, getUserStats, getAllSystemRoles } from "@/server/queries/user.queries";
 import { getRoleMatrixData } from "@/server/queries/role.queries";
 import { getModuleGovernanceData } from "@/server/queries/module.queries";
@@ -50,7 +51,7 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
           Administrator PSPK.
         </p>
         <a
-          href={process.env.NEXT_PUBLIC_HRIS_URL || "http://localhost:3001"}
+          href={resolveAppUrl("hris")}
           className="inline-flex items-center gap-2 px-4 py-2 bg-[#102E50] text-white text-xs font-semibold rounded-lg hover:bg-[#1a4473] transition-colors"
         >
           Kembali ke HRIS

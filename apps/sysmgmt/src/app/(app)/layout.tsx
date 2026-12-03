@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile } from "@pspk/auth";
 import { prisma, getModuleFlags } from "@pspk/db";
+import { resolveAppUrl } from "@pspk/shared";
 import { SysmgmtNavbar } from "@/components/shell/sysmgmt-navbar";
 import { ShieldAlert } from "lucide-react";
 
@@ -73,7 +74,7 @@ export default async function SysmgmtProtectedLayout({ children }: { children: R
               Administrator PSPK. Akun Anda saat ini tidak memiliki wewenang administratif.
             </p>
             <a
-              href={process.env.NEXT_PUBLIC_HRIS_URL || "http://localhost:3001"}
+              href={resolveAppUrl("hris")}
               className="inline-flex items-center gap-2 px-4 py-2 bg-[#102E50] text-white text-xs font-semibold rounded-lg hover:bg-[#1a4473] transition-colors"
             >
               Kembali ke Portal HRIS

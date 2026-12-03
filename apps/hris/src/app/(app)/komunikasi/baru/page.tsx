@@ -6,6 +6,8 @@ import { Mail, ChevronRight, History } from "lucide-react";
 import { getBroadcastFormDataAction } from "../../../../server/actions/broadcast.actions";
 import { BroadcastCreateForm } from "../../../../components/broadcast/broadcast-create-form";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Tulis Pengumuman & Broadcast Email",
   description:
@@ -14,6 +16,11 @@ export const metadata: Metadata = {
 
 export default async function KomunikasiBaruPage() {
   const result = await getBroadcastFormDataAction();
+  const parsedDailyLimit = Number.parseInt(
+    process.env.BROADCAST_DAILY_LIMIT || process.env.NEXT_PUBLIC_BROADCAST_DAILY_LIMIT || "400",
+    10,
+  );
+  const dailyLimit = Number.isFinite(parsedDailyLimit) && parsedDailyLimit > 0 ? parsedDailyLimit : 400;
 
   if (!result.success || !result.data) {
     if (result.error?.includes("Sesi")) {
@@ -77,7 +84,7 @@ export default async function KomunikasiBaruPage() {
       </div>
 
       {/* FORM WRAPPER */}
-      <BroadcastCreateForm initialData={result.data} />
+      <BroadcastCreateForm initialData={result.data} dailyLimit={dailyLimit} />
     </div>
   );
 }

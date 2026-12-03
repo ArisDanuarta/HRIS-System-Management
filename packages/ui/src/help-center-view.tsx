@@ -78,7 +78,7 @@ export function HelpCenterView({
           category: "auth",
           question: "Bagaimana cara masuk pertama kali ke Portal HRIS PSPK?",
           answer:
-            "Akun resmi dan kredensial akses pegawai (alamat email instansi @pspk.id dan kata sandi awal) diterbitkan oleh Admin HR atau IT Administrator PSPK. Saat pertama kali berhasil masuk, Anda disarankan langsung mengganti kata sandi melalui menu Profil Saya & Keamanan.",
+            "Akun resmi dan kredensial akses pegawai (alamat email @pspk.id atau email pribadi terdaftar dan kata sandi awal) diterbitkan oleh Admin HR atau IT Administrator PSPK. Saat pertama kali berhasil masuk, Anda disarankan langsung mengganti kata sandi melalui menu Profil Saya & Keamanan.",
           tags: ["login", "masuk", "akun", "pertama kali", "sandi", "password"],
         },
         {

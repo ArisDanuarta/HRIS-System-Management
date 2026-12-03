@@ -2,6 +2,7 @@ import React from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile } from "@pspk/auth";
+import { resolveAppUrl } from "@pspk/shared";
 import { getSysmgmtDashboardStats } from "@/server/queries/dashboard.queries";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { ShieldAlert } from "lucide-react";
@@ -40,7 +41,7 @@ export default async function SysmgmtDashboardPage() {
           Administrator PSPK.
         </p>
         <a
-          href={process.env.NEXT_PUBLIC_HRIS_URL || "http://localhost:3001"}
+          href={resolveAppUrl("hris")}
           className="inline-flex items-center gap-2 px-4 py-2 bg-[#102E50] text-white text-xs font-semibold rounded-lg hover:bg-[#1a4473] transition-colors"
         >
           Kembali ke Portal HRIS
