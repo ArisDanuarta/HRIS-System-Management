@@ -92,7 +92,7 @@ export async function sendEmployeeCredentialsEmail(
               Informasi Kredensial Login
             </div>
             <div class="card-row">
-              <span class="card-label">Email Login Kantor</span>
+              <span class="card-label">Email Login Portal</span>
               <span class="card-value">${workEmail}</span>
             </div>
             <div class="card-row">
@@ -282,7 +282,7 @@ export async function sendPasswordChangedConfirmationEmail(
               Rincian Aktivitas Akun
             </div>
             <div class="card-row">
-              <span class="card-label">Email Akun Kantor</span>
+              <span class="card-label">Email Akun Portal</span>
               <span class="card-value">${workEmail}</span>
             </div>
             <div class="card-row">

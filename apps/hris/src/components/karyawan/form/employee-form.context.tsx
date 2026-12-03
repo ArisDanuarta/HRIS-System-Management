@@ -213,6 +213,71 @@ export function useEmployeeForm() {
   return ctx;
 }
 
+const BASIC_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validateEmployeeIdentityEmails(
+  formData: EmployeeFormData,
+  mode: FormMode,
+): ValidationErrorItem[] {
+  const emailErrors: ValidationErrorItem[] = [];
+  const normalizedWork = formData.hasWorkEmail ? normalizeOptionalEmail(formData.workEmail) : null;
+  const normalizedPersonal = normalizeOptionalEmail(formData.personalEmail);
+
+  if (formData.hasWorkEmail) {
+    if (!normalizedWork) {
+      emailErrors.push({
+        field: "workEmail",
+        label: "Email Kantor / Project @pspk.id",
+        message: "Isi alamat email @pspk.id atau hapus centang kepemilikan email @pspk.id.",
+        step: 1,
+        category: "identitas",
+      });
+    } else if (!BASIC_EMAIL_PATTERN.test(normalizedWork) || !isPspkWorkEmail(normalizedWork)) {
+      emailErrors.push({
+        field: "workEmail",
+        label: "Email Kantor / Project @pspk.id",
+        message: "Email kantor wajib menggunakan format valid dengan domain resmi @pspk.id.",
+        step: 1,
+        category: "identitas",
+      });
+    }
+  }
+
+  const requiresPersonal = mode === "create" || !normalizedWork;
+  if (requiresPersonal && !normalizedPersonal) {
+    emailErrors.push({
+      field: "personalEmail",
+      label: "Email Pribadi Aktif",
+      message:
+        mode === "create"
+          ? "Email pribadi aktif wajib diisi."
+          : "Email pribadi aktif wajib diisi jika pegawai tidak memiliki email @pspk.id.",
+      step: 1,
+      category: "identitas",
+    });
+  } else if (normalizedPersonal) {
+    if (!BASIC_EMAIL_PATTERN.test(normalizedPersonal)) {
+      emailErrors.push({
+        field: "personalEmail",
+        label: "Email Pribadi Aktif",
+        message: "Format email pribadi tidak valid.",
+        step: 1,
+        category: "identitas",
+      });
+    } else if (isPspkWorkEmail(normalizedPersonal)) {
+      emailErrors.push({
+        field: "personalEmail",
+        label: "Email Pribadi Aktif",
+        message: "Email pribadi tidak boleh menggunakan domain kantor @pspk.id.",
+        step: 1,
+        category: "identitas",
+      });
+    }
+  }
+
+  return emailErrors;
+}
+
 export function EmployeeFormProvider({
   children,
   props,
@@ -843,71 +908,6 @@ export function EmployeeFormProvider({
   // Validation Engine
   const [errors, setErrors] = useState<ValidationErrorItem[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
-
-const BASIC_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function validateEmployeeIdentityEmails(
-  formData: EmployeeFormData,
-  mode: FormMode,
-): ValidationErrorItem[] {
-  const emailErrors: ValidationErrorItem[] = [];
-  const normalizedWork = formData.hasWorkEmail ? normalizeOptionalEmail(formData.workEmail) : null;
-  const normalizedPersonal = normalizeOptionalEmail(formData.personalEmail);
-
-  if (formData.hasWorkEmail) {
-    if (!normalizedWork) {
-      emailErrors.push({
-        field: "workEmail",
-        label: "Email Kantor / Project @pspk.id",
-        message: "Isi alamat email @pspk.id atau hapus centang kepemilikan email @pspk.id.",
-        step: 1,
-        category: "identitas",
-      });
-    } else if (!BASIC_EMAIL_PATTERN.test(normalizedWork) || !isPspkWorkEmail(normalizedWork)) {
-      emailErrors.push({
-        field: "workEmail",
-        label: "Email Kantor / Project @pspk.id",
-        message: "Email kantor wajib menggunakan format valid dengan domain resmi @pspk.id.",
-        step: 1,
-        category: "identitas",
-      });
-    }
-  }
-
-  const requiresPersonal = mode === "create" || !normalizedWork;
-  if (requiresPersonal && !normalizedPersonal) {
-    emailErrors.push({
-      field: "personalEmail",
-      label: "Email Pribadi Aktif",
-      message:
-        mode === "create"
-          ? "Email pribadi aktif wajib diisi."
-          : "Email pribadi aktif wajib diisi jika pegawai tidak memiliki email @pspk.id.",
-      step: 1,
-      category: "identitas",
-    });
-  } else if (normalizedPersonal) {
-    if (!BASIC_EMAIL_PATTERN.test(normalizedPersonal)) {
-      emailErrors.push({
-        field: "personalEmail",
-        label: "Email Pribadi Aktif",
-        message: "Format email pribadi tidak valid.",
-        step: 1,
-        category: "identitas",
-      });
-    } else if (isPspkWorkEmail(normalizedPersonal)) {
-      emailErrors.push({
-        field: "personalEmail",
-        label: "Email Pribadi Aktif",
-        message: "Email pribadi tidak boleh menggunakan domain kantor @pspk.id.",
-        step: 1,
-        category: "identitas",
-      });
-    }
-  }
-
-  return emailErrors;
-}
 
   const validateStep = useCallback(
     (step: CreateStepNumber): boolean => {
