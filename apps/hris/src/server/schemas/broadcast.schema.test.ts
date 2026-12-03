@@ -119,4 +119,38 @@ describe("broadcast.schema.ts - Validasi Skema Broadcast", () => {
     expect(parsed.customEmployeeIds).toEqual(["emp-1", "emp-2"]);
     expect(parsed.excludedEmployeeIds).toEqual(["emp-3"]);
   });
+
+  it("harus menerima additionalEmails valid, menormalisasi ke huruf kecil, dan memiliki default []", () => {
+    const defaultParsed = sendBroadcastSchema.parse({
+      subject: "Pengumuman Proyek",
+      contentHtml: "<p>Informasi terbaru terkait proyek riset PSPK.</p>",
+    });
+    expect(defaultParsed.additionalEmails).toEqual([]);
+
+    const withAdditional = sendBroadcastSchema.parse({
+      subject: "Pengumuman Proyek Pemantik",
+      contentHtml: "<p>Informasi terbaru terkait koordinasi Pemantik.</p>",
+      additionalEmails: [" Pemantik@PSPK.id "],
+    });
+    expect(withAdditional.additionalEmails).toEqual(["pemantik@pspk.id"]);
+  });
+
+  it("harus menolak additionalEmails dengan format tidak valid atau melebihi 50 alamat", () => {
+    expect(() =>
+      sendBroadcastSchema.parse({
+        subject: "Pengumuman Invalid",
+        contentHtml: "<p>Konten pengumuman yang memadai untuk diuji.</p>",
+        additionalEmails: ["bukan-email-valid"],
+      }),
+    ).toThrow();
+
+    const tooMany = Array.from({ length: 51 }, (_, idx) => `proyek${idx}@pspk.id`);
+    expect(() =>
+      sendBroadcastSchema.parse({
+        subject: "Pengumuman Melebihi Batas",
+        contentHtml: "<p>Konten pengumuman yang memadai untuk diuji.</p>",
+        additionalEmails: tooMany,
+      }),
+    ).toThrow();
+  });
 });
