@@ -230,12 +230,17 @@ export function generateSecureTemporaryPassword(): string {
 }
 
 export async function createEmployee(data: CreateEmployeeInput, actor: ActorContext) {
+  const normalizedWorkEmail = normalizeOptionalEmail(data.workEmail);
+  const normalizedPersonalEmail = normalizeOptionalEmail(data.personalEmail);
+
   // 1. Validation checks
-  const existingEmail = await prisma.employee.findUnique({
-    where: { workEmail: data.workEmail.toLowerCase().trim() },
-  });
-  if (existingEmail) {
-    throw new Error(`Email kantor ${data.workEmail} sudah terdaftar.`);
+  if (normalizedWorkEmail) {
+    const existingEmail = await prisma.employee.findUnique({
+      where: { workEmail: normalizedWorkEmail },
+    });
+    if (existingEmail) {
+      throw new Error(`Email kantor ${data.workEmail} sudah terdaftar.`);
+    }
   }
 
   const existingNip = await prisma.employee.findUnique({
@@ -332,18 +337,22 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
     let assignedRoleName = "Karyawan (Staff)";
 
     // Pembuatan akun pengguna pada skema core jika opsi aktif
-    if (data.createUserAccount) {
+    const loginEmail = resolveEmployeeLoginEmail({
+      workEmail: normalizedWorkEmail,
+      personalEmail: normalizedPersonalEmail,
+    });
+    if (data.createUserAccount && loginEmail) {
       generatedPassword = generateSecureTemporaryPassword();
       const hashedPassword = await hashPassword(generatedPassword);
 
       let existingUser = await tx.user.findUnique({
-        where: { email: data.workEmail.toLowerCase().trim() },
+        where: { email: loginEmail },
       });
 
       if (!existingUser) {
         existingUser = await tx.user.create({
           data: {
-            email: data.workEmail.toLowerCase().trim(),
+            email: loginEmail,
             name: data.fullName.trim(),
             isActive: true,
             emailVerified: true,
@@ -433,8 +442,8 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
         userId: linkedUserId,
         fullName: data.fullName.trim(),
         nickname: data.nickname?.trim() || null,
-        workEmail: data.workEmail.toLowerCase().trim(),
-        personalEmail: data.personalEmail?.toLowerCase().trim() || null,
+        workEmail: normalizedWorkEmail,
+        personalEmail: normalizedPersonalEmail,
         phone: data.phone?.trim() || null,
         birthDate: data.birthDate ? new Date(data.birthDate) : null,
         birthPlace: data.birthPlace?.trim() || null,
@@ -956,8 +965,8 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
       data: {
         fullName: data.fullName.trim(),
         nickname: data.nickname?.trim() || null,
-        workEmail: data.workEmail.toLowerCase().trim(),
-        personalEmail: data.personalEmail?.toLowerCase().trim() || null,
+        workEmail: nextWorkEmail,
+        personalEmail: normalizeOptionalEmail(data.personalEmail),
         phone: data.phone?.trim() || null,
         birthDate: data.birthDate ? new Date(data.birthDate) : null,
         birthPlace: data.birthPlace?.trim() || null,
