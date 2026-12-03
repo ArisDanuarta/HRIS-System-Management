@@ -288,6 +288,7 @@ export interface EmployeeFormData {
   // Step 1: Personal
   fullName: string;
   nickname: string;
+  hasWorkEmail: boolean;
   workEmail: string;
   personalEmail: string;
   phone: string;

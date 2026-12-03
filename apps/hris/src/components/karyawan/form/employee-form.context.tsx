@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { toDateString } from "@pspk/shared";
+import { toDateString, isPspkWorkEmail, normalizeOptionalEmail } from "@pspk/shared";
 import {
   createEmployeeAction,
   updateEmployeeAction,
@@ -265,6 +265,7 @@ export function EmployeeFormProvider({
   const [formData, setFormData] = useState<EmployeeFormData>({
     fullName: initialData?.fullName || "",
     nickname: initialData?.nickname || "",
+    hasWorkEmail: Boolean(initialData?.workEmail?.trim()),
     workEmail: initialData?.workEmail || "",
     personalEmail: initialData?.personalEmail || "",
     phone: initialData?.phone || "",
@@ -368,6 +369,7 @@ export function EmployeeFormProvider({
         [
           "fullName",
           "nickname",
+          "hasWorkEmail",
           "workEmail",
           "personalEmail",
           "phone",

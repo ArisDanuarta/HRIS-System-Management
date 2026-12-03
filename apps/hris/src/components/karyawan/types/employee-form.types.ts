@@ -147,6 +147,7 @@ export interface EmployeeWizardExtendedState {
   motherName: string;
 
   // Kontak
+  hasWorkEmail: boolean;
   workEmail: string;
   personalEmail: string;
   phone: string;
