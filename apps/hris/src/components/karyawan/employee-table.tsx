@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { formatDate } from "@pspk/shared";
+import { formatDate, resolveEmployeeContactEmail, normalizeOptionalEmail } from "@pspk/shared";
 import {
   Eye,
   Edit,
@@ -32,6 +32,7 @@ export interface EmployeeListItem {
   fullName: string;
   nickname: string | null;
   workEmail: string | null;
+  personalEmail?: string | null;
   phone: string | null;
   photoKey: string | null;
   gender?: string | null;
@@ -473,7 +474,17 @@ export function EmployeeTable({
                           >
                             {emp.fullName}
                           </Link>
-                          <span className="text-[11px] text-slate-500 truncate">{emp.workEmail || "-"}</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[11px] text-slate-500 truncate">
+                              {resolveEmployeeContactEmail(emp) || "-"}
+                            </span>
+                            {!normalizeOptionalEmail(emp.workEmail) &&
+                              normalizeOptionalEmail(emp.personalEmail) && (
+                                <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                                  Pribadi
+                                </span>
+                              )}
+                          </div>
                         </div>
                       </div>
                       <StatusBadge status={emp.status} size="sm" />
@@ -605,12 +616,20 @@ export function EmployeeTable({
                               >
                                 {emp.fullName}
                               </Link>
-                              <span
-                                title={emp.workEmail ?? undefined}
-                                className="text-xs text-slate-500 truncate max-w-[220px]"
-                              >
-                                {emp.workEmail || "-"}
-                              </span>
+                              <div className="flex items-center gap-1.5 min-w-0 max-w-[240px]">
+                                <span
+                                  title={resolveEmployeeContactEmail(emp) ?? undefined}
+                                  className="text-xs text-slate-500 truncate"
+                                >
+                                  {resolveEmployeeContactEmail(emp) || "-"}
+                                </span>
+                                {!normalizeOptionalEmail(emp.workEmail) &&
+                                  normalizeOptionalEmail(emp.personalEmail) && (
+                                    <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                                      Pribadi
+                                    </span>
+                                  )}
+                              </div>
                             </div>
                           </div>
                         </td>

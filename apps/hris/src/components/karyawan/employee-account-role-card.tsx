@@ -14,6 +14,7 @@ import {
   Check,
   Plus,
 } from "lucide-react";
+import { normalizeOptionalEmail, resolveEmployeeLoginEmail } from "@pspk/shared";
 import {
   updateEmployeeRolesAction,
   createEmployeeLoginAccountAction,
@@ -63,6 +64,9 @@ export function EmployeeAccountRoleCard({
   // Modal states
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [isCreateAccountModalOpen, setIsCreateAccountModalOpen] = useState(false);
+  const effectiveLoginEmail = resolveEmployeeLoginEmail({ workEmail, personalEmail });
+  const isPersonalFallbackLogin =
+    !normalizeOptionalEmail(workEmail) && Boolean(effectiveLoginEmail);
 
   // System roles list
   const [allRoles, setAllRoles] = useState<RoleOption[]>([]);
@@ -286,9 +290,18 @@ export function EmployeeAccountRoleCard({
 
               <div className="flex flex-col gap-1 mt-1">
                 <span className="text-[11px] text-slate-400 font-medium">
-                  Alamat Surel Kantor (ID Pengguna)
+                  Email Login Portal (ID Pengguna)
                 </span>
-                <span className="font-mono font-bold text-slate-800 text-sm">{user.email}</span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono font-bold text-slate-800 text-sm break-all">
+                    {user.email}
+                  </span>
+                  {isPersonalFallbackLogin && (
+                    <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                      Pribadi
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-col gap-1">
@@ -350,14 +363,21 @@ export function EmployeeAccountRoleCard({
               </p>
             </div>
             {canCreateAccount && (
-              <button
-                type="button"
-                onClick={handleOpenCreateAccountModal}
-                className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#102E50] text-white hover:bg-[#0c233d] text-xs font-bold shadow-xs transition-all cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#F2AF3E]" />
-                <span>Buat Akun Portal Sekarang</span>
-              </button>
+              effectiveLoginEmail ? (
+                <button
+                  type="button"
+                  onClick={handleOpenCreateAccountModal}
+                  className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#102E50] text-white hover:bg-[#0c233d] text-xs font-bold shadow-xs transition-all cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#F2AF3E]" />
+                  <span>Buat Akun Portal Sekarang</span>
+                </button>
+              ) : (
+                <p className="text-[11px] font-medium text-amber-900 bg-white/80 border border-amber-200 rounded-lg px-3 py-2">
+                  Lengkapi minimal Email Pribadi Aktif atau Email @pspk.id pada data pegawai
+                  sebelum membuatkan akun login.
+                </p>
+              )
             )}
           </div>
         )}
@@ -490,13 +510,22 @@ export function EmployeeAccountRoleCard({
             {!createdCredentials ? (
               <div className="flex flex-col gap-4">
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs flex flex-col gap-2">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Email Kerja Portal:</span>
-                    <span className="font-mono font-bold text-slate-800">{workEmail}</span>
+                  <div className="flex justify-between items-center gap-2 flex-wrap">
+                    <span className="text-slate-500">Email Login Portal:</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-mono font-bold text-slate-800 break-all">
+                        {effectiveLoginEmail || "(Belum tersedia)"}
+                      </span>
+                      {isPersonalFallbackLogin && (
+                        <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                          Pribadi
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between items-center gap-2 flex-wrap">
                     <span className="text-slate-500">Email Kirim Kredensial:</span>
-                    <span className="font-medium text-slate-700">
+                    <span className="font-medium text-slate-700 break-all">
                       {personalEmail || "(Belum ada)"}
                     </span>
                   </div>
@@ -553,7 +582,7 @@ export function EmployeeAccountRoleCard({
                   <div className="bg-white p-3.5 rounded-lg border border-emerald-200/80 flex flex-col gap-2 font-mono text-xs">
                     <div>
                       <span className="text-slate-400 block text-[10px] uppercase font-bold font-sans">
-                        Email Kerja Portal
+                        Email Login Portal
                       </span>
                       <span className="font-bold text-slate-800">
                         {createdCredentials.workEmail}

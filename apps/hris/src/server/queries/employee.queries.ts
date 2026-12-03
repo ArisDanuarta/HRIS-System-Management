@@ -64,6 +64,7 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
         { fullName: { contains: q, mode: "insensitive" } },
         { employeeNo: { contains: q, mode: "insensitive" } },
         { workEmail: { contains: q, mode: "insensitive" } },
+        { personalEmail: { contains: q, mode: "insensitive" } },
         { nickname: { contains: q, mode: "insensitive" } },
       ],
     });
@@ -227,6 +228,7 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
       fullName: emp.fullName,
       nickname: emp.nickname,
       workEmail: emp.workEmail,
+      personalEmail: emp.personalEmail,
       phone: emp.phone,
       photoKey: emp.photoKey,
       gender: emp.gender,

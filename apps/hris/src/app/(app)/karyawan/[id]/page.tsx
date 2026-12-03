@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { formatDate, formatRupiah } from "@pspk/shared";
+import { formatDate, formatRupiah, normalizeOptionalEmail, resolveEmployeeContactEmail } from "@pspk/shared";
 import { getSession, getUserProfile } from "@pspk/auth";
 import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
 import type { Metadata } from "next";
@@ -382,13 +382,31 @@ export default async function EmployeeDetailPage({
 
               {/* Quick contact */}
               <div className="w-full border-t border-slate-100 pt-3 flex flex-col gap-1.5 text-left">
-                <a
-                  href={`mailto:${employee.workEmail}`}
-                  className="inline-flex items-center gap-2 text-[11px] text-slate-600 hover:text-[#102E50] transition-colors truncate cursor-pointer"
-                >
-                  <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                  <span className="truncate">{employee.workEmail}</span>
-                </a>
+                {(() => {
+                  const contactEmail = resolveEmployeeContactEmail(employee);
+                  const isPersonalFallback =
+                    !normalizeOptionalEmail(employee.workEmail) &&
+                    Boolean(normalizeOptionalEmail(employee.personalEmail));
+                  return contactEmail ? (
+                    <a
+                      href={`mailto:${contactEmail}`}
+                      className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 hover:text-[#102E50] transition-colors min-w-0 cursor-pointer"
+                    >
+                      <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span className="truncate">{contactEmail}</span>
+                      {isPersonalFallback && (
+                        <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                          Pribadi
+                        </span>
+                      )}
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 text-[11px] text-slate-400">
+                      <Mail className="w-3 h-3 text-slate-300 shrink-0" />
+                      <span>Belum ada email</span>
+                    </span>
+                  );
+                })()}
                 {employee.phone && (
                   <a
                     href={`tel:${employee.phone}`}

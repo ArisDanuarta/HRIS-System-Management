@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SerializedAsset, ActiveEmployeeOption } from "@/server/queries/asset.queries";
-import { resolveEmployeeContactEmail } from "@pspk/shared";
+import { resolveEmployeeContactEmail, normalizeOptionalEmail } from "@pspk/shared";
 import { checkoutAssetAction } from "@/server/actions/asset.actions";
 import {
   X,
@@ -155,9 +155,23 @@ function AssetCheckoutInnerModal({
               )}
             </select>
             {selectedEmployee && (
-              <p className="text-[11px] text-slate-500 mt-1">
-                Posisi: <span className="font-medium text-slate-700">{selectedEmployee.positionTitle}</span> |
-                Email: <span className="font-medium text-slate-700">{resolveEmployeeContactEmail(selectedEmployee) || "-"}</span>
+              <p className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                <span>
+                  Posisi:{" "}
+                  <span className="font-medium text-slate-700">
+                    {selectedEmployee.positionTitle}
+                  </span>{" "}
+                  | Email:{" "}
+                  <span className="font-medium text-slate-700">
+                    {resolveEmployeeContactEmail(selectedEmployee) || "-"}
+                  </span>
+                </span>
+                {!normalizeOptionalEmail(selectedEmployee.workEmail) &&
+                  normalizeOptionalEmail(selectedEmployee.personalEmail) && (
+                    <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                      Pribadi
+                    </span>
+                  )}
               </p>
             )}
           </div>

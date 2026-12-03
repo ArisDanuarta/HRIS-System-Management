@@ -66,6 +66,7 @@ export interface StaffDashboardData {
     nickname?: string | null;
     employeeNo: string;
     workEmail: string | null;
+    personalEmail?: string | null;
     phone?: string | null;
     photoKey?: string | null;
     status: string;
@@ -179,6 +180,7 @@ export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboar
             nickname: true,
             employeeNo: true,
             workEmail: true,
+            personalEmail: true,
             phone: true,
             photoKey: true,
             status: true,
@@ -271,6 +273,7 @@ export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboar
           nickname: employeeInfo.manager.nickname ?? null,
           employeeNo: employeeInfo.manager.employeeNo,
           workEmail: employeeInfo.manager.workEmail,
+          personalEmail: employeeInfo.manager.personalEmail,
           phone: employeeInfo.manager.phone ?? null,
           photoKey: employeeInfo.manager.photoKey ?? null,
           status: employeeInfo.manager.status,

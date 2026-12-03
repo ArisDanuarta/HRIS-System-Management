@@ -28,6 +28,7 @@ export interface UserProfileData {
     fullName: string;
     nickname: string | null;
     workEmail: string | null;
+    personalEmail?: string | null;
     phone: string | null;
     avatarUrl: string | null;
     employmentType: string | null;
@@ -175,6 +176,7 @@ export async function getCurrentUserProfile(
           fullName: user.employee.fullName,
           nickname: user.employee.nickname,
           workEmail: user.employee.workEmail,
+          personalEmail: user.employee.personalEmail,
           phone: user.employee.phone,
           avatarUrl: employeeAvatar || user.image,
           employmentType,

@@ -23,6 +23,7 @@ export interface SerializedAssetAssignment {
     fullName: string;
     nickname: string | null;
     workEmail: string | null;
+    personalEmail?: string | null;
     departmentName: string | null;
     positionTitle: string | null;
   };
@@ -121,6 +122,7 @@ export async function getAssetsDirectory(params?: AssetFilterParams) {
                 fullName: true,
                 nickname: true,
                 workEmail: true,
+                personalEmail: true,
                 currentDepartment: { select: { name: true } },
                 currentPosition: { select: { title: true } },
               },
@@ -149,6 +151,7 @@ export async function getAssetsDirectory(params?: AssetFilterParams) {
             fullName: activeAss.employee.fullName,
             nickname: activeAss.employee.nickname,
             workEmail: activeAss.employee.workEmail,
+            personalEmail: activeAss.employee.personalEmail,
             departmentName: activeAss.employee.currentDepartment?.name ?? null,
             positionTitle: activeAss.employee.currentPosition?.title ?? null,
           },
@@ -204,6 +207,7 @@ export async function getAssetById(id: string): Promise<SerializedAsset | null> 
               fullName: true,
               nickname: true,
               workEmail: true,
+              personalEmail: true,
               currentDepartment: { select: { name: true } },
               currentPosition: { select: { title: true } },
             },
@@ -230,6 +234,7 @@ export async function getAssetById(id: string): Promise<SerializedAsset | null> 
       fullName: ass.employee.fullName,
       nickname: ass.employee.nickname,
       workEmail: ass.employee.workEmail,
+      personalEmail: ass.employee.personalEmail,
       departmentName: ass.employee.currentDepartment?.name ?? null,
       positionTitle: ass.employee.currentPosition?.title ?? null,
     },

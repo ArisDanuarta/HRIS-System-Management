@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   IdCard,
 } from "lucide-react";
+import { normalizeOptionalEmail, resolveEmployeeContactEmail } from "@pspk/shared";
 
 export interface SupervisorInfo {
   id: string;
@@ -21,6 +22,7 @@ export interface SupervisorInfo {
   nickname?: string | null;
   employeeNo: string;
   workEmail: string | null;
+  personalEmail?: string | null;
   phone?: string | null;
   photoKey?: string | null;
   status: string;
@@ -152,53 +154,68 @@ export function SupervisorProfileModal({
               Saluran Komunikasi Resmi
             </h5>
 
-            {/* Email Kerja */}
-            <div className="p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors bg-white flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                  <Mail className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[11px] text-slate-500 font-medium block">
-                    Email Kerja Institusi
-                  </span>
-                  {supervisor.workEmail ? (
-                    <a
-                      href={`mailto:${supervisor.workEmail}`}
-                      className="text-xs sm:text-sm font-semibold text-[#102E50] hover:underline truncate block"
-                      title={supervisor.workEmail}
-                    >
-                      {supervisor.workEmail}
-                    </a>
-                  ) : (
-                    <span className="text-xs sm:text-sm font-semibold text-slate-400 block">-</span>
+            {/* Email Kerja / Kontak */}
+            {(() => {
+              const contactEmail = resolveEmployeeContactEmail(supervisor);
+              const isPersonalFallback =
+                !normalizeOptionalEmail(supervisor.workEmail) &&
+                Boolean(normalizeOptionalEmail(supervisor.personalEmail));
+              return (
+                <div className="p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors bg-white flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-slate-500 font-medium block">
+                          {isPersonalFallback ? "Email Kontak Atasan" : "Email Kerja Institusi"}
+                        </span>
+                        {isPersonalFallback && (
+                          <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                            Pribadi
+                          </span>
+                        )}
+                      </div>
+                      {contactEmail ? (
+                        <a
+                          href={`mailto:${contactEmail}`}
+                          className="text-xs sm:text-sm font-semibold text-[#102E50] hover:underline truncate block"
+                          title={contactEmail}
+                        >
+                          {contactEmail}
+                        </a>
+                      ) : (
+                        <span className="text-xs sm:text-sm font-semibold text-slate-400 block">-</span>
+                      )}
+                    </div>
+                  </div>
+                  {contactEmail && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(contactEmail, "email")}
+                        className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                        title="Salin Email"
+                      >
+                        {copiedField === "email" ? (
+                          <Check className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                      </button>
+                      <a
+                        href={`mailto:${contactEmail}`}
+                        className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#102E50] transition-colors"
+                        title="Kirim Email"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    </div>
                   )}
                 </div>
-              </div>
-              {supervisor.workEmail && (
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(supervisor.workEmail!, "email")}
-                    className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                    title="Salin Email"
-                  >
-                    {copiedField === "email" ? (
-                      <Check className="w-4 h-4 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                  </button>
-                  <a
-                    href={`mailto:${supervisor.workEmail}`}
-                    className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#102E50] transition-colors"
-                    title="Kirim Email"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
-                </div>
-              )}
-            </div>
+              );
+            })()}
 
             {/* Nomor Telepon / WA */}
             <div className="p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors bg-white flex items-center justify-between gap-3">
