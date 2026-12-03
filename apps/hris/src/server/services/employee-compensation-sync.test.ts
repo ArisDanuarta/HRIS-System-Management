@@ -45,10 +45,14 @@ vi.mock("@pspk/db", () => ({
   Prisma: {},
 }));
 
-vi.mock("@pspk/shared", () => ({
-  encryptField: vi.fn((v: string) => `enc:${v}`),
-  decryptField: vi.fn((v: string) => v),
-}));
+vi.mock("@pspk/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@pspk/shared")>();
+  return {
+    ...actual,
+    encryptField: vi.fn((v: string) => `enc:${v}`),
+    decryptField: vi.fn((v: string) => v),
+  };
+});
 
 vi.mock("@pspk/auth", () => ({
   hashPassword: vi.fn(async () => "hashed-pwd"),
