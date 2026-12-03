@@ -18,6 +18,7 @@ import {
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma } from "@pspk/db";
+import { normalizeOptionalEmail } from "@pspk/shared";
 import {
   BROADCAST_CATEGORY_LABELS,
   BroadcastCategory,
@@ -73,7 +74,7 @@ export default async function PengumumanDetailPage({
       recipients: {
         include: {
           employee: {
-            select: { id: true, userId: true, workEmail: true },
+            select: { id: true, userId: true, workEmail: true, personalEmail: true },
           },
         },
       },
@@ -97,15 +98,26 @@ export default async function PengumumanDetailPage({
   // Cek apakah user yang sedang masuk adalah salah satu recipient
   const userEmployee = await prisma.employee.findFirst({
     where: { userId: session.user.id },
-    select: { id: true, workEmail: true },
+    select: { id: true, workEmail: true, personalEmail: true },
   });
 
+  const viewerCandidateEmails = new Set(
+    [
+      normalizeOptionalEmail(userEmployee?.workEmail),
+      normalizeOptionalEmail(userEmployee?.personalEmail),
+      normalizeOptionalEmail(session.user.email),
+    ].filter((email): email is string => Boolean(email)),
+  );
+
   const recipientRecord = broadcast.recipients.find(
-    (r) =>
-      (userEmployee && r.employeeId === userEmployee.id) ||
-      (r.employee?.userId === session.user.id) ||
-      (userEmployee?.workEmail && r.email.toLowerCase() === userEmployee.workEmail.toLowerCase()) ||
-      (session.user.email && r.email.toLowerCase() === session.user.email.toLowerCase()),
+    (r) => {
+      const recipientEmail = normalizeOptionalEmail(r.email);
+      return (
+        (userEmployee && r.employeeId === userEmployee.id) ||
+        r.employee?.userId === session.user.id ||
+        Boolean(recipientEmail && viewerCandidateEmails.has(recipientEmail))
+      );
+    },
   );
 
   const isRecipient = Boolean(recipientRecord);

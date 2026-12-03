@@ -4,6 +4,7 @@ import { prisma, writeAudit, BroadcastStatus } from "@pspk/db";
 import { getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { getStorageProvider } from "@pspk/storage";
+import { normalizeOptionalEmail, resolveEmployeeDeliveryEmail } from "@pspk/shared";
 import {
   SendBroadcastInput,
   SendTestBroadcastInput,
@@ -22,9 +23,54 @@ export type { BroadcastSenderContext };
 export interface RecipientInfo {
   id: string;
   fullName: string;
+  /** Email pengiriman efektif (workEmail atau fallback ke personalEmail). */
   workEmail: string;
+  deliveryEmail: string;
+  emailSource: "WORK" | "PERSONAL";
   userId: string | null;
   departmentName?: string | null;
+}
+
+function normalizeUniqueAdditionalEmails(
+  additionalEmails: string[] | undefined,
+  existingRecipientEmails: Iterable<string>,
+): string[] {
+  if (!additionalEmails || additionalEmails.length === 0) return [];
+  const seen = new Set<string>();
+  for (const existing of existingRecipientEmails) {
+    const norm = normalizeOptionalEmail(existing);
+    if (norm) seen.add(norm);
+  }
+  const uniqueExtras: string[] = [];
+  for (const raw of additionalEmails) {
+    const norm = normalizeOptionalEmail(raw);
+    if (!norm || !hasDeliverableEmail(norm) || seen.has(norm)) continue;
+    seen.add(norm);
+    uniqueExtras.push(norm);
+  }
+  return uniqueExtras;
+}
+
+function buildCombinedRecipientRecords(
+  recipients: RecipientInfo[],
+  uniqueAdditionalEmails: string[],
+) {
+  return [
+    ...recipients.map((r) => ({
+      employeeId: r.id as string | null,
+      email: r.deliveryEmail,
+      recipientName: r.fullName,
+      status: "PENDING" as const,
+      attempts: 0,
+    })),
+    ...uniqueAdditionalEmails.map((email) => ({
+      employeeId: null as string | null,
+      email,
+      recipientName: "Rekan PSPK",
+      status: "PENDING" as const,
+      attempts: 0,
+    })),
+  ];
 }
 
 export interface EnqueueBroadcastResult {
@@ -96,21 +142,28 @@ export async function getBroadcastSenderContext(
     );
   }
 
-  // Cari data profil pegawai pengirim
-  const employee = await prisma.employee.findFirst({
-    where: { userId },
-    select: {
-      id: true,
-      fullName: true,
-      workEmail: true,
-      currentPosition: {
-        select: { title: true, isUnitHead: true },
+  // Cari data profil pegawai pengirim dan fallback akun user
+  const [employee, actorUser] = await Promise.all([
+    prisma.employee.findFirst({
+      where: { userId },
+      select: {
+        id: true,
+        fullName: true,
+        workEmail: true,
+        personalEmail: true,
+        currentPosition: {
+          select: { title: true, isUnitHead: true },
+        },
+        currentDepartment: {
+          select: { id: true, name: true },
+        },
       },
-      currentDepartment: {
-        select: { id: true, name: true },
-      },
-    },
-  });
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, name: true },
+    }),
+  ]);
 
   const employeeTitle =
     employee?.currentPosition?.title ||
@@ -137,10 +190,14 @@ export async function getBroadcastSenderContext(
     ? ["ALL_EMPLOYEES", "DEPARTMENT", "TEAM", "CUSTOM"]
     : ["TEAM"];
 
+  const resolvedSenderDelivery = employee ? resolveEmployeeDeliveryEmail(employee) : null;
+  const effectiveUserEmail =
+    resolvedSenderDelivery?.email ?? normalizeOptionalEmail(actorUser?.email) ?? "";
+
   return {
     userId,
-    userEmail: employee?.workEmail || "",
-    userName: employee?.fullName || "Pengguna PSPK",
+    userEmail: effectiveUserEmail,
+    userName: employee?.fullName || actorUser?.name || "Pengguna PSPK",
     employeeId: employee?.id || null,
     employeeTitle,
     isSuperAdmin,
@@ -199,9 +256,19 @@ export async function getBroadcastRecipients(
     id: string;
     fullName: string;
     workEmail: string | null;
+    personalEmail?: string | null;
     userId: string | null;
     currentDepartment?: { name: string } | null;
   }> = [];
+
+  const recipientSelect = {
+    id: true,
+    fullName: true,
+    workEmail: true,
+    personalEmail: true,
+    userId: true,
+    currentDepartment: { select: { name: true } },
+  } as const;
 
   if (targetScope === "TEAM") {
     if (!senderCtx.employeeId) {
@@ -215,13 +282,7 @@ export async function getBroadcastRecipients(
         managerId: senderCtx.employeeId,
         ...(notInExcluded ? { id: notInExcluded } : {}),
       },
-      select: {
-        id: true,
-        fullName: true,
-        workEmail: true,
-        userId: true,
-        currentDepartment: { select: { name: true } },
-      },
+      select: recipientSelect,
       orderBy: { fullName: "asc" },
     });
   } else if (targetScope === "DEPARTMENT") {
@@ -235,13 +296,7 @@ export async function getBroadcastRecipients(
         currentDepartmentId: { in: effectiveDeptIds },
         ...(notInExcluded ? { id: notInExcluded } : {}),
       },
-      select: {
-        id: true,
-        fullName: true,
-        workEmail: true,
-        userId: true,
-        currentDepartment: { select: { name: true } },
-      },
+      select: recipientSelect,
       orderBy: { fullName: "asc" },
     });
   } else if (targetScope === "CUSTOM") {
@@ -257,13 +312,7 @@ export async function getBroadcastRecipients(
           ...(notInExcluded ? { notIn: excludedIds } : {}),
         },
       },
-      select: {
-        id: true,
-        fullName: true,
-        workEmail: true,
-        userId: true,
-        currentDepartment: { select: { name: true } },
-      },
+      select: recipientSelect,
       orderBy: { fullName: "asc" },
     });
   } else {
@@ -273,29 +322,30 @@ export async function getBroadcastRecipients(
         status: "ACTIVE",
         ...(notInExcluded ? { id: notInExcluded } : {}),
       },
-      select: {
-        id: true,
-        fullName: true,
-        workEmail: true,
-        userId: true,
-        currentDepartment: { select: { name: true } },
-      },
+      select: recipientSelect,
       orderBy: { fullName: "asc" },
     });
   }
 
-  // Filter email valid dan kecualikan pengirim sendiri serta daftar yang dikecualikan
+  // Filter email valid (workEmail atau fallback personalEmail) dan kecualikan pengirim
   return recipients
-    .filter((r) => hasDeliverableEmail(r.workEmail))
     .filter((r) => !senderCtx.employeeId || r.id !== senderCtx.employeeId)
     .filter((r) => !excludedIds.includes(r.id))
-    .map((r) => ({
-      id: r.id,
-      fullName: r.fullName,
-      workEmail: r.workEmail ?? "",
-      userId: r.userId,
-      departmentName: r.currentDepartment?.name || null,
-    }));
+    .flatMap((r) => {
+      const resolved = resolveEmployeeDeliveryEmail(r);
+      if (!resolved.email || !resolved.source || !hasDeliverableEmail(resolved.email)) return [];
+      return [
+        {
+          id: r.id,
+          fullName: r.fullName,
+          workEmail: resolved.email,
+          deliveryEmail: resolved.email,
+          emailSource: resolved.source,
+          userId: r.userId,
+          departmentName: r.currentDepartment?.name || null,
+        } satisfies RecipientInfo,
+      ];
+    });
 }
 
 /**
@@ -785,6 +835,7 @@ export async function enqueueBroadcast(
     targetDepartmentIds = [],
     customEmployeeIds = [],
     excludedEmployeeIds = [],
+    additionalEmails = [],
     sendInApp = true,
     senderPersona = "ORGANIZATION",
     customSenderName,
@@ -886,7 +937,7 @@ export async function enqueueBroadcast(
   const sanitizedContent = sanitizeBroadcastContent(rawContentHtml);
   const plainTextContent = htmlToPlainText(sanitizedContent);
 
-  // 2. Ambil daftar target penerima
+  // 2. Ambil daftar target penerima dan email tambahan (deduplikasi)
   const recipients = await getBroadcastRecipients(
     senderCtx,
     targetScope,
@@ -898,9 +949,17 @@ export async function enqueueBroadcast(
     },
   );
 
-  if (recipients.length === 0) {
+  const uniqueAdditionalEmails = normalizeUniqueAdditionalEmails(
+    additionalEmails,
+    recipients.map((r) => r.deliveryEmail),
+  );
+  const recipientRecords = buildCombinedRecipientRecords(recipients, uniqueAdditionalEmails);
+
+  if (recipientRecords.length === 0) {
     throw new Error(
-      "Tidak ada karyawan aktif yang ditemukan untuk target penerima yang dipilih.",
+      additionalEmails.length > 0
+        ? "Tidak ada karyawan aktif atau alamat email tambahan yang valid untuk target penerima yang dipilih."
+        : "Tidak ada karyawan aktif yang ditemukan untuk target penerima yang dipilih.",
     );
   }
 
@@ -923,7 +982,8 @@ export async function enqueueBroadcast(
       targetDepartmentIds: effectiveDepartmentIds,
       customEmployeeIds,
       excludedEmployeeIds,
-      totalRecipients: recipients.length,
+      additionalEmails: uniqueAdditionalEmails,
+      totalRecipients: recipientRecords.length,
       sentCount: 0,
       failedCount: 0,
       sendInApp,
@@ -935,13 +995,7 @@ export async function enqueueBroadcast(
       ...(!isScheduled
         ? {
             recipients: {
-              create: recipients.map((r) => ({
-                employeeId: r.id,
-                email: r.workEmail,
-                recipientName: r.fullName,
-                status: "PENDING",
-                attempts: 0,
-              })),
+              create: recipientRecords,
             },
           }
         : {}),
@@ -974,12 +1028,13 @@ export async function enqueueBroadcast(
       targetDepartmentIds: effectiveDepartmentIds,
       customEmployeeIdsCount: customEmployeeIds.length,
       excludedEmployeeIdsCount: excludedEmployeeIds.length,
+      additionalEmailsCount: uniqueAdditionalEmails.length,
       attachmentCount: attachmentIds.length,
       senderPersona,
       senderDisplayName: resolvedSender.displayName,
       replyToMode: resolvedSender.replyToMode,
       replyToEmail: resolvedSender.replyToEmail,
-      totalRecipients: recipients.length,
+      totalRecipients: recipientRecords.length,
       sendInApp,
       scheduledAt: scheduledDate ? scheduledDate.toISOString() : null,
     },
@@ -990,12 +1045,12 @@ export async function enqueueBroadcast(
   return {
     success: true,
     broadcastId: broadcast.id,
-    totalRecipients: recipients.length,
+    totalRecipients: recipientRecords.length,
     scheduled: isScheduled,
     scheduledAt: scheduledDate || undefined,
     message: isScheduled
       ? `Pengumuman berhasil dijadwalkan untuk dikirim pada ${scheduledDate?.toLocaleString("id-ID")}.`
-      : `Pengumuman masuk antrean dan sedang diproses ke ${recipients.length} penerima.`,
+      : `Pengumuman masuk antrean dan sedang diproses ke ${recipientRecords.length} penerima.`,
   };
 }
 
@@ -1653,7 +1708,7 @@ export async function resendFailedRecipients(
         where: { status: "FAILED" },
         include: {
           employee: {
-            select: { id: true, status: true, workEmail: true },
+            select: { id: true, status: true, workEmail: true, personalEmail: true },
           },
         },
       },
@@ -1693,7 +1748,13 @@ export async function resendFailedRecipients(
   const invalidIds: string[] = [];
 
   for (const r of failedRecipients) {
-    if (r.employee && r.employee.status === "ACTIVE" && hasDeliverableEmail(r.employee.workEmail)) {
+    const resolvedEmployeeEmail = r.employee ? resolveEmployeeDeliveryEmail(r.employee).email : null;
+    const canDeliverEmployee =
+      r.employee &&
+      r.employee.status === "ACTIVE" &&
+      hasDeliverableEmail(resolvedEmployeeEmail);
+    const canDeliverAdditional = !r.employee && !r.employeeId && hasDeliverableEmail(r.email);
+    if (canDeliverEmployee || canDeliverAdditional) {
       validToRetryIds.push(r.id);
     } else {
       invalidIds.push(r.id);
@@ -1935,7 +1996,13 @@ export async function dispatchScheduledBroadcasts(): Promise<DispatchScheduledRe
       },
     );
 
-    if (recipients.length === 0) {
+    const uniqueAdditionalEmails = normalizeUniqueAdditionalEmails(
+      b.additionalEmails,
+      recipients.map((r) => r.deliveryEmail),
+    );
+    const recipientRecords = buildCombinedRecipientRecords(recipients, uniqueAdditionalEmails);
+
+    if (recipientRecords.length === 0) {
       await prisma.emailBroadcast.update({
         where: { id: b.id },
         data: { status: "FAILED", totalRecipients: 0 },
@@ -1964,19 +2031,15 @@ export async function dispatchScheduledBroadcasts(): Promise<DispatchScheduledRe
 
     // 4. Buat record EmailBroadcastRecipient
     await prisma.emailBroadcastRecipient.createMany({
-      data: recipients.map((r) => ({
+      data: recipientRecords.map((rec) => ({
         broadcastId: b.id,
-        employeeId: r.id,
-        email: r.workEmail,
-        recipientName: r.fullName,
-        status: "PENDING",
-        attempts: 0,
+        ...rec,
       })),
     });
 
     await prisma.emailBroadcast.update({
       where: { id: b.id },
-      data: { totalRecipients: recipients.length },
+      data: { totalRecipients: recipientRecords.length },
     });
 
     // 5. Eksekusi pengiriman antrean
@@ -2106,7 +2169,7 @@ export async function markBroadcastAsRead(
   const [employee, user] = await Promise.all([
     prisma.employee.findFirst({
       where: { userId },
-      select: { id: true, workEmail: true },
+      select: { id: true, workEmail: true, personalEmail: true },
     }),
     prisma.user.findUnique({
       where: { id: userId },
@@ -2114,13 +2177,24 @@ export async function markBroadcastAsRead(
     }),
   ]);
 
+  const candidateEmails = Array.from(
+    new Set(
+      [
+        normalizeOptionalEmail(employee?.workEmail),
+        normalizeOptionalEmail(employee?.personalEmail),
+        normalizeOptionalEmail(user?.email),
+      ].filter((e): e is string => Boolean(e)),
+    ),
+  );
+
   const recipient = await prisma.emailBroadcastRecipient.findFirst({
     where: {
       broadcastId,
       OR: [
         ...(employee ? [{ employeeId: employee.id }] : []),
-        ...(employee?.workEmail ? [{ email: employee.workEmail }] : []),
-        ...(user?.email ? [{ email: user.email }] : []),
+        ...candidateEmails.map((em) => ({
+          email: { equals: em, mode: "insensitive" as const },
+        })),
       ],
     },
   });

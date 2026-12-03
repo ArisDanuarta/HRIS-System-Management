@@ -19,6 +19,7 @@ import {
   deleteBroadcastAttachment,
   dispatchScheduledBroadcasts,
   cancelScheduledBroadcast,
+  markBroadcastAsRead,
 } from "./broadcast-email.service";
 import { sendBroadcastSchema } from "../schemas/broadcast.schema";
 
@@ -58,6 +59,7 @@ vi.mock("@pspk/db", () => ({
       findMany: vi.fn(),
     },
     emailBroadcastRecipient: {
+      findFirst: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
@@ -810,8 +812,14 @@ describe("broadcast-email.service.ts", () => {
         id: "emp-no-email",
         fullName: "Staf Tanpa Email",
         workEmail: "",
+        personalEmail: null,
         currentPosition: { title: "Staf" },
       } as unknown as MockEmployeeFirst);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        id: "user-no-email",
+        email: "",
+        name: "Staf Tanpa Email",
+      } as never);
 
       await expect(
         sendTestBroadcast("user-no-email", {
@@ -1486,6 +1494,343 @@ describe("broadcast-email.service.ts", () => {
           where: { id: "bc-due-unauth" },
           data: { status: "FAILED" },
         });
+      });
+    });
+  });
+
+  describe("Fleksibilitas Email Pegawai & additionalEmails (Task 5)", () => {
+    it("getBroadcastRecipients menyertakan pegawai kontrak tanpa workEmail memakai personalEmail (emailSource: PERSONAL)", async () => {
+      const adminCtx = {
+        userId: "user-admin",
+        userEmail: "hr@pspk.id",
+        userName: "Admin HR",
+        employeeId: "emp-admin",
+        employeeTitle: "HR Lead",
+        isSuperAdmin: false,
+        isAdminHr: true,
+        isManager: false,
+        canSendAll: true,
+        canSendTeam: true,
+        allowedScopes: ["ALL_EMPLOYEES" as const, "DEPARTMENT" as const, "TEAM" as const, "CUSTOM" as const],
+        teamMembersCount: 0,
+      };
+
+      vi.mocked(prisma.employee.findMany).mockResolvedValue([
+        {
+          id: "emp-indhi",
+          fullName: "Indhi Tetap",
+          workEmail: "indhi@pspk.id",
+          personalEmail: "indhi@gmail.com",
+          userId: "user-indhi",
+          currentDepartment: { name: "Riset" },
+        },
+        {
+          id: "emp-kontrak",
+          fullName: "Nadia Kontrak",
+          workEmail: null,
+          personalEmail: "kontrak@gmail.com",
+          userId: "user-kontrak",
+          currentDepartment: { name: "Program" },
+        },
+        {
+          id: "emp-tanpa-email",
+          fullName: "Tanpa Email",
+          workEmail: null,
+          personalEmail: null,
+          userId: null,
+          currentDepartment: null,
+        },
+      ] as unknown as MockEmployeeMany);
+
+      const recipients = await getBroadcastRecipients(adminCtx, "ALL_EMPLOYEES");
+
+      expect(recipients).toHaveLength(2);
+      expect(recipients[0]).toMatchObject({
+        id: "emp-indhi",
+        workEmail: "indhi@pspk.id",
+        deliveryEmail: "indhi@pspk.id",
+        emailSource: "WORK",
+      });
+      expect(recipients[1]).toMatchObject({
+        id: "emp-kontrak",
+        workEmail: "kontrak@gmail.com",
+        deliveryEmail: "kontrak@gmail.com",
+        emailSource: "PERSONAL",
+      });
+    });
+
+    it("getBroadcastSenderContext melakukan fallback userEmail ke personalEmail atau user.email bila tidak punya workEmail", async () => {
+      vi.mocked(getAuthContext).mockResolvedValueOnce({
+        userId: "user-kontrak-mgr",
+        employeeId: "emp-kontrak-mgr",
+        roles: ["manager"],
+        permissions: new Set(["hris.broadcast.send:team"]),
+      });
+      vi.mocked(prisma.employee.findFirst).mockResolvedValueOnce({
+        id: "emp-kontrak-mgr",
+        fullName: "Manajer Kontrak",
+        workEmail: null,
+        personalEmail: "mgr.kontrak@gmail.com",
+        currentPosition: { title: "Lead Proyek", isUnitHead: true },
+        currentDepartment: { id: "dept-1", name: "Riset" },
+      } as unknown as MockEmployeeFirst);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        email: "mgr.kontrak@gmail.com",
+        name: "Manajer Kontrak",
+      } as never);
+      vi.mocked(prisma.employee.count).mockResolvedValueOnce(2);
+
+      const mgrCtx = await getBroadcastSenderContext("user-kontrak-mgr");
+      expect(mgrCtx.userEmail).toBe("mgr.kontrak@gmail.com");
+
+      vi.mocked(getAuthContext).mockResolvedValueOnce({
+        userId: "user-superadmin",
+        employeeId: null,
+        roles: ["super_admin"],
+        permissions: new Set(["hris.broadcast.send:all"]),
+      });
+      vi.mocked(prisma.employee.findFirst).mockResolvedValueOnce(null);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        email: "it@pspk.id",
+        name: "IT Super Admin",
+      } as never);
+
+      const adminCtx = await getBroadcastSenderContext("user-superadmin");
+      expect(adminCtx.userEmail).toBe("it@pspk.id");
+      expect(adminCtx.userName).toBe("IT Super Admin");
+    });
+
+    it("enqueueBroadcast menambahkan additionalEmails unik (misal pemantik@pspk.id) dan mendeduplikasi terhadap penerima pegawai", async () => {
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-hr",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: new Set(["hris.broadcast.send:all"]),
+      });
+      vi.mocked(prisma.employee.findFirst).mockResolvedValue({
+        id: "emp-hr",
+        fullName: "Admin HR",
+        workEmail: "hr@pspk.id",
+        personalEmail: null,
+        currentPosition: { title: "HR Lead", isUnitHead: true },
+        currentDepartment: { id: "dept-hr", name: "People" },
+      } as unknown as MockEmployeeFirst);
+      vi.mocked(prisma.employee.count).mockResolvedValue(1);
+      vi.mocked(prisma.employee.findMany).mockResolvedValue([
+        {
+          id: "emp-indhi",
+          fullName: "Indhi Staff",
+          workEmail: "indhi@pspk.id",
+          personalEmail: "indhi@gmail.com",
+          userId: "user-indhi",
+          currentDepartment: { name: "Riset" },
+        },
+      ] as unknown as MockEmployeeMany);
+      vi.mocked(prisma.emailBroadcast.create).mockResolvedValue({
+        id: "bc-extra-1",
+      } as never);
+
+      const res = await enqueueBroadcast("user-hr", {
+        subject: "Pengumuman Tim & Pemantik",
+        contentHtml: "<p>Informasi koordinasi proyek Pemantik.</p>",
+        targetScope: "ALL_EMPLOYEES",
+        additionalEmails: ["pemantik@pspk.id", "indhi@pspk.id", "PEMANTIK@pspk.id"],
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.totalRecipients).toBe(2);
+      expect(prisma.emailBroadcast.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          totalRecipients: 2,
+          additionalEmails: ["pemantik@pspk.id"],
+          recipients: {
+            create: [
+              expect.objectContaining({
+                employeeId: "emp-indhi",
+                email: "indhi@pspk.id",
+              }),
+              expect.objectContaining({
+                employeeId: null,
+                email: "pemantik@pspk.id",
+              }),
+            ],
+          },
+        }),
+      });
+    });
+
+    it("dispatchScheduledBroadcasts ikut menyertakan additionalEmails yang tersimpan pada broadcast terjadwal", async () => {
+      const pastSchedule = new Date(Date.now() - 10000);
+      vi.mocked(prisma.emailBroadcast.findMany).mockResolvedValue([
+        {
+          id: "bc-sched-extra",
+          subject: "Pengumuman Terjadwal Proyek",
+          senderUserId: "user-hr",
+          targetScope: "ALL_EMPLOYEES",
+          targetDepartmentId: null,
+          targetDepartmentIds: [],
+          customEmployeeIds: [],
+          excludedEmployeeIds: [],
+          additionalEmails: ["pemantik@pspk.id", "staf@pspk.id"],
+          status: "SCHEDULED",
+          scheduledAt: pastSchedule,
+          senderPersona: "ORGANIZATION",
+        },
+      ] as never);
+      vi.mocked(prisma.emailBroadcast.updateMany).mockResolvedValue({ count: 1 });
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-hr",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: new Set(["hris.broadcast.send:all"]),
+      });
+      vi.mocked(prisma.employee.findFirst).mockResolvedValue({
+        id: "emp-hr",
+        fullName: "Admin HR",
+        workEmail: "hr@pspk.id",
+        personalEmail: null,
+        currentPosition: { title: "HR", isUnitHead: true },
+        currentDepartment: { id: "dept-hr", name: "HR" },
+      } as unknown as MockEmployeeFirst);
+      vi.mocked(prisma.employee.count).mockResolvedValue(1);
+      vi.mocked(prisma.employee.findMany).mockResolvedValue([
+        {
+          id: "emp-staf",
+          fullName: "Staf PSPK",
+          workEmail: "staf@pspk.id",
+          personalEmail: null,
+          userId: "user-staf",
+          currentDepartment: { name: "Riset" },
+        },
+      ] as unknown as MockEmployeeMany);
+      vi.mocked(prisma.emailBroadcastRecipient.createMany).mockResolvedValue({ count: 2 });
+      vi.mocked(prisma.emailBroadcast.update).mockResolvedValue({ id: "bc-sched-extra" } as never);
+      vi.mocked(prisma.emailBroadcast.findUnique).mockResolvedValue({
+        id: "bc-sched-extra",
+        subject: "Pengumuman Terjadwal Proyek",
+        contentHtml: "<p>Isi</p>",
+        contentText: "Isi",
+        status: "QUEUED",
+        lockedAt: null,
+        senderName: "PSPK",
+        senderEmail: "no-reply@pspk.id",
+        replyToEmail: "no-reply@pspk.id",
+        sendInApp: false,
+        recipients: [],
+        attachments: [],
+      } as never);
+
+      const res = await dispatchScheduledBroadcasts();
+      expect(res.dispatchedCount).toBe(1);
+      expect(prisma.emailBroadcastRecipient.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            broadcastId: "bc-sched-extra",
+            employeeId: "emp-staf",
+            email: "staf@pspk.id",
+          }),
+          expect.objectContaining({
+            broadcastId: "bc-sched-extra",
+            employeeId: null,
+            email: "pemantik@pspk.id",
+          }),
+        ],
+      });
+    });
+
+    it("resendFailedRecipients mengizinkan retry untuk pegawai dengan personalEmail dan penerima additionalEmails", async () => {
+      vi.mocked(prisma.emailBroadcast.findUnique).mockResolvedValue({
+        id: "bc-retry-flex",
+        status: "PARTIALLY_FAILED",
+        senderUserId: "user-author",
+        senderEmail: "hr@pspk.id",
+        recipients: [
+          {
+            id: "rcpt-personal",
+            status: "FAILED",
+            email: "kontrak@gmail.com",
+            employeeId: "emp-kontrak",
+            employee: {
+              id: "emp-kontrak",
+              status: "ACTIVE",
+              workEmail: null,
+              personalEmail: "kontrak@gmail.com",
+            },
+          },
+          {
+            id: "rcpt-extra",
+            status: "FAILED",
+            email: "pemantik@pspk.id",
+            employeeId: null,
+            employee: null,
+          },
+          {
+            id: "rcpt-no-email",
+            status: "FAILED",
+            email: "",
+            employeeId: "emp-tanpa-email",
+            employee: {
+              id: "emp-tanpa-email",
+              status: "ACTIVE",
+              workEmail: null,
+              personalEmail: null,
+            },
+          },
+        ],
+      } as never);
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-author",
+        employeeId: "emp-author",
+        roles: ["admin_hr"],
+        permissions: new Set(["hris.broadcast.send:all"]),
+      });
+      vi.mocked(prisma.emailBroadcastRecipient.updateMany).mockResolvedValue({ count: 2 });
+      vi.mocked(prisma.emailBroadcast.update).mockResolvedValue({} as never);
+
+      const res = await resendFailedRecipients("user-author", "bc-retry-flex");
+      expect(res.success).toBe(true);
+      expect(res.retriedCount).toBe(2);
+      expect(prisma.emailBroadcastRecipient.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: { in: ["rcpt-no-email"] } },
+        }),
+      );
+    });
+
+    it("markBroadcastAsRead mencocokkan personalEmail milik pegawai maupun session email", async () => {
+      vi.mocked(prisma.emailBroadcast.findUnique).mockResolvedValue({
+        id: "bc-read-personal",
+        subject: "Pengumuman Kontrak",
+      } as never);
+      vi.mocked(prisma.employee.findFirst).mockResolvedValue({
+        id: "emp-kontrak",
+        workEmail: null,
+        personalEmail: "kontrak@gmail.com",
+      } as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        email: "kontrak@gmail.com",
+      } as never);
+      vi.mocked(prisma.emailBroadcastRecipient.findFirst).mockResolvedValue({
+        id: "rcpt-personal-1",
+        broadcastId: "bc-read-personal",
+        email: "kontrak@gmail.com",
+        readAt: null,
+      } as never);
+      vi.mocked(prisma.emailBroadcastRecipient.update).mockResolvedValue({
+        id: "rcpt-personal-1",
+        readAt: new Date("2026-12-03T10:00:00Z"),
+      } as never);
+
+      const res = await markBroadcastAsRead("user-kontrak", "bc-read-personal");
+      expect(res.success).toBe(true);
+      expect(prisma.emailBroadcastRecipient.findFirst).toHaveBeenCalledWith({
+        where: {
+          broadcastId: "bc-read-personal",
+          OR: expect.arrayContaining([
+            { employeeId: "emp-kontrak" },
+            { email: { equals: "kontrak@gmail.com", mode: "insensitive" } },
+          ]),
+        },
       });
     });
   });

@@ -176,8 +176,17 @@ describe("HRIS broadcast.actions.ts", () => {
             id: "emp-2",
             fullName: "Budi Staf",
             workEmail: "budi@pspk.id",
+            personalEmail: null,
             currentDepartmentId: null,
             currentDepartment: null,
+          },
+          {
+            id: "emp-3",
+            fullName: "Nadia Kontrak",
+            workEmail: null,
+            personalEmail: "nadia.kontrak@gmail.com",
+            currentDepartmentId: "dept-2",
+            currentDepartment: { name: "Operasional" },
           },
         ] as never)
         .mockResolvedValueOnce([] as never);
@@ -185,11 +194,16 @@ describe("HRIS broadcast.actions.ts", () => {
       const result = await getBroadcastFormDataAction();
       expect(result.success).toBe(true);
       expect(result.data?.departments).toHaveLength(2);
-      expect(result.data?.employees).toHaveLength(2);
+      expect(result.data?.employees).toHaveLength(3);
       expect(result.data?.employees[0]?.departmentId).toBe("dept-1");
       expect(result.data?.employees[0]?.departmentName).toBe("Riset Kebijakan");
+      expect(result.data?.employees[0]?.deliveryEmail).toBe("ani@pspk.id");
+      expect(result.data?.employees[0]?.emailSource).toBe("WORK");
       expect(result.data?.employees[1]?.departmentId).toBeNull();
       expect(result.data?.employees[1]?.departmentName).toBeNull();
+      expect(result.data?.employees[2]?.workEmail).toBeNull();
+      expect(result.data?.employees[2]?.deliveryEmail).toBe("nadia.kontrak@gmail.com");
+      expect(result.data?.employees[2]?.emailSource).toBe("PERSONAL");
     });
 
     it("harus memuat anggota tim bawahan langsung untuk Manajer", async () => {
@@ -289,6 +303,7 @@ describe("HRIS broadcast.actions.ts", () => {
         subject: "Pengumuman Rapat Bulanan Yayasan",
         contentHtml: "<p>Yth Rekan-rekan sekalian, mohon hadir dalam rapat bulanan.</p>",
         targetScope: "ALL_EMPLOYEES",
+        additionalEmails: ["Pemantik@pspk.id"],
         sendInApp: true,
       });
 
@@ -300,6 +315,7 @@ describe("HRIS broadcast.actions.ts", () => {
         expect.objectContaining({
           subject: "Pengumuman Rapat Bulanan Yayasan",
           targetScope: "ALL_EMPLOYEES",
+          additionalEmails: ["pemantik@pspk.id"],
         }),
         expect.objectContaining({
           ip: "192.168.1.10",

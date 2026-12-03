@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, BroadcastStatus } from "@pspk/db";
+import { resolveEmployeeDeliveryEmail } from "@pspk/shared";
 import {
   sendBroadcastSchema,
   SendBroadcastInput,
@@ -32,6 +33,9 @@ export interface BroadcastFormData {
     id: string;
     fullName: string;
     workEmail: string | null;
+    personalEmail: string | null;
+    deliveryEmail: string | null;
+    emailSource: "WORK" | "PERSONAL" | null;
     departmentId: string | null;
     departmentName: string | null;
   }>;
@@ -39,6 +43,9 @@ export interface BroadcastFormData {
     id: string;
     fullName: string;
     workEmail: string | null;
+    personalEmail: string | null;
+    deliveryEmail: string | null;
+    emailSource: "WORK" | "PERSONAL" | null;
     positionTitle: string | null;
   }>;
 }
@@ -78,28 +85,30 @@ export async function getBroadcastFormDataAction(): Promise<{
           id: true,
           fullName: true,
           workEmail: true,
+          personalEmail: true,
           currentDepartmentId: true,
           currentDepartment: { select: { name: true } },
         },
         orderBy: { fullName: "asc" },
       });
 
-      employees = allActive.map((e) => ({
-        id: e.id,
-        fullName: e.fullName,
-        workEmail: e.workEmail,
-        departmentId: e.currentDepartmentId ?? null,
-        departmentName: e.currentDepartment?.name || null,
-      }));
+      employees = allActive.map((e) => {
+        const resolved = resolveEmployeeDeliveryEmail(e);
+        return {
+          id: e.id,
+          fullName: e.fullName,
+          workEmail: e.workEmail,
+          personalEmail: e.personalEmail,
+          deliveryEmail: resolved?.email ?? null,
+          emailSource: resolved?.source ?? null,
+          departmentId: e.currentDepartmentId ?? null,
+          departmentName: e.currentDepartment?.name || null,
+        };
+      });
     }
 
     // Ambil daftar anggota tim bawahan langsung
-    let teamMembers: Array<{
-      id: string;
-      fullName: string;
-      workEmail: string | null;
-      positionTitle: string | null;
-    }> = [];
+    let teamMembers: BroadcastFormData["teamMembers"] = [];
 
     if (senderCtx.employeeId) {
       const subordinates = await prisma.employee.findMany({
@@ -111,17 +120,24 @@ export async function getBroadcastFormDataAction(): Promise<{
           id: true,
           fullName: true,
           workEmail: true,
+          personalEmail: true,
           currentPosition: { select: { title: true } },
         },
         orderBy: { fullName: "asc" },
       });
 
-      teamMembers = subordinates.map((s) => ({
-        id: s.id,
-        fullName: s.fullName,
-        workEmail: s.workEmail,
-        positionTitle: s.currentPosition?.title || null,
-      }));
+      teamMembers = subordinates.map((s) => {
+        const resolved = resolveEmployeeDeliveryEmail(s);
+        return {
+          id: s.id,
+          fullName: s.fullName,
+          workEmail: s.workEmail,
+          personalEmail: s.personalEmail,
+          deliveryEmail: resolved?.email ?? null,
+          emailSource: resolved?.source ?? null,
+          positionTitle: s.currentPosition?.title || null,
+        };
+      });
     }
 
     return {
