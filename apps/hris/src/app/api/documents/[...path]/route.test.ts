@@ -508,4 +508,60 @@ describe("GET /api/documents/[...path]", () => {
       expect(res.status).toBe(403);
     });
   });
+
+  describe("Akses Aset Branding Payroll (branding/...)", () => {
+    it("menolak akses ke branding/ tanpa sesi (401)", async () => {
+      vi.mocked(getSession).mockResolvedValue(null);
+
+      const req = createRequest("branding/payroll-logo-123.png");
+      const res = await GET(req, {
+        params: Promise.resolve({ path: ["branding", "payroll-logo-123.png"] }),
+      });
+
+      expect(res.status).toBe(401);
+    });
+
+    it("menolak pengguna login tanpa izin slip/payroll mengakses branding/ (403)", async () => {
+      vi.mocked(getSession).mockResolvedValue({
+        user: { id: "user-it", email: "it@pspk.id" },
+      } as unknown as MockSession);
+
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-it",
+        employeeId: null,
+        roles: ["admin_it"],
+        permissions: new Set(["sysmgmt.user.read:all"]),
+      });
+
+      const req = createRequest("branding/payroll-banner-123.png");
+      const res = await GET(req, {
+        params: Promise.resolve({ path: ["branding", "payroll-banner-123.png"] }),
+      });
+
+      expect(res.status).toBe(403);
+    });
+
+    it("mengizinkan pegawai login berhak baca slip sendiri (hris.payslip.read:own) memuat logo dan banner kop (200)", async () => {
+      vi.mocked(getSession).mockResolvedValue({
+        user: { id: "user-staf", email: "staf@pspk.id" },
+      } as unknown as MockSession);
+
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-staf",
+        employeeId: "emp-staf",
+        roles: ["staff"],
+        permissions: new Set(["hris.payslip.read:own"]),
+      });
+
+      for (const asset of ["payroll-logo-123.png", "payroll-banner-123.png"]) {
+        const req = createRequest(`branding/${asset}`);
+        const res = await GET(req, {
+          params: Promise.resolve({ path: ["branding", asset] }),
+        });
+
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Cache-Control")).toContain("private");
+      }
+    });
+  });
 });

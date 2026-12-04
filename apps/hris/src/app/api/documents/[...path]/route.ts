@@ -308,6 +308,15 @@ async function checkDocumentAccess(
     return false;
   }
 
+  // 7. Aset branding payroll (logo dan banner kop surat): wajib login & berhak baca slip/payroll
+  if (key.startsWith("branding/")) {
+    return (
+      can(authCtx, "hris.payslip.read:own") ||
+      can(authCtx, "hris.payroll.read:all") ||
+      can(authCtx, "hris.payroll.manage:all")
+    );
+  }
+
   // Default fallback: tolak jika bukan pemilik atau Super Admin / Admin HR
   return false;
 }
@@ -324,10 +333,9 @@ export async function GET(
       return new Response("Invalid file path", { status: 400 });
     }
 
-    // Avatar foto profil, branding aset payroll, dan gambar broadcast bersifat publik untuk rendering antarmuka UI dan klien email.
+    // Avatar foto profil dan gambar broadcast bersifat publik untuk rendering antarmuka UI dan klien email.
     const isPublicAsset =
       key.startsWith("avatars/") ||
-      key.startsWith("branding/") ||
       key.startsWith("broadcast-images/");
 
     const reqHeaders = await headers();

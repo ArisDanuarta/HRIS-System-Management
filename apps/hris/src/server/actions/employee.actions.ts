@@ -101,6 +101,9 @@ export async function checkEmployeeNoAvailabilityAction(
   currentEmployeeId?: string,
 ) {
   try {
+    const { authCtx } = await getAuthenticatedActor();
+    assertCan(authCtx, "hris.employee.write:all");
+
     const trimmed = employeeNo.trim();
     if (!trimmed || trimmed.length < 3) {
       return { ok: false as const, error: "NIP terlalu pendek (minimal 3 karakter)." };
@@ -108,15 +111,14 @@ export async function checkEmployeeNoAvailabilityAction(
 
     const existing = await prisma.employee.findUnique({
       where: { employeeNo: trimmed },
-      select: { id: true, fullName: true, employeeNo: true },
+      select: { id: true },
     });
 
     if (existing && existing.id !== currentEmployeeId) {
       return {
         ok: true as const,
         available: false,
-        message: `NIP '${trimmed}' sudah digunakan oleh ${existing.fullName}.`,
-        existingName: existing.fullName,
+        message: `NIP '${trimmed}' sudah digunakan oleh pegawai lain.`,
       };
     }
 
@@ -127,7 +129,8 @@ export async function checkEmployeeNoAvailabilityAction(
     };
   } catch (err: unknown) {
     console.error("checkEmployeeNoAvailabilityAction error:", err);
-    return { ok: false as const, error: "Gagal memeriksa ketersediaan NIP." };
+    const msg = err instanceof Error ? err.message : "Gagal memeriksa ketersediaan NIP.";
+    return { ok: false as const, error: msg };
   }
 }
 
