@@ -563,7 +563,7 @@ export default async function EmployeeDetailPage({
                       <Receipt className="w-4.5 h-4.5 text-[#102E50]" />
                       <div>
                         <h3 className="font-bold text-sm text-[#102E50] font-heading">
-                          Struktur Kompensasi & Paket Penggajian
+                          Remunerasi & Paket Penggajian
                         </h3>
                         <p className="text-[11px] text-slate-500">
                           Rincian gaji pokok dan tunjangan bulanan resmi

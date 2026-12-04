@@ -169,11 +169,11 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
 
   return (
     <div className="w-full flex flex-col gap-6 animate-in fade-in duration-200">
-      {/* 4.1 Struktur Kompensasi, Grade, Komponen Dinamis & Simulasi THP */}
+      {/* 4.1 Remunerasi, Grade, Komponen Dinamis & Simulasi THP */}
       {showCompensation && (
         <FormSection
           id="seksi-kompensasi"
-          title="4.1 Struktur Kompensasi, Tunjangan & Simulasi Gaji"
+          title="4.1 Remunerasi, Tunjangan & Simulasi Gaji"
           subtitle="Gaji pokok, grade, tunjangan/potongan dari katalog lembaga, serta estimasi rincian slip gaji"
           icon={Receipt}
           defaultOpen={true}

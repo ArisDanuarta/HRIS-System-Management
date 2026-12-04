@@ -416,7 +416,7 @@ export function ExportProfileModal({
                 />
                 <div className="flex flex-col min-w-0">
                   <span className="font-bold text-slate-800 flex items-center gap-1">
-                    <span>Struktur Kompensasi & Gaji Pokok</span>
+                    <span>Remunerasi & Gaji Pokok</span>
                     <Lock className="w-3 h-3 text-amber-700 shrink-0" />
                   </span>
                   <span className="text-[10.5px] text-slate-500 mt-0.5 leading-snug">

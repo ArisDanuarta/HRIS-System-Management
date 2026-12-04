@@ -919,9 +919,9 @@ export async function generateEmployeeProfilePdf(
   // 9–10. KOMPENSASI & DATA SENSITIF
   // ===========================================================================
   if (options.employment || options.contracts || options.compensation || options.sensitive) {
-    section("Struktur Kompensasi & Pajak Penghasilan (PPh 21)", { follow: 40 });
+    section("Remunerasi & Pajak Penghasilan (PPh 21)", { follow: 40 });
     if (!options.compensation) {
-      notice("INFORMASI STRUKTUR KOMPENSASI DIKUNCI / TIDAK DISERTAKAN DALAM DOKUMEN INI");
+      notice("INFORMASI REMUNERASI DIKUNCI / TIDAK DISERTAKAN DALAM DOKUMEN INI");
     } else {
       const activeContract = employee.contracts?.find((c) => c.status === "ACTIVE") || employee.contracts?.[0];
       const isHourly = activeContract?.wageType === "HOURLY";
