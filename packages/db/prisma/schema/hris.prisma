@@ -515,6 +515,7 @@ model Employee {
   broadcastsSent      EmailBroadcast[]           @relation("SenderBroadcasts")
   broadcastRecipients EmailBroadcastRecipient[]
   sourceCandidate     Candidate?                 @relation("CandidateToEmployee")
+  annualTaxProfiles   EmployeeAnnualTaxProfile[]
 
   @@index([status])
   @@index([managerId])
@@ -918,6 +919,24 @@ model PayrollSetting {
   updatedAt             DateTime @updatedAt        @map("updated_at") @db.Timestamptz(6)
 
   @@map("payroll_settings")
+  @@schema("hris")
+}
+
+model EmployeeAnnualTaxProfile {
+  id                   String     @id @default(uuid())
+  employeeId           String     @map("employee_id")
+  year                 Int
+  initialPtkpStatus    PtkpStatus @map("initial_ptkp_status")
+  requireManualTaxCalc Boolean    @default(false) @map("require_manual_tax_calc")
+  manualTaxReason      String?    @map("manual_tax_reason")
+  createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, year])
+  @@index([year])
+  @@map("employee_annual_tax_profiles")
   @@schema("hris")
 }
 
