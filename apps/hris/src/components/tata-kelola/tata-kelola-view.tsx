@@ -135,6 +135,18 @@ export function TataKelolaView({
   const activeTab = normalizeTab(searchParams.get("tab"));
 
   const handleTabChange = (newTab: TataKelolaTab) => {
+    if (newTab === "payroll-komponen") {
+      router.push("/tata-kelola/payroll?tab=komponen");
+      return;
+    }
+    if (newTab === "payroll-tarif") {
+      router.push("/tata-kelola/payroll?tab=bpjs");
+      return;
+    }
+    if (newTab === "bank-pengirim" || newTab === "kop-dokumen") {
+      router.push("/tata-kelola/payroll?tab=slip-bank");
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", newTab);
     router.push(`?${params.toString()}`);
@@ -324,22 +336,25 @@ export function TataKelolaView({
           </div>
         </div>
 
-        <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200/90 shadow-2xs flex items-center gap-3">
+        <Link
+          href="/tata-kelola/payroll"
+          className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200/90 hover:border-[#102E50]/40 shadow-2xs flex items-center gap-3 transition-colors"
+        >
           <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
             <Receipt className="w-5 h-5 text-purple-700" />
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
-              Pengaturan Penggajian
+              Pusat Payroll & Pajak
             </span>
             <span className="text-sm sm:text-base font-bold text-slate-900 truncate block">
               {salaryComponents.length} Komponen
             </span>
-            <span className="text-[11px] text-slate-500 truncate block" title={payrollSettings.senderBankName}>
-              Bank: {payrollSettings.senderBankName}
+            <span className="text-[11px] text-[#102E50] font-semibold truncate block" title={payrollSettings.senderBankName}>
+              Buka Pengaturan Terpadu →
             </span>
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* 4. Selector Mobile (< lg): Dropdown Khusus Layar Ponsel */}

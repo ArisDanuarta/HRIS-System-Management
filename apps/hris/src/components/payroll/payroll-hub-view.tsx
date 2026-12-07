@@ -756,7 +756,7 @@ export function PayrollHubView({
                       {new Date(item.occurredAt).toLocaleString("id-ID")}
                     </span>
                   </div>
-                  {(item.before || item.after) && (
+                  {(item.before != null || item.after != null) && (
                     <details className="text-[11px] text-slate-600">
                       <summary className="cursor-pointer text-[#102E50] font-semibold">
                         Lihat detail sebelum / sesudah
