@@ -3,7 +3,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { getOrgStructureDetail } from "@/server/queries/employee.queries";
 import { getEmploymentTypes } from "@/server/queries/employment-type.queries";
 import {
@@ -34,14 +35,16 @@ export default async function TataKelolaPage() {
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
+  const authCtx = await getAuthContext(session.user.id);
+  const canAccessTataKelola = Boolean(
+    authCtx &&
+      (can(authCtx, "hris.org.manage:all") ||
+        can(authCtx, "hris.payroll.read:all") ||
+        can(authCtx, "hris.leave.configure:all")),
+  );
 
-  const isSuperAdmin = roleKeys.includes("super_admin");
-  const isAdminHr = roleKeys.includes("admin_hr");
-
-  // Proteksi Hak Akses Tata Kelola: Khusus Admin HR dan Super Admin
-  if (!isSuperAdmin && !isAdminHr) {
+  // Proteksi Hak Akses Tata Kelola berbasis permission RBAC
+  if (!canAccessTataKelola) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto shadow-sm my-12">
         <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-200">

@@ -37,6 +37,13 @@ export default async function AppProtectedLayout({ children }: { children: React
   const canAccessSysmgmt = isSuperAdmin || roleKeys.includes("admin_it");
   const canAccessTalentPool = Boolean(authCtx && can(authCtx, "hris.talent_pool.read:all"));
   const canAccessRecruitment = Boolean(authCtx && can(authCtx, "hris.recruitment.read:all"));
+  const canAccessPayroll = Boolean(authCtx && can(authCtx, "hris.payroll.read:all"));
+  const canAccessTataKelola = Boolean(
+    authCtx &&
+      (can(authCtx, "hris.org.manage:all") ||
+        can(authCtx, "hris.payroll.read:all") ||
+        can(authCtx, "hris.leave.configure:all")),
+  );
 
   const cookieStore = await cookies();
   const previewCookie = cookieStore.get("pspk_role_view")?.value;
@@ -149,6 +156,8 @@ export default async function AppProtectedLayout({ children }: { children: React
       canAccessSysmgmt={canAccessSysmgmt}
       canAccessTalentPool={canAccessTalentPool}
       canAccessRecruitment={canAccessRecruitment}
+      canAccessPayroll={canAccessPayroll}
+      canAccessTataKelola={canAccessTataKelola}
       moduleFlags={moduleFlags}
     >
       {children}

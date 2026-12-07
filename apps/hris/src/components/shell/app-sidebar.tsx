@@ -56,6 +56,8 @@ export interface AppSidebarProps {
   moduleFlags?: ModuleFlags;
   canAccessTalentPool?: boolean;
   canAccessRecruitment?: boolean;
+  canAccessPayroll?: boolean;
+  canAccessTataKelola?: boolean;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
   isMounted?: boolean;
@@ -73,6 +75,8 @@ export function AppSidebar({
   moduleFlags,
   canAccessTalentPool = false,
   canAccessRecruitment = false,
+  canAccessPayroll = true,
+  canAccessTataKelola = true,
   mobileOpen = false,
   onCloseMobile,
   isMounted = true,
@@ -503,13 +507,15 @@ export function AppSidebar({
                   ) : undefined
                 }
               />
-              <NavItem
-                href="/payroll"
-                label="Penggajian"
-                icon={<Receipt className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/payroll")}
-                isCollapsed={isCollapsed}
-              />
+              {canAccessPayroll && (
+                <NavItem
+                  href="/payroll"
+                  label="Penggajian"
+                  icon={<Receipt className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/payroll")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
               {showTimesheet && (
                 <NavItem
                   href="/timesheet/persetujuan"
@@ -542,13 +548,15 @@ export function AppSidebar({
                 isActive={pathname.startsWith("/komunikasi")}
                 isCollapsed={isCollapsed}
               />
-              <NavItem
-                href="/tata-kelola"
-                label="Tata Kelola HR"
-                icon={<SlidersHorizontal className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/tata-kelola")}
-                isCollapsed={isCollapsed}
-              />
+              {canAccessTataKelola && (
+                <NavItem
+                  href="/tata-kelola"
+                  label="Tata Kelola HR"
+                  icon={<SlidersHorizontal className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/tata-kelola")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
             </nav>
 
             {renderPersonalSection(false)}

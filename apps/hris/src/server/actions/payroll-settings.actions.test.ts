@@ -94,6 +94,8 @@ import {
 describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.DATA_ENCRYPTION_KEY =
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     mockGetSession.mockResolvedValue({
       user: { id: "user-hr-1", email: "hr@pspk.id" },
     });
@@ -314,6 +316,8 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.DATA_ENCRYPTION_KEY =
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     mockGetSession.mockResolvedValue({
       user: { id: "user-1", email: "user@pspk.id" },
     });

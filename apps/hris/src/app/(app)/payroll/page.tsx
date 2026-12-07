@@ -2,7 +2,8 @@ import React from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { formatRupiah } from "@pspk/shared";
 import { getPayrollPeriods, getPayrollStats } from "@/server/queries/payroll.queries";
 import { PeriodItem } from "@/components/payroll/payroll-period-table";
@@ -24,14 +25,11 @@ export default async function PayrollPage() {
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
+  const authCtx = await getAuthContext(session.user.id);
+  const canReadPayroll = Boolean(authCtx && can(authCtx, "hris.payroll.read:all"));
 
-  const isSuperAdmin = roleKeys.includes("super_admin");
-  const isAdminHr = roleKeys.includes("admin_hr");
-
-  // Proteksi Akses: Hanya Admin HR dan Super Admin
-  if (!isSuperAdmin && !isAdminHr) {
+  // Proteksi Akses: Berdasarkan permission RBAC hris.payroll.read:all
+  if (!canReadPayroll) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto shadow-sm mt-8">
         <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-200">

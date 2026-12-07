@@ -24,6 +24,8 @@ export interface ShellContainerProps {
   canAccessSysmgmt?: boolean;
   canAccessTalentPool?: boolean;
   canAccessRecruitment?: boolean;
+  canAccessPayroll?: boolean;
+  canAccessTataKelola?: boolean;
   moduleFlags?: ModuleFlags;
   children: React.ReactNode;
 }
@@ -78,6 +80,8 @@ export function ShellContainer({
   canAccessSysmgmt = false,
   canAccessTalentPool = false,
   canAccessRecruitment = false,
+  canAccessPayroll = true,
+  canAccessTataKelola = true,
   moduleFlags,
   children,
 }: ShellContainerProps) {
@@ -144,6 +148,8 @@ export function ShellContainer({
         moduleFlags={moduleFlags}
         canAccessTalentPool={canAccessTalentPool}
         canAccessRecruitment={canAccessRecruitment}
+        canAccessPayroll={canAccessPayroll}
+        canAccessTataKelola={canAccessTataKelola}
         mobileOpen={mobileNavOpen}
         onCloseMobile={handleCloseMobile}
       />
