@@ -160,6 +160,8 @@ export interface EmployeePdfExportOptions {
       remainingDays: number;
     }>;
   };
+  bpjsKesEmployeeRate?: number;
+  bpjsKesSalaryCap?: number | null;
   activeAssets?: Array<{
     assetTag: string;
     name: string;
@@ -319,7 +321,15 @@ interface Col<T> {
 export async function generateEmployeeProfilePdf(
   data: EmployeePdfExportOptions,
 ): Promise<Buffer> {
-  const { employee, actor, options, attendanceData, activeAssets = [] } = data;
+  const {
+    employee,
+    actor,
+    options,
+    attendanceData,
+    activeAssets = [],
+    bpjsKesEmployeeRate = 0.01,
+    bpjsKesSalaryCap = null,
+  } = data;
 
   const doc = new PDFDocument({
     size: "A4",
@@ -932,13 +942,22 @@ export async function generateEmployeeProfilePdf(
       const ptkpInfo = getPtkpExplanation(employee.ptkpStatus);
       const taxMethodInfo = getTaxMethodExplanation(employee.taxMethod);
 
+      const kesBase =
+        bpjsKesSalaryCap && bpjsKesSalaryCap > 0
+          ? Math.min(baseSalary, bpjsKesSalaryCap)
+          : baseSalary;
+      const kesRatePct = Number((bpjsKesEmployeeRate * 100).toFixed(2)).toString();
+
       kvGrid([
         { label: "Gaji Pokok", value: isHourly ? `${formatRupiah(hourlyRate)} / jam` : formatRupiah(baseSalary) },
         { label: "Total Tunjangan", value: formatRupiah(totalAllowances) },
         { label: "Estimasi Bruto", value: formatRupiah(baseSalary + totalAllowances) },
         { label: "Status PTKP & TER", value: `${employee.ptkpStatus || "TK/0"} (${ptkpInfo?.terCategory || "TER A"})` },
         { label: "Metode Pajak", value: `${employee.taxMethod || "GROSS"} (${taxMethodInfo?.badge || "-"})` },
-        { label: "Iuran BPJS Kes (1%)", value: formatRupiah(Math.round(baseSalary * 0.01)) },
+        {
+          label: `Iuran BPJS Kes (${kesRatePct}%)`,
+          value: formatRupiah(Math.round(kesBase * bpjsKesEmployeeRate)),
+        },
       ]);
     }
 

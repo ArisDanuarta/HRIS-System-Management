@@ -591,9 +591,11 @@ export default async function EmployeeDetailPage({
                         ? Number(activeContract.hourlyRate)
                         : null;
                     const allowances = employee.salaryComponents || [];
-                    const appliesBpjs =
-                      activeContract?.employmentTypeMaster?.appliesBpjs ??
-                      activeContract?.type !== "PART_TIME_PROJECT";
+                    const appliesBpjs = activeContract?.employmentTypeMaster
+                      ? activeContract.employmentTypeMaster.appliesBpjs
+                      : activeContract?.type
+                        ? activeContract.type !== "PART_TIME_PROJECT"
+                        : true;
 
                     const simResult = calculateEmployeePayslipPure({
                       year: currentYear,
@@ -628,7 +630,7 @@ export default async function EmployeeDetailPage({
                           effectiveTo: a.effectiveTo ? new Date(a.effectiveTo) : null,
                         })),
                       },
-                      masterComponents: masterSalaryComps,
+                      masterComponents: masterSalaryComps.filter((c) => c.isActive),
                       statutoryRates: statutoryRatesList.map((r) => ({
                         program: r.program,
                         party: r.party,

@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { prisma, writeAudit } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan } from "@pspk/rbac";
@@ -334,13 +335,13 @@ export async function lockPayrollAction(input: { periodId: string }) {
 /**
  * Kembalikan Status Periode Payroll ke Draf Awal (REVERT TO DRAFT)
  */
-export async function revertPayrollAction(input: { periodId: string }) {
+export async function revertPayrollAction(input: { periodId: string; reason: string }) {
   try {
     const actor = await getActorInfo();
 
     assertCan(actor.authCtx, "hris.payroll.manage:all");
 
-    await revertPayrollPeriod(input.periodId);
+    const result = await revertPayrollPeriod(input.periodId, input.reason);
 
     await writeAudit({
       actorUserId: actor.userId,
@@ -349,7 +350,8 @@ export async function revertPayrollAction(input: { periodId: string }) {
       action: "UPDATE",
       entityType: "PayrollPeriod",
       entityId: input.periodId,
-      after: { status: "DRAFT" },
+      before: { status: result.previousStatus },
+      after: { status: "DRAFT", reason: result.reason },
       ip: actor.ip,
       userAgent: actor.userAgent,
     });
@@ -370,42 +372,68 @@ export async function revertPayrollAction(input: { periodId: string }) {
   }
 }
 
+const salaryComponentSchema = z.object({
+  id: z.string().min(1).optional(),
+  code: z
+    .string()
+    .trim()
+    .min(2, "Kode komponen minimal 2 karakter")
+    .max(50, "Kode komponen maksimal 50 karakter"),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nama komponen minimal 2 karakter")
+    .max(120, "Nama komponen maksimal 120 karakter"),
+  type: z.enum(["EARNING", "DEDUCTION"]),
+  calcType: z.enum(["FIXED", "PERCENT_OF_BASE", "MANUAL"]),
+  defaultValue: z.number().min(0, "Nilai default tidak boleh negatif").optional(),
+  category: z
+    .enum([
+      "BASE",
+      "ALLOWANCE_FIXED",
+      "ALLOWANCE_NONFIXED",
+      "EMPLOYER_BENEFIT",
+      "EMPLOYEE_CONTRIBUTION",
+      "TAX",
+      "OTHER",
+    ])
+    .optional(),
+  taxTreatment: z
+    .enum(["TAXABLE_CASH", "TAXABLE_NATURA", "NON_TAXABLE", "PENSION_DEDUCTION"])
+    .optional(),
+  inBpjsBase: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).max(9999).optional(),
+  isActive: z.boolean(),
+});
+
 /**
  * Buat atau Ubah Master Komponen Gaji
  */
-export async function createOrUpdateSalaryComponentAction(input: {
-  id?: string;
-  code: string;
-  name: string;
-  type: "EARNING" | "DEDUCTION";
-  calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL";
-  defaultValue?: number;
-  category?:
-    | "BASE"
-    | "ALLOWANCE_FIXED"
-    | "ALLOWANCE_NONFIXED"
-    | "EMPLOYER_BENEFIT"
-    | "EMPLOYEE_CONTRIBUTION"
-    | "TAX"
-    | "OTHER";
-  taxTreatment?: "TAXABLE_CASH" | "TAXABLE_NATURA" | "NON_TAXABLE" | "PENSION_DEDUCTION";
-  inBpjsBase?: boolean;
-  sortOrder?: number;
-  isActive: boolean;
-}) {
+export async function createOrUpdateSalaryComponentAction(
+  input: z.infer<typeof salaryComponentSchema>,
+) {
   try {
     const actor = await getActorInfo();
 
     assertCan(actor.authCtx, "hris.payroll.manage:all");
 
-    const cleanCode = input.code.trim().toUpperCase();
-    const category = input.category ?? "OTHER";
-    const taxTreatment = input.taxTreatment ?? "TAXABLE_CASH";
-    const inBpjsBase =
-      input.inBpjsBase !== undefined ? input.inBpjsBase : category === "ALLOWANCE_FIXED";
-    const sortOrder = input.sortOrder ?? 100;
+    const parsed = salaryComponentSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Data komponen gaji tidak valid.",
+      };
+    }
 
-    if (!input.id) {
+    const d = parsed.data;
+    const cleanCode = d.code.trim().toUpperCase();
+    const category = d.category ?? "OTHER";
+    const taxTreatment = d.taxTreatment ?? "TAXABLE_CASH";
+    const inBpjsBase =
+      d.inBpjsBase !== undefined ? d.inBpjsBase : category === "ALLOWANCE_FIXED";
+    const sortOrder = d.sortOrder ?? 100;
+
+    if (!d.id) {
       // Create new
       const existing = await prisma.salaryComponent.findUnique({
         where: { code: cleanCode },
@@ -421,15 +449,15 @@ export async function createOrUpdateSalaryComponentAction(input: {
       const created = await prisma.salaryComponent.create({
         data: {
           code: cleanCode,
-          name: input.name.trim(),
-          type: input.type,
-          calcType: input.calcType,
-          defaultValue: input.defaultValue ?? 0,
+          name: d.name.trim(),
+          type: d.type,
+          calcType: d.calcType,
+          defaultValue: d.defaultValue ?? 0,
           category,
           taxTreatment,
           inBpjsBase,
           sortOrder,
-          isActive: input.isActive,
+          isActive: d.isActive,
         },
       });
 
@@ -440,7 +468,18 @@ export async function createOrUpdateSalaryComponentAction(input: {
         action: "CREATE",
         entityType: "SalaryComponent",
         entityId: created.id,
-        after: { code: cleanCode, name: input.name },
+        after: {
+          code: created.code,
+          name: created.name,
+          type: created.type,
+          calcType: created.calcType,
+          defaultValue: Number(created.defaultValue ?? 0),
+          category: created.category,
+          taxTreatment: created.taxTreatment,
+          inBpjsBase: created.inBpjsBase,
+          sortOrder: created.sortOrder,
+          isActive: created.isActive,
+        },
         ip: actor.ip,
         userAgent: actor.userAgent,
       });
@@ -454,18 +493,28 @@ export async function createOrUpdateSalaryComponentAction(input: {
       };
     } else {
       // Update existing
+      const beforeComp = await prisma.salaryComponent.findUnique({
+        where: { id: d.id },
+      });
+      if (!beforeComp) {
+        return {
+          ok: false as const,
+          error: "Komponen gaji tidak ditemukan.",
+        };
+      }
+
       const updated = await prisma.salaryComponent.update({
-        where: { id: input.id },
+        where: { id: d.id },
         data: {
-          name: input.name.trim(),
-          type: input.type,
-          calcType: input.calcType,
-          defaultValue: input.defaultValue ?? 0,
+          name: d.name.trim(),
+          type: d.type,
+          calcType: d.calcType,
+          defaultValue: d.defaultValue ?? 0,
           category,
           taxTreatment,
           inBpjsBase,
           sortOrder,
-          isActive: input.isActive,
+          isActive: d.isActive,
         },
       });
 
@@ -476,7 +525,30 @@ export async function createOrUpdateSalaryComponentAction(input: {
         action: "UPDATE",
         entityType: "SalaryComponent",
         entityId: updated.id,
-        after: { name: updated.name, isActive: updated.isActive },
+        before: {
+          code: beforeComp.code,
+          name: beforeComp.name,
+          type: beforeComp.type,
+          calcType: beforeComp.calcType,
+          defaultValue: Number(beforeComp.defaultValue ?? 0),
+          category: beforeComp.category,
+          taxTreatment: beforeComp.taxTreatment,
+          inBpjsBase: beforeComp.inBpjsBase,
+          sortOrder: beforeComp.sortOrder,
+          isActive: beforeComp.isActive,
+        },
+        after: {
+          code: updated.code,
+          name: updated.name,
+          type: updated.type,
+          calcType: updated.calcType,
+          defaultValue: Number(updated.defaultValue ?? 0),
+          category: updated.category,
+          taxTreatment: updated.taxTreatment,
+          inBpjsBase: updated.inBpjsBase,
+          sortOrder: updated.sortOrder,
+          isActive: updated.isActive,
+        },
         ip: actor.ip,
         userAgent: actor.userAgent,
       });

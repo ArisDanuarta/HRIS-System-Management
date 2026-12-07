@@ -86,9 +86,11 @@ export function buildFormCompensationPreview(params: {
   const year = params.year ?? now.getFullYear();
   const month = params.month ?? Math.min(11, now.getMonth() + 1); // Simulasi bulanan memakai TER Jan–Nov sebagai acuan standar
 
-  const masterInputs: MasterSalaryComponentInput[] = params.masterSalaryComponents.map((c) => ({
-    ...c,
-  }));
+  const masterInputs: MasterSalaryComponentInput[] = params.masterSalaryComponents
+    .filter((c) => c.isActive)
+    .map((c) => ({
+      ...c,
+    }));
 
   const rateInputs: StatutoryRateInput[] = params.statutoryRates.map((r) => ({
     program: r.program,

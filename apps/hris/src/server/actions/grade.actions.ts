@@ -224,6 +224,7 @@ export async function upsertEmployeeSalaryComponentAction(
 export async function deleteEmployeeSalaryComponentAction(id: string, employeeId: string) {
   try {
     const session = await assertPermission("hris.payroll.manage:all");
+    const existing = await prisma.employeeSalaryComponent.findUnique({ where: { id } });
     await prisma.employeeSalaryComponent.delete({ where: { id } });
 
     await writeAudit({
@@ -233,6 +234,16 @@ export async function deleteEmployeeSalaryComponentAction(id: string, employeeId
       action: "DELETE",
       entityType: "EmployeeSalaryComponent",
       entityId: id,
+      before: existing
+        ? {
+            employeeId: existing.employeeId,
+            componentId: existing.componentId,
+            valueType: existing.valueType,
+            amount: Number(existing.amount),
+            effectiveFrom: existing.effectiveFrom.toISOString().slice(0, 10),
+            effectiveTo: existing.effectiveTo ? existing.effectiveTo.toISOString().slice(0, 10) : null,
+          }
+        : undefined,
     });
 
     revalidatePath(`/karyawan/${employeeId}`);
@@ -252,6 +263,10 @@ export async function updateEmployeeGradeOverrideAction(
 ) {
   try {
     const session = await assertPermission("hris.payroll.manage:all");
+    const existing = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { gradeOverrideId: true },
+    });
     await prisma.employee.update({
       where: { id: employeeId },
       data: { gradeOverrideId: gradeOverrideId || null },
@@ -264,6 +279,7 @@ export async function updateEmployeeGradeOverrideAction(
       action: "UPDATE",
       entityType: "Employee",
       entityId: employeeId,
+      before: { gradeOverrideId: existing?.gradeOverrideId ?? null },
       after: { gradeOverrideId: gradeOverrideId || null },
     });
 

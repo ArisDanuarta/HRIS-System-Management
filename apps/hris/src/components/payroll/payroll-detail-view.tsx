@@ -206,6 +206,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
   };
 
   const [showRevertConfirm, setShowRevertConfirm] = useState(false);
+  const [revertReason, setRevertReason] = useState("");
   const isTimesheetBlocked = Boolean(
     period.timesheetValidation &&
     period.timesheetValidation.totalHourlyEmployees > 0 &&
@@ -226,11 +227,12 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
     setActionError(null);
     setActionSuccess(null);
     startTransition(async () => {
-      const res = await revertPayrollAction({ periodId: period.id });
+      const res = await revertPayrollAction({ periodId: period.id, reason: revertReason });
       if (!res.ok) {
         setActionError(res.error);
       } else {
         setShowRevertConfirm(false);
+        setRevertReason("");
         setActionSuccess(res.message);
       }
     });
@@ -1343,10 +1345,26 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
               </span>
             </div>
 
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                Alasan Pengembalian ke Draf <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                value={revertReason}
+                onChange={(e) => setRevertReason(e.target.value)}
+                rows={2}
+                placeholder="Contoh: Koreksi tunjangan atau komponen gaji pegawai sebelum publikasi ulang"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-400"
+              />
+            </div>
+
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setShowRevertConfirm(false)}
+                onClick={() => {
+                  setShowRevertConfirm(false);
+                  setRevertReason("");
+                }}
                 disabled={isPending}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
               >
@@ -1355,8 +1373,8 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
               <button
                 type="button"
                 onClick={handleRevert}
-                disabled={isPending}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                disabled={isPending || revertReason.trim().length < 5}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
                 {isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                 <span>{isPending ? "Memproses…" : "Kembalikan ke Draf"}</span>

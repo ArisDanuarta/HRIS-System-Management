@@ -280,6 +280,20 @@ export async function GET(
       bankAccountRaw,
     };
 
+    const now = new Date();
+    const activeKesRate = compensation
+      ? await prisma.statutoryRate.findFirst({
+          where: {
+            program: "BPJS_KES",
+            party: "EMPLOYEE",
+            effectiveFrom: { lte: now },
+            OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }],
+          },
+          orderBy: { effectiveFrom: "desc" },
+          select: { rate: true, wageCap: true },
+        })
+      : null;
+
     const pdfBuffer = await generateEmployeeProfilePdf({
       employee: pdfEmployee,
       actor: {
@@ -304,6 +318,8 @@ export async function GET(
       },
       attendanceData,
       activeAssets,
+      bpjsKesEmployeeRate: activeKesRate ? Number(activeKesRate.rate) : 0.01,
+      bpjsKesSalaryCap: activeKesRate?.wageCap ? Number(activeKesRate.wageCap) : null,
     });
 
     // Catat Log Audit Forensik
