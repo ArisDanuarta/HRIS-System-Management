@@ -116,6 +116,12 @@ export function PayslipListView({
             potongan yang telah diterbitkan oleh Divisi HR & Keuangan.
           </p>
         </div>
+        <Link
+          href="/panduan-pajak"
+          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#102E50] text-xs font-semibold shadow-2xs transition-colors shrink-0"
+        >
+          <span>Panduan Perhitungan PPh 21</span>
+        </Link>
       </div>
 
       {/* Error Alert (jika ada kegagalan) */}

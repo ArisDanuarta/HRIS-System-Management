@@ -345,6 +345,12 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
 
           {/* Tombol Aksi Siklus */}
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <Link
+              href="/panduan-pajak"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+            >
+              <span>Panduan PPh 21</span>
+            </Link>
             {/* Tombol Dropdown Ekspor Payroll Responsif */}
             {period.status !== "DRAFT" && (
               <div className="relative w-full sm:w-auto" ref={exportDropdownRef}>

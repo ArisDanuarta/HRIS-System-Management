@@ -293,6 +293,13 @@ export function AppSidebar({
           isActive={isNavActive("/slip-gaji")}
           isCollapsed={isCollapsed}
         />
+        <NavItem
+          href="/panduan-pajak"
+          label="Panduan Pajak"
+          icon={<CheckSquare className="w-5 h-5 shrink-0" />}
+          isActive={isNavActive("/panduan-pajak")}
+          isCollapsed={isCollapsed}
+        />
         {isHourlyEmployee && showTimesheet && (
           <NavItem
             href="/timesheet"
