@@ -773,4 +773,93 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
     // PPh setahun = 60 jt x 5% + 3 jt x 15% = 3.000.000 + 450.000 = 3.450.000
     expect(res.pph21Amount).toBe(3_450_000);
   });
+
+  it("GROSS_UP bulanan (Jan–Nov): ALW_TAX konvergen terhadap TER dan taxableGross menyertakan ALW_TAX", () => {
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 3,
+      employee: makeEmployee({
+        appliesBpjs: false,
+        baseSalary: 9_500_000,
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS_UP",
+      }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    const alwTax = res.lines.find((l) => l.code === "ALW_TAX");
+    const pphLine = res.lines.find((l) => l.code === "PPH21");
+
+    expect(alwTax).toBeDefined();
+    expect(pphLine).toBeDefined();
+    expect(alwTax?.amount).toBe(res.pph21Amount);
+    expect(pphLine?.amount).toBe(res.pph21Amount);
+    expect(res.terRate).toBe(0.02);
+    expect(res.taxableGross).toBe(9_500_000 + res.pph21Amount);
+    expect(res.pph21Amount).toBe(Math.round(res.taxableGross * (res.terRate ?? 0)));
+    expect(res.netAmount).toBe(9_500_000);
+  });
+
+  it("GROSS_UP masa pajak terakhir (Desember): ALW_TAX Desember konvergen terhadap Pasal 17 tahunan", () => {
+    const pastSlips = Array.from({ length: 11 }, (_, idx) => {
+      const m = idx + 1;
+      const monthly = calculateEmployeePayslip({
+        year: 2026,
+        month: m,
+        employee: makeEmployee({
+          appliesBpjs: false,
+          baseSalary: 15_000_000,
+          ptkpStatus: "TK_0",
+          taxMethod: "GROSS_UP",
+        }),
+        masterComponents: MASTER_COMPONENTS,
+        statutoryRates: STANDARD_RATES,
+        jkkRiskClass: "VERY_LOW",
+      });
+      return {
+        month: m,
+        kind: "REGULAR" as const,
+        taxableGross: monthly.taxableGross,
+        grossAmount: monthly.grossAmount,
+        pph21Amount: monthly.pph21Amount,
+        lines: monthly.lines.map((l) => ({
+          code: l.code,
+          type: l.type,
+          label: l.label,
+          amount: l.amount,
+        })),
+      };
+    });
+
+    const decRes = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: makeEmployee({
+        appliesBpjs: false,
+        baseSalary: 15_000_000,
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS_UP",
+      }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    const alwTax = decRes.lines.find((l) => l.code === "ALW_TAX");
+    const pphLine = decRes.lines.find((l) => l.code === "PPH21");
+    const taxMeta = (decRes.snapshot as { taxReconciliation?: Record<string, unknown> })
+      .taxReconciliation;
+
+    expect(decRes.pph21Amount).toBeGreaterThan(0);
+    expect(alwTax?.amount).toBe(decRes.pph21Amount);
+    expect(pphLine?.amount).toBe(decRes.pph21Amount);
+    expect(decRes.netAmount).toBe(15_000_000);
+    expect(taxMeta?.pph21Difference).toBe(decRes.pph21Amount);
+    expect(
+      Number(taxMeta?.annualPph21Payable) - Number(taxMeta?.previousPph21Paid),
+    ).toBe(decRes.pph21Amount);
+  });
 });

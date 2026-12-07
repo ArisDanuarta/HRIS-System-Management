@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateAnnualPph21Pasal17,
+  calculateGrossUpAnnualPasal17,
+  calculateGrossUpTer,
   calculateMonthlyPph21Ter,
   calculatePasal17Tax,
   findTerRate,
@@ -251,6 +253,67 @@ describe("PPh 21 Tax Calculation Engine (PP 58/2023 & PMK 168/2023)", () => {
       expect(result.pkp).toBe(0);
       expect(result.annualPph21Payable).toBe(0);
       expect(result.pph21December).toBe(0);
+    });
+  });
+
+  describe("Kalkulasi GROSS_UP Iteratif (TER & Pasal 17)", () => {
+    it("menghitung GROSS_UP TER saat penambahan ALW_TAX menggeser bruto ke lapisan berikutnya hingga konvergen", () => {
+      // TER_A: 8.550.001 - 9.650.000 = 1.75%, > 9.650.000 - 10.050.000 = 2.00%
+      const baseGross = 9_500_000;
+      const res = calculateGrossUpTer(baseGross, "TK_0");
+
+      expect(res.terCategory).toBe("TER_A");
+      expect(res.terRate).toBe(0.02);
+      expect(res.taxableGross).toBe(baseGross + res.allowance);
+      expect(res.pph21).toBe(res.allowance);
+      expect(res.allowance).toBe(
+        Math.round((baseGross + res.allowance) * findTerRate("TER_A", baseGross + res.allowance)),
+      );
+    });
+
+    it("konvergen aman tepat di perbatasan dua lapisan TER tanpa osilasi tak hingga", () => {
+      for (const baseGross of [5_400_000, 5_400_001, 9_650_000, 9_650_001]) {
+        const res = calculateGrossUpTer(baseGross, "TK_0");
+        expect(res.iterations).toBeLessThanOrEqual(100);
+        expect(res.pph21).toBe(res.allowance);
+        expect(res.allowance).toBe(
+          Math.round(
+            (baseGross + res.allowance) * findTerRate("TER_A", baseGross + res.allowance),
+          ),
+        );
+      }
+    });
+
+    it("menghitung GROSS_UP masa pajak terakhir (Pasal 17) hingga ALW_TAX Desember sama dengan pajak terutang", () => {
+      const baseAnnualTaxableGross = 150_000_000;
+      const previousPph21Paid = 3_000_000;
+
+      const res = calculateGrossUpAnnualPasal17({
+        baseAnnualTaxableGross,
+        ptkp: "TK_0",
+        annualPensionDeductions: 3_600_000,
+        monthsWorked: 12,
+        previousPph21Paid,
+      });
+
+      expect(res.decemberTaxAllowance).toBeGreaterThan(0);
+      expect(res.annualTaxableGross).toBe(baseAnnualTaxableGross + res.decemberTaxAllowance);
+      expect(res.pph21December).toBe(res.decemberTaxAllowance);
+      expect(res.annualPph21Payable - res.previousPph21Paid).toBe(res.decemberTaxAllowance);
+      expect(res.iterations).toBeLessThanOrEqual(100);
+    });
+
+    it("menghasilkan ALW_TAX Desember = 0 jika PPh 21 Jan-Nov sudah lebih bayar", () => {
+      const res = calculateGrossUpAnnualPasal17({
+        baseAnnualTaxableGross: 100_000_000,
+        ptkp: "TK_0",
+        annualPensionDeductions: 2_400_000,
+        monthsWorked: 12,
+        previousPph21Paid: 5_000_000,
+      });
+
+      expect(res.decemberTaxAllowance).toBe(0);
+      expect(res.pph21December).toBeLessThan(0);
     });
   });
 });
