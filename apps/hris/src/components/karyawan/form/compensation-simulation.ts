@@ -136,6 +136,7 @@ export function buildFormCompensationPreview(params: {
         baseSalary: params.wageType === "HOURLY" ? 0 : Math.max(0, Number(params.baseSalary) || 0),
         hourlyRate: Math.max(0, Number(params.hourlyRate) || 0),
         totalHours: params.wageType === "HOURLY" ? (params.simulatedHours ?? 0) : 0,
+        effectiveWorkingDays: 20,
         salaryComponents: empComponents,
       },
       masterComponents: masterInputs,

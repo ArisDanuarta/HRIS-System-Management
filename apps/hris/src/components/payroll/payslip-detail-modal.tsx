@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formatRupiah } from "@pspk/shared";
 import {
   FileText,
@@ -11,9 +12,17 @@ import {
   ExternalLink,
   CheckCircle2,
   Printer,
+  CalendarDays,
+  Sliders,
+  Save,
+  RefreshCw,
 } from "lucide-react";
 import { buildPayslipDocumentData } from "@/lib/payslip-document-builder";
 import { PayslipDocument } from "@/components/payslip/payslip-document";
+import {
+  updatePayslipWorkingDaysAction,
+  updatePayslipManualComponentsAction,
+} from "@/server/actions/payroll.actions";
 
 export interface PayslipDetailData {
   id: string;
@@ -33,6 +42,10 @@ export interface PayslipDetailData {
   originalTotalHours?: number | null;
   hoursAdjusted?: boolean;
   hoursAdjustmentNote?: string | null;
+  effectiveWorkingDays?: number | null;
+  originalWorkingDays?: number | null;
+  workingDaysAdjusted?: boolean;
+  workingDaysAdjustmentNote?: string | null;
   timesheetSubmissionId?: string | null;
   hourlyRate?: number | null;
   timesheetKey?: string | null;
@@ -74,6 +87,7 @@ export interface PayslipDetailData {
   };
   lines: {
     id: string;
+    componentId?: string | null;
     code?: string | null;
     label: string;
     type: "EARNING" | "DEDUCTION";
@@ -88,6 +102,13 @@ interface PayslipDetailModalProps {
   periodYear?: number;
   periodMonth?: number;
   periodKind?: "REGULAR" | "THR";
+  periodStatus?: "DRAFT" | "CALCULATED" | "APPROVED" | "PUBLISHED" | "LOCKED";
+  manualComponentOptions?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    type: "EARNING" | "DEDUCTION";
+  }>;
   institutionSettings?: {
     institutionName: string;
     subHeader: string;
@@ -114,10 +135,84 @@ export function PayslipDetailModal({
   periodYear = new Date().getFullYear(),
   periodMonth = new Date().getMonth() + 1,
   periodKind = "REGULAR",
+  periodStatus,
+  manualComponentOptions = [],
   institutionSettings,
   onClose,
 }: PayslipDetailModalProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [editFeedback, setEditFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
+    null,
+  );
+  const [workingDaysInput, setWorkingDaysInput] = useState<string>(
+    String(payslip?.effectiveWorkingDays ?? 0),
+  );
+  const [workingDaysNote, setWorkingDaysNote] = useState<string>(
+    payslip?.workingDaysAdjustmentNote ?? "",
+  );
+  const [manualAmounts, setManualAmounts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!payslip) return;
+    setEditFeedback(null);
+    setWorkingDaysInput(String(payslip.effectiveWorkingDays ?? 0));
+    setWorkingDaysNote(payslip.workingDaysAdjustmentNote ?? "");
+    const initialMap: Record<string, string> = {};
+    for (const opt of manualComponentOptions) {
+      const existingLine = payslip.lines.find(
+        (l) => l.componentId === opt.id || l.code === opt.code,
+      );
+      initialMap[opt.id] = existingLine ? String(existingLine.amount) : "0";
+    }
+    setManualAmounts(initialMap);
+  }, [payslip, manualComponentOptions]);
+
   if (!payslip) return null;
+
+  const canEditPeriodSlip = periodStatus === "DRAFT" || periodStatus === "CALCULATED";
+
+  const handleSaveWorkingDays = () => {
+    const parsedDays = Number(workingDaysInput);
+    if (!Number.isInteger(parsedDays) || parsedDays < 0 || parsedDays > 31) {
+      setEditFeedback({ type: "error", text: "Hari hadir efektif harus bilangan bulat 0–31." });
+      return;
+    }
+    setEditFeedback(null);
+    startTransition(async () => {
+      const res = await updatePayslipWorkingDaysAction({
+        payslipId: payslip.id,
+        effectiveWorkingDays: parsedDays,
+        note: workingDaysNote.trim() || undefined,
+      });
+      if (!res.ok) {
+        setEditFeedback({ type: "error", text: res.error });
+        return;
+      }
+      setEditFeedback({ type: "success", text: res.message });
+      router.refresh();
+    });
+  };
+
+  const handleSaveManualComponents = () => {
+    setEditFeedback(null);
+    const payload: Record<string, number> = {};
+    for (const opt of manualComponentOptions) {
+      payload[opt.id] = Math.max(0, Number(manualAmounts[opt.id] ?? 0) || 0);
+    }
+    startTransition(async () => {
+      const res = await updatePayslipManualComponentsAction({
+        payslipId: payslip.id,
+        amounts: payload,
+      });
+      if (!res.ok) {
+        setEditFeedback({ type: "error", text: res.error });
+        return;
+      }
+      setEditFeedback({ type: "success", text: res.message });
+      router.refresh();
+    });
+  };
 
   const targetPeriodId = periodId || payslip.periodId;
   const docData = buildPayslipDocumentData({
@@ -271,6 +366,112 @@ export function PayslipDetailModal({
                       <span>Unduh Berkas Timesheet</span>
                     </a>
                   ))}
+              </div>
+            </div>
+          )}
+
+          {/* Panel Penyesuaian Periode Berjalan (Hari Hadir & Komponen Manual seperti ALW_COMPENSATION / ALW_BUSINESS_TRIP) */}
+          {canEditPeriodSlip && (
+            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold text-[#102E50]">
+                  <Sliders className="w-4 h-4 text-[#F2AF3E]" />
+                  <span>Penyesuaian Periode Berjalan ({periodStatus})</span>
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  Otomatis menghitung ulang PPh 21 &amp; THP
+                </span>
+              </div>
+
+              {editFeedback && (
+                <div
+                  className={`p-2.5 rounded-lg border text-[11px] ${
+                    editFeedback.type === "success"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-rose-50 border-rose-200 text-rose-800"
+                  }`}
+                >
+                  {editFeedback.text}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Koreksi Hari Hadir Efektif */}
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                    <CalendarDays className="w-3.5 h-3.5 text-[#102E50]" />
+                    <span>Hari Hadir Efektif (Tunjangan Harian)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={31}
+                      value={workingDaysInput}
+                      onChange={(e) => setWorkingDaysInput(e.target.value)}
+                      className="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={workingDaysNote}
+                      onChange={(e) => setWorkingDaysNote(e.target.value)}
+                      placeholder="Catatan koreksi (opsional)"
+                      className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={handleSaveWorkingDays}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#102E50] text-white font-semibold hover:bg-[#0c233d] disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      {isPending ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                      <span>Simpan</span>
+                    </button>
+                  </div>
+                  <div className="text-[10.5px] text-slate-500">
+                    Presensi otomatis cut-off (tgl 21–20):{" "}
+                    <strong>{payslip.originalWorkingDays ?? payslip.effectiveWorkingDays ?? 0} hari</strong>
+                    {payslip.workingDaysAdjusted && " • Sudah disesuaikan manual"}
+                  </div>
+                </div>
+
+                {/* Input Komponen Manual Periode (ALW_COMPENSATION, ALW_BUSINESS_TRIP, dll) */}
+                {manualComponentOptions.length > 0 && (
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800">
+                        Input Manual Periode (Kompensasi / Perjalanan Dinas)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={handleSaveManualComponents}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#102E50] text-white font-semibold hover:bg-[#0c233d] disabled:opacity-50 cursor-pointer"
+                      >
+                        {isPending ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                        <span>Simpan Nominal</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
+                      {manualComponentOptions.map((opt) => (
+                        <div key={opt.id} className="space-y-0.5">
+                          <label className="block text-[10.5px] font-medium text-slate-600 truncate">
+                            {opt.name} ({opt.type === "EARNING" ? "+" : "-"})
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={manualAmounts[opt.id] ?? "0"}
+                            onChange={(e) =>
+                              setManualAmounts((prev) => ({ ...prev, [opt.id]: e.target.value }))
+                            }
+                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
