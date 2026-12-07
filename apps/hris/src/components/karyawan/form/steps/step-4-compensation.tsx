@@ -45,6 +45,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
     jkkRiskClass,
     dynamicSalaryComponents,
     setPinnedComponentAmount,
+    resetPinnedComponentToTemplate,
     addDynamicSalaryComponentRow,
     updateDynamicSalaryComponentRow,
     removeDynamicSalaryComponentRow,
@@ -303,37 +304,75 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                   matchingRows.length > 1 ||
                   firstRow?.valueType === "PERCENT" ||
                   Boolean(firstRow?.effectiveTo);
+                const hasOverride = Boolean(firstRow && firstRow.amount !== "");
+                const baseNum = Number(formData.baseSalary) || 0;
+                const templateAmount =
+                  formData.wageType === "HOURLY"
+                    ? 0
+                    : comp.calcType === "PERCENT_OF_BASE"
+                      ? Math.round((baseNum * comp.defaultValue) / 100)
+                      : comp.calcType === "FIXED"
+                        ? Math.round(comp.defaultValue)
+                        : 0;
 
                 return (
                   <div key={comp.id} className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center justify-between gap-1 flex-wrap">
                       <label htmlFor={`comp-${comp.id}`} className="font-bold text-slate-700 truncate">
                         {comp.name} (Rp)
                       </label>
-                      {comp.inBpjsBase && (
-                        <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-                          Dasar BPJS
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded border ${
+                            hasOverride
+                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
+                          }`}
+                        >
+                          {hasOverride ? "Penyesuaian Khusus" : "Mengikuti Template"}
                         </span>
-                      )}
+                        {comp.inBpjsBase && (
+                          <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                            Dasar BPJS
+                          </span>
+                        )}
+                      </div>
                     </div>
                     {isComplexInExtraList ? (
                       <div className="h-10 px-3 rounded-lg border border-amber-200 bg-amber-50 flex items-center text-[11px] font-medium text-amber-800">
                         Diatur di daftar komponen dinamis di bawah
                       </div>
                     ) : (
-                      <input
-                        id={`comp-${comp.id}`}
-                        type="number"
-                        min={0}
-                        value={firstRow?.amount ?? ""}
-                        onChange={(e) => setPinnedComponentAmount(comp.id, e.target.value)}
-                        placeholder={
-                          comp.defaultValue > 0
-                            ? `Default Master: ${formatRupiah(comp.defaultValue)}`
-                            : "0"
-                        }
-                        className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-                      />
+                      <>
+                        <input
+                          id={`comp-${comp.id}`}
+                          type="number"
+                          min={0}
+                          value={firstRow?.amount ?? ""}
+                          onChange={(e) => setPinnedComponentAmount(comp.id, e.target.value)}
+                          placeholder={
+                            templateAmount > 0
+                              ? `Template: ${formatRupiah(templateAmount)}`
+                              : "0"
+                          }
+                          className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                        />
+                        {hasOverride ? (
+                          <button
+                            type="button"
+                            onClick={() => resetPinnedComponentToTemplate(comp.id)}
+                            className="text-[10.5px] font-semibold text-rose-600 hover:underline w-fit cursor-pointer"
+                          >
+                            Kembalikan ke Template ({formatRupiah(templateAmount)})
+                          </button>
+                        ) : (
+                          templateAmount > 0 && (
+                            <span className="text-[10.5px] text-slate-500">
+                              Nilai bawaan template: <strong className="font-mono">{formatRupiah(templateAmount)}</strong>
+                            </span>
+                          )
+                        )}
+                      </>
                     )}
                   </div>
                 );
@@ -353,7 +392,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Link
-                    href="/tata-kelola?tab=payroll-komponen"
+                    href="/tata-kelola/payroll?tab=komponen"
                     target="_blank"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:text-[#102E50] hover:bg-slate-50"
                   >

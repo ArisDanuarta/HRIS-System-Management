@@ -164,6 +164,7 @@ interface EmployeeFormContextType {
   // Dynamic employee salary components synced across Step4, Step5 & Detail Pegawai
   dynamicSalaryComponents: DynamicSalaryComponentRow[];
   setPinnedComponentAmount: (componentId: string, amount: string, note?: string) => void;
+  resetPinnedComponentToTemplate: (componentId: string) => void;
   addDynamicSalaryComponentRow: (row: DynamicSalaryComponentRow) => void;
   updateDynamicSalaryComponentRow: (
     index: number,
@@ -533,8 +534,11 @@ export function EmployeeFormProvider({
     (componentId: string, amountStr: string, noteVal?: string) => {
       markDirty("kompensasi");
       setDynamicSalaryComponents((prev) => {
+        if (amountStr === "") {
+          return prev.filter((r) => r.componentId !== componentId);
+        }
         const idx = prev.findIndex((r) => r.componentId === componentId);
-        const parsedAmount = amountStr === "" ? "" : Number(amountStr);
+        const parsedAmount = Number(amountStr);
         if (idx >= 0) {
           const next = [...prev];
           const existing = next[idx]!;
@@ -560,6 +564,14 @@ export function EmployeeFormProvider({
       });
     },
     [formData.contractStartDate, markDirty],
+  );
+
+  const resetPinnedComponentToTemplate = useCallback(
+    (componentId: string) => {
+      markDirty("kompensasi");
+      setDynamicSalaryComponents((prev) => prev.filter((r) => r.componentId !== componentId));
+    },
+    [markDirty],
   );
 
   const addDynamicSalaryComponentRow = useCallback(
@@ -1864,6 +1876,7 @@ export function EmployeeFormProvider({
 
         dynamicSalaryComponents,
         setPinnedComponentAmount,
+        resetPinnedComponentToTemplate,
         addDynamicSalaryComponentRow,
         updateDynamicSalaryComponentRow,
         removeDynamicSalaryComponentRow,
