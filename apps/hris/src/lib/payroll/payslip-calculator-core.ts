@@ -45,6 +45,7 @@ export interface EmployeeSalaryComponentInput {
 }
 
 export interface StatutoryRateInput {
+  id?: string;
   program: StatutoryProgram;
   party: StatutoryParty;
   riskClass: JkkRiskClass | null;
@@ -233,7 +234,7 @@ function resolveActiveStatutoryRate(
   periodStart: Date,
   periodEnd: Date,
   riskClass?: JkkRiskClass,
-): { rate: number; wageCap: number | null } | null {
+): { id: string | null; rate: number; wageCap: number | null; effectiveFrom: string } | null {
   const candidates = rates
     .filter((r) => {
       if (r.program !== program || r.party !== party) return false;
@@ -246,8 +247,10 @@ function resolveActiveStatutoryRate(
   if (!best) return null;
 
   return {
+    id: best.id ?? null,
     rate: Number(best.rate),
     wageCap: best.wageCap !== null && best.wageCap !== undefined ? Number(best.wageCap) : null,
+    effectiveFrom: best.effectiveFrom.toISOString().slice(0, 10),
   };
 }
 
@@ -409,6 +412,15 @@ export function calculateEmployeePayslipPure(params: {
   let employeeKes = 0;
   let employeeJht = 0;
   let employeeJp = 0;
+  const statutoryRatesUsed: Array<{
+    id: string | null;
+    program: StatutoryProgram;
+    party: StatutoryParty;
+    riskClass: JkkRiskClass | null;
+    rate: number;
+    wageCap: number | null;
+    effectiveFrom: string;
+  }> = [];
 
   if (employee.appliesBpjs && bpjsBaseWage > 0) {
     const compBySlot = new Map<string, MasterSalaryComponentInput>();
@@ -473,6 +485,33 @@ export function calculateEmployeePayslipPure(params: {
       "EMPLOYER",
       periodStart,
       periodEnd,
+    );
+
+    const missingPrograms: string[] = [];
+    if (!kesErRate) missingPrograms.push("BPJS_KES (EMPLOYER)");
+    if (!kesEeRate) missingPrograms.push("BPJS_KES (EMPLOYEE)");
+    if (!jhtErRate) missingPrograms.push("JHT (EMPLOYER)");
+    if (!jhtEeRate) missingPrograms.push("JHT (EMPLOYEE)");
+    if (!jpErRate) missingPrograms.push("JP (EMPLOYER)");
+    if (!jpEeRate) missingPrograms.push("JP (EMPLOYEE)");
+    if (!jkkErRate) missingPrograms.push(`JKK (EMPLOYER - ${jkkRiskClass})`);
+    if (!jkmErRate) missingPrograms.push("JKM (EMPLOYER)");
+
+    if (missingPrograms.length > 0) {
+      throw new Error(
+        `Tarif BPJS aktif tidak lengkap untuk periode ${year}-${String(month).padStart(2, "0")}: ${missingPrograms.join(", ")}. Lengkapi tarif regulasi sebelum menjalankan kalkulasi.`,
+      );
+    }
+
+    statutoryRatesUsed.push(
+      { program: "BPJS_KES", party: "EMPLOYER", riskClass: null, ...kesErRate! },
+      { program: "BPJS_KES", party: "EMPLOYEE", riskClass: null, ...kesEeRate! },
+      { program: "JHT", party: "EMPLOYER", riskClass: null, ...jhtErRate! },
+      { program: "JHT", party: "EMPLOYEE", riskClass: null, ...jhtEeRate! },
+      { program: "JP", party: "EMPLOYER", riskClass: null, ...jpErRate! },
+      { program: "JP", party: "EMPLOYEE", riskClass: null, ...jpEeRate! },
+      { program: "JKK", party: "EMPLOYER", riskClass: jkkRiskClass, ...jkkErRate! },
+      { program: "JKM", party: "EMPLOYER", riskClass: null, ...jkmErRate! },
     );
 
     employerJkk = computeBpjsContribution(bpjsBaseWage, jkkErRate);
@@ -875,6 +914,14 @@ export function calculateEmployeePayslipPure(params: {
       initialPtkpStatus: employee.ptkpStatus,
       requireManualTaxCalc: Boolean(employee.requireManualTaxCalc),
     },
+    statutoryRatesUsed,
+    componentsUsed: lines.map((l) => ({
+      componentId: l.componentId,
+      code: l.code,
+      label: l.label,
+      type: l.type,
+      amount: l.amount,
+    })),
     ...(taxReconciliation ? { taxReconciliation } : {}),
   };
 

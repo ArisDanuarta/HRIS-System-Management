@@ -159,8 +159,10 @@ export async function calculatePeriodPayroll(
     throw new Error("Periode penggajian tidak ditemukan.");
   }
 
-  if (period.status === "LOCKED") {
-    throw new Error("Periode penggajian telah dikunci (LOCKED) dan tidak dapat dihitung ulang.");
+  if (period.status === "PUBLISHED" || period.status === "LOCKED") {
+    throw new Error(
+      `Periode penggajian berstatus ${period.status} tidak dapat dihitung ulang. Kembalikan ke Draf terlebih dahulu jika perlu perubahan.`,
+    );
   }
 
   const periodStart = new Date(Date.UTC(period.year, period.month - 1, 1));
@@ -788,7 +790,12 @@ export async function lockPeriodPayroll(periodId: string) {
 /**
  * Kembalikan Status Periode Payroll ke Draf Awal (REVERT TO DRAFT)
  */
-export async function revertPayrollPeriod(periodId: string) {
+export async function revertPayrollPeriod(periodId: string, reason: string) {
+  const trimmedReason = reason?.trim() || "";
+  if (trimmedReason.length < 5) {
+    throw new Error("Alasan pembatalan status periode (minimal 5 karakter) wajib diisi.");
+  }
+
   const period = await prisma.payrollPeriod.findUnique({
     where: { id: periodId },
   });
@@ -817,7 +824,7 @@ export async function revertPayrollPeriod(periodId: string) {
     }),
   ]);
 
-  return { ok: true };
+  return { ok: true, previousStatus: period.status, reason: trimmedReason };
 }
 
 /**
@@ -973,8 +980,10 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     throw new Error("Slip gaji tidak ditemukan.");
   }
 
-  if (payslip.period.status === "LOCKED") {
-    throw new Error("Periode penggajian telah dikunci permanen (LOCKED) dan tidak dapat diubah.");
+  if (payslip.period.status === "PUBLISHED" || payslip.period.status === "LOCKED") {
+    throw new Error(
+      `Periode penggajian berstatus ${payslip.period.status} tidak dapat diubah jam kerjanya.`,
+    );
   }
 
   if (input.totalHours < 0) {

@@ -158,16 +158,30 @@ export async function updatePayrollSettingsAction(
       before: currentSetting
         ? {
             institutionName: currentSetting.institutionName,
+            subHeader: currentSetting.subHeader,
+            addressLine: currentSetting.addressLine,
             borderStyle: currentSetting.borderStyle,
+            disclaimerText: currentSetting.disclaimerText,
             senderBankName: currentSetting.senderBankName,
             senderAccountName: currentSetting.senderAccountName,
+            payrollTransferNote: currentSetting.payrollTransferNote,
+            jkkRiskClass: currentSetting.jkkRiskClass,
+            showBankInfo: currentSetting.showBankInfo,
+            hasCustomLogo: Boolean(currentSetting.logoKey),
+            hasCustomBanner: Boolean(currentSetting.headerBannerKey),
           }
         : undefined,
       after: {
         institutionName: data.institutionName,
+        subHeader: data.subHeader,
+        addressLine: data.addressLine || null,
         borderStyle: data.borderStyle,
+        disclaimerText: data.disclaimerText,
         senderBankName: data.senderBankName,
         senderAccountName: data.senderAccountName,
+        payrollTransferNote: data.payrollTransferNote,
+        jkkRiskClass: data.jkkRiskClass ?? "VERY_LOW",
+        showBankInfo: data.showBankInfo ?? true,
         hasCustomLogo: Boolean(data.logoKey),
         hasCustomBanner: Boolean(data.headerBannerKey),
       },
@@ -198,7 +212,7 @@ export async function uploadPayrollBrandingAction(
   formData: FormData,
 ): Promise<{ ok: boolean; key?: string; url?: string; error?: string }> {
   try {
-    await assertPayrollPermission("hris.payroll.manage:all");
+    const { session } = await assertPayrollPermission("hris.payroll.manage:all");
 
     const file = formData.get("file") as File | null;
     const target = (formData.get("target") as string) || "logo";
@@ -235,6 +249,16 @@ export async function uploadPayrollBrandingAction(
     });
 
     const fileUrl = `/api/documents/${key}`;
+
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "UPDATE",
+      entityType: "PayrollBranding",
+      entityId: target,
+      after: { target, key, mimeType: file.type, size: file.size },
+    });
 
     return {
       ok: true,
@@ -277,6 +301,26 @@ export async function deletePayrollBrandingAction(
           ...dataToUpdate,
           updatedByUserId: session.user.id,
         },
+      });
+
+      const beforeKey =
+        target === "logo"
+          ? current.logoKey
+          : target === "banner"
+            ? current.headerBannerKey
+            : target === "signature"
+              ? current.signatureKey
+              : current.stampKey;
+
+      await writeAudit({
+        actorUserId: session.user.id,
+        actorEmail: session.user.email,
+        app: "hris",
+        action: "DELETE",
+        entityType: "PayrollBranding",
+        entityId: target,
+        before: { target, key: beforeKey ?? null },
+        after: { target, key: null },
       });
 
       revalidatePath("/tata-kelola");
@@ -339,6 +383,12 @@ function normalizeStatutoryRateInput(
   d: z.infer<typeof statutoryRateBaseSchema>,
 ): { ok: true; data: NormalizedRatePayload } | { ok: false; error: string } {
   const effectiveFromDate = new Date(`${d.effectiveFrom}T00:00:00.000Z`);
+  if (Number.isNaN(effectiveFromDate.getTime()) || effectiveFromDate.getUTCDate() !== 1) {
+    return {
+      ok: false,
+      error: "Tanggal mulai berlaku (effectiveFrom) wajib menggunakan tanggal 1 setiap bulan.",
+    };
+  }
   const effectiveToStr = d.effectiveTo?.trim() || null;
   const effectiveToDate = effectiveToStr ? new Date(`${effectiveToStr}T00:00:00.000Z`) : null;
 
@@ -412,6 +462,113 @@ function revalidatePayrollRatePaths() {
   revalidatePath("/karyawan/baru");
 }
 
+async function findLastPeriodUsingStatutoryRate(rate: {
+  id: string;
+  program: string;
+  party: string;
+  riskClass: string | null;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+}): Promise<{ year: number; month: number } | null> {
+  if (!prisma.payslip?.findMany) {
+    return null;
+  }
+
+  const payslips = await prisma.payslip.findMany({
+    select: {
+      snapshot: true,
+      period: {
+        select: {
+          year: true,
+          month: true,
+        },
+      },
+    },
+  });
+
+  let latest: { year: number; month: number } | null = null;
+  const rateStart = rate.effectiveFrom.getTime();
+  const rateEnd = rate.effectiveTo ? rate.effectiveTo.getTime() : Number.POSITIVE_INFINITY;
+
+  for (const slip of payslips) {
+    const period = slip.period;
+    if (!period) continue;
+
+    const snap = (slip.snapshot as Record<string, unknown> | null) ?? null;
+    const usedRates = Array.isArray(snap?.statutoryRatesUsed)
+      ? (snap.statutoryRatesUsed as Array<{ id?: string | null }>)
+      : null;
+
+    let matched = false;
+    if (usedRates) {
+      matched = usedRates.some((u) => u.id === rate.id);
+    } else {
+      const meta = (snap?.calculationMeta as Record<string, unknown> | undefined) ?? undefined;
+      if (meta?.appliesBpjs !== false) {
+        const periodStart = Date.UTC(period.year, period.month - 1, 1);
+        const periodEnd = Date.UTC(period.year, period.month, 0, 23, 59, 59, 999);
+        const overlaps = rateStart <= periodEnd && periodStart <= rateEnd;
+        if (overlaps) {
+          matched =
+            rate.program !== "JKK" ||
+            !meta?.jkkRiskClass ||
+            meta.jkkRiskClass === rate.riskClass;
+        }
+      }
+    }
+
+    if (matched) {
+      if (
+        !latest ||
+        period.year > latest.year ||
+        (period.year === latest.year && period.month > latest.month)
+      ) {
+        latest = { year: period.year, month: period.month };
+      }
+    }
+  }
+
+  return latest;
+}
+
+async function hasOverlappingStatutoryRate(params: {
+  excludeId?: string;
+  autoCloseIds?: Set<string>;
+  program: "BPJS_KES" | "JKK" | "JKM" | "JHT" | "JP";
+  party: "EMPLOYER" | "EMPLOYEE";
+  riskClass: "VERY_LOW" | "LOW" | "MEDIUM" | "HIGH" | "VERY_HIGH" | null;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+}): Promise<boolean> {
+  const existingRows = await prisma.statutoryRate.findMany({
+    where: {
+      program: params.program,
+      party: params.party,
+      riskClass: params.riskClass,
+      ...(params.excludeId ? { id: { not: params.excludeId } } : {}),
+    },
+    select: {
+      id: true,
+      effectiveFrom: true,
+      effectiveTo: true,
+    },
+  });
+
+  const newStart = params.effectiveFrom.getTime();
+  const newEnd = params.effectiveTo ? params.effectiveTo.getTime() : Number.POSITIVE_INFINITY;
+
+  for (const row of existingRows) {
+    if (params.autoCloseIds?.has(row.id)) continue;
+    const rowStart = row.effectiveFrom.getTime();
+    const rowEnd = row.effectiveTo ? row.effectiveTo.getTime() : Number.POSITIVE_INFINITY;
+    if (rowStart <= newEnd && newStart <= rowEnd) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /**
  * Server Action: Menambahkan versi baru tarif / batas upah BPJS (StatutoryRate)
  */
@@ -453,9 +610,8 @@ export async function createStatutoryRateAction(
       };
     }
 
-    const created = await prisma.$transaction(async (tx) => {
-      if (autoClosePrevious) {
-        const previousOpen = await tx.statutoryRate.findMany({
+    const previousOpenRows = autoClosePrevious
+      ? await prisma.statutoryRate.findMany({
           where: {
             program: d.program,
             party: d.party,
@@ -463,10 +619,50 @@ export async function createStatutoryRateAction(
             effectiveTo: null,
             effectiveFrom: { lt: d.effectiveFromDate },
           },
-          select: { id: true },
-        });
-        const closingDate = new Date(d.effectiveFromDate.getTime() - 86_400_000);
-        for (const prev of previousOpen) {
+          select: {
+            id: true,
+            program: true,
+            party: true,
+            riskClass: true,
+            effectiveFrom: true,
+            effectiveTo: true,
+          },
+        })
+      : [];
+
+    const closingDate = new Date(d.effectiveFromDate.getTime() - 86_400_000);
+    for (const prev of previousOpenRows) {
+      const lastUsed = await findLastPeriodUsingStatutoryRate(prev);
+      if (lastUsed) {
+        const lastPeriodStart = new Date(Date.UTC(lastUsed.year, lastUsed.month - 1, 1));
+        if (closingDate < lastPeriodStart) {
+          return {
+            ok: false as const,
+            error: `Penutupan otomatis tarif sebelumnya (${closingDate.toISOString().slice(0, 10)}) tidak boleh lebih awal dari periode terakhir pemakaian (${lastUsed.year}-${String(lastUsed.month).padStart(2, "0")}).`,
+          };
+        }
+      }
+    }
+
+    const overlaps = await hasOverlappingStatutoryRate({
+      autoCloseIds: new Set(previousOpenRows.map((p) => p.id)),
+      program: d.program,
+      party: d.party,
+      riskClass: d.riskClass,
+      effectiveFrom: d.effectiveFromDate,
+      effectiveTo: d.effectiveToDate,
+    });
+    if (overlaps) {
+      return {
+        ok: false as const,
+        error:
+          "Rentang tanggal berlaku tarif tumpang tindih dengan versi tarif yang sudah ada.",
+      };
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      if (autoClosePrevious) {
+        for (const prev of previousOpenRows) {
           await tx.statutoryRate.update({
             where: { id: prev.id },
             data: { effectiveTo: closingDate },
@@ -535,6 +731,14 @@ export async function updateStatutoryRateAction(
       return { ok: false as const, error: "Data tarif BPJS tidak ditemukan." };
     }
 
+    const usedInPeriod = await findLastPeriodUsingStatutoryRate(existing);
+    if (usedInPeriod) {
+      return {
+        ok: false as const,
+        error: `Tarif BPJS ini sudah digunakan pada slip gaji periode ${usedInPeriod.year}-${String(usedInPeriod.month).padStart(2, "0")} dan tidak dapat diubah. Tambahkan versi tarif baru dengan tanggal mulai berlaku berikutnya.`,
+      };
+    }
+
     const normalized = normalizeStatutoryRateInput(parsed.data);
     if (!normalized.ok) {
       return { ok: false as const, error: normalized.error };
@@ -556,6 +760,22 @@ export async function updateStatutoryRateAction(
         ok: false as const,
         error:
           "Sudah ada baris tarif lain dengan program, pihak, kelas risiko, dan tanggal mulai yang sama.",
+      };
+    }
+
+    const overlaps = await hasOverlappingStatutoryRate({
+      excludeId: existing.id,
+      program: d.program,
+      party: d.party,
+      riskClass: d.riskClass,
+      effectiveFrom: d.effectiveFromDate,
+      effectiveTo: d.effectiveToDate,
+    });
+    if (overlaps) {
+      return {
+        ok: false as const,
+        error:
+          "Rentang tanggal berlaku tarif tumpang tindih dengan versi tarif lain yang sudah ada.",
       };
     }
 
@@ -617,6 +837,14 @@ export async function deleteStatutoryRateAction(id: string) {
     });
     if (!existing) {
       return { ok: false as const, error: "Data tarif BPJS tidak ditemukan." };
+    }
+
+    const usedInPeriod = await findLastPeriodUsingStatutoryRate(existing);
+    if (usedInPeriod) {
+      return {
+        ok: false as const,
+        error: `Tarif BPJS ini sudah digunakan pada slip gaji periode ${usedInPeriod.year}-${String(usedInPeriod.month).padStart(2, "0")} dan tidak dapat dihapus.`,
+      };
     }
 
     await prisma.statutoryRate.delete({
