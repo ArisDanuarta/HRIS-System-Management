@@ -190,6 +190,7 @@ enum SalaryCalcType {
   FIXED
   PERCENT_OF_BASE
   MANUAL
+  DAILY_ATTENDANCE
 
   @@schema("hris")
 }
@@ -407,10 +408,29 @@ model Grade {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  positions Position[]
-  employees Employee[]
+  positions         Position[]
+  employees         Employee[]
+  allowanceDefaults GradeAllowanceDefault[]
 
   @@map("grades")
+  @@schema("hris")
+}
+
+model GradeAllowanceDefault {
+  id                String          @id @default(uuid())
+  gradeId           String          @map("grade_id")
+  salaryComponentId String          @map("salary_component_id")
+  valueType         SalaryValueType @default(AMOUNT) @map("value_type")
+  defaultAmount     Decimal         @map("default_amount") @db.Decimal(15, 2)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  grade           Grade           @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  salaryComponent SalaryComponent @relation(fields: [salaryComponentId], references: [id], onDelete: Cascade)
+
+  @@unique([gradeId, salaryComponentId])
+  @@index([gradeId])
+  @@map("grade_allowance_defaults")
   @@schema("hris")
 }
 
@@ -776,8 +796,9 @@ model SalaryComponent {
   createdAt    DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  employeeComponents EmployeeSalaryComponent[]
-  payslipLines       PayslipLine[]
+  employeeComponents    EmployeeSalaryComponent[]
+  gradeAllowanceDefaults GradeAllowanceDefault[]
+  payslipLines          PayslipLine[]
 
   @@map("salary_components")
   @@schema("hris")
@@ -841,10 +862,14 @@ model Payslip {
   hourlyRate            Decimal?      @map("hourly_rate") @db.Decimal(15, 2)
   timesheetKey          String?       @map("timesheet_key")
   timesheetSubmissionId String?       @map("timesheet_submission_id")
-  hoursAdjusted         Boolean       @default(false) @map("hours_adjusted")
-  originalTotalHours    Decimal?      @map("original_total_hours") @db.Decimal(8, 2)
-  hoursAdjustmentNote   String?       @map("hours_adjustment_note")
-  status                PayrollStatus @default(DRAFT)
+  hoursAdjusted               Boolean       @default(false) @map("hours_adjusted")
+  originalTotalHours          Decimal?      @map("original_total_hours") @db.Decimal(8, 2)
+  hoursAdjustmentNote         String?       @map("hours_adjustment_note")
+  effectiveWorkingDays        Int?          @map("effective_working_days")
+  originalWorkingDays         Int?          @map("original_working_days")
+  workingDaysAdjusted         Boolean       @default(false) @map("working_days_adjusted")
+  workingDaysAdjustmentNote   String?       @map("working_days_adjustment_note")
+  status                      PayrollStatus @default(DRAFT)
   publishedAt           DateTime?     @map("published_at") @db.Timestamptz(6)
   pdfKey                String?       @map("pdf_key")
   createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
