@@ -49,6 +49,7 @@ interface PayrollSettingsViewProps {
   isEmbedded?: boolean;
   activeSubTab?: "bank" | "document" | "rates";
   hideSubNav?: boolean;
+  canManageRegulations?: boolean;
 }
 
 const COMMON_BANKS = [
@@ -97,6 +98,7 @@ export function PayrollSettingsView({
   isEmbedded = false,
   activeSubTab,
   hideSubNav = false,
+  canManageRegulations = true,
 }: PayrollSettingsViewProps) {
   const [internalTab, setInternalTab] = useState<"bank" | "document" | "rates">(
     activeSubTab || "bank",
@@ -921,6 +923,7 @@ export function PayrollSettingsView({
               <StatutoryRatesPanel
                 statutoryRates={statutoryRates}
                 onStatusMessage={setStatusMessage}
+                canManageRegulations={canManageRegulations}
               />
             </div>
           )}

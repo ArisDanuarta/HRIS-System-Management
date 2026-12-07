@@ -3,11 +3,13 @@
 import React, { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2, X, Check, ExternalLink } from "lucide-react";
-import { resolveStatutorySourceUrl } from "@pspk/shared";
+import { formatRupiah, resolveStatutorySourceUrl } from "@pspk/shared";
 import {
   createStatutoryRateAction,
   updateStatutoryRateAction,
   deleteStatutoryRateAction,
+  previewStatutoryRateImpactAction,
+  type StatutoryImpactPreviewResult,
 } from "@/server/actions/payroll-settings.actions";
 import type { StatutoryRateItem } from "./payroll-settings-view";
 
@@ -44,11 +46,13 @@ function formatRatePercent(rateDecimal: number): string {
 interface StatutoryRatesPanelProps {
   statutoryRates: StatutoryRateItem[];
   onStatusMessage: (msg: { type: "success" | "error"; text: string } | null) => void;
+  canManageRegulations?: boolean;
 }
 
 export function StatutoryRatesPanel({
   statutoryRates,
   onStatusMessage,
+  canManageRegulations = true,
 }: StatutoryRatesPanelProps) {
   const router = useRouter();
   const formRef = useRef<HTMLDivElement>(null);
@@ -56,6 +60,7 @@ export function StatutoryRatesPanel({
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [impactPreview, setImpactPreview] = useState<StatutoryImpactPreviewResult | null>(null);
 
   const [program, setProgram] = useState<ProgramType>("JP");
   const [party, setParty] = useState<PartyType>("EMPLOYEE");
@@ -519,6 +524,7 @@ export function StatutoryRatesPanel({
                 type="checkbox"
                 checked={autoClosePrevious}
                 onChange={(e) => setAutoClosePrevious(e.target.checked)}
+                disabled={!canManageRegulations}
                 className="w-4 h-4 rounded text-[#102E50] border-slate-300"
               />
               <span>Tutup otomatis masa berlaku versi sebelumnya (H-1)</span>
@@ -529,19 +535,104 @@ export function StatutoryRatesPanel({
             </span>
           )}
 
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={handleSubmit}
-            className="px-4 py-2 rounded-lg bg-[#102E50] text-white text-xs font-bold hover:bg-[#0c233d] cursor-pointer disabled:opacity-50 whitespace-nowrap"
-          >
-            {isPending
-              ? "Menyimpan..."
-              : editingId
-                ? "Simpan Perubahan Tarif"
-                : "+ Tambah Tarif Baru"}
-          </button>
+          {canManageRegulations ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {!editingId && (
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => {
+                    onStatusMessage(null);
+                    const pct = Number(ratePercent);
+                    if (!Number.isFinite(pct) || pct < 0) {
+                      onStatusMessage({
+                        type: "error",
+                        text: "Isi persentase tarif yang valid untuk pratinjau dampak.",
+                      });
+                      return;
+                    }
+                    startTransition(async () => {
+                      const res = await previewStatutoryRateImpactAction({
+                        program,
+                        party,
+                        riskClass: program === "JKK" ? riskClass : null,
+                        ratePercent: pct,
+                        wageCap: wageCap.trim() ? Number(wageCap) : null,
+                        effectiveFrom,
+                        effectiveTo: effectiveTo.trim() || null,
+                        autoClosePrevious,
+                      });
+                      if (!res.ok) {
+                        onStatusMessage({ type: "error", text: res.error });
+                        setImpactPreview(null);
+                      } else {
+                        setImpactPreview(res.data);
+                      }
+                    });
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-[#102E50]/30 bg-white text-[#102E50] text-xs font-semibold hover:bg-slate-50 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  Pratinjau Dampak Gaji
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handleSubmit}
+                className="px-4 py-2 rounded-lg bg-[#102E50] text-white text-xs font-bold hover:bg-[#0c233d] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                {isPending
+                  ? "Menyimpan..."
+                  : editingId
+                    ? "Simpan Perubahan Tarif"
+                    : "+ Tambah Tarif Baru"}
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">
+              Perubahan tarif regulasi hanya dapat dilakukan oleh pemilik izin Super Admin.
+            </span>
+          )}
         </div>
+
+        {impactPreview && (
+          <div className="mt-3 p-3.5 rounded-xl bg-white border border-slate-200 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-[#102E50]">
+                Pratinjau Dampak Periode {impactPreview.targetYear}-
+                {String(impactPreview.targetMonth).padStart(2, "0")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setImpactPreview(null)}
+                className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+              <div className="p-2 rounded-lg bg-slate-50">
+                <div className="text-slate-500">Pegawai Terdampak</div>
+                <div className="font-bold text-slate-900">
+                  {impactPreview.affectedEmployeesCount} orang
+                </div>
+              </div>
+              <div className="p-2 rounded-lg bg-slate-50">
+                <div className="text-slate-500">Selisih Iuran Yayasan</div>
+                <div className="font-bold font-mono text-slate-900">
+                  {formatRupiah(impactPreview.totalEmployerDelta)}
+                </div>
+              </div>
+              <div className="p-2 rounded-lg bg-slate-50">
+                <div className="text-slate-500">Selisih Potongan Pegawai</div>
+                <div className="font-bold font-mono text-slate-900">
+                  {formatRupiah(impactPreview.totalEmployeeDelta)}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
