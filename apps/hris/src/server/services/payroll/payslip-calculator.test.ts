@@ -388,4 +388,117 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
     expect(res.cashEarningsAmount).toBe(10000000);
     expect(res.grossAmount).toBe(10000000);
   });
+
+  it("Invarian 7: Komponen EARNING berstatus NON_TAXABLE keluar dari taxableGross tetapi tetap masuk cashEarningsAmount dan netAmount", () => {
+    const nonTaxableComp: MasterSalaryComponentInput = {
+      id: "c-nontax",
+      code: "ALW_REIMBURSE",
+      name: "Bantuan Kacamata Non-Objek Pajak",
+      type: "EARNING",
+      calcType: "MANUAL",
+      defaultValue: 0,
+      category: "ALLOWANCE_NONFIXED",
+      taxTreatment: "NON_TAXABLE",
+      inBpjsBase: false,
+      isPinned: false,
+      slotCode: null,
+      sortOrder: 56,
+      isSystem: false,
+      isActive: true,
+    };
+
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 10,
+      employee: makeEmployee({
+        appliesBpjs: false,
+        baseSalary: 5_000_000,
+        salaryComponents: [
+          {
+            componentId: "c-nontax",
+            valueType: "AMOUNT",
+            amount: 2_000_000,
+            effectiveFrom: new Date("2026-01-01"),
+            effectiveTo: null,
+          },
+        ],
+      }),
+      masterComponents: [...MASTER_COMPONENTS, nonTaxableComp],
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    // Bruto pajak hanya Gaji Pokok Rp5.000.000 (TER A <= 5,4 jt -> 0%), bukan Rp7.000.000
+    expect(res.taxableGross).toBe(5_000_000);
+    expect(res.pph21Amount).toBe(0);
+    expect(res.cashEarningsAmount).toBe(7_000_000);
+    expect(res.netAmount).toBe(7_000_000);
+  });
+
+  it("Invarian 8: Rekonsiliasi Desember menghitung monthsWorked dari bulan unik sehingga slip THR tidak menambah batas Biaya Jabatan", () => {
+    // Pegawai masuk Oktober (3 bulan kerja: Okt, Nov, Des) + 1 slip THR di bulan Nov
+    // Bruto per bulan Rp20.000.000 + THR Rp20.000.000 = Rp80.000.000
+    // 5% x 80 jt = 4 jt, tetapi batas Biaya Jabatan harus 3 x 500.000 = 1.500.000 (bukan 4 x 500.000 = 2.000.000)
+    const pastSlips = [
+      {
+        month: 10,
+        kind: "REGULAR" as const,
+        taxableGross: 20_000_000,
+        grossAmount: 20_000_000,
+        pph21Amount: 1_800_000,
+        lines: [],
+      },
+      {
+        month: 11,
+        kind: "REGULAR" as const,
+        taxableGross: 20_000_000,
+        grossAmount: 20_000_000,
+        pph21Amount: 1_800_000,
+        lines: [],
+      },
+      {
+        month: 11,
+        kind: "THR" as const,
+        taxableGross: 20_000_000,
+        grossAmount: 20_000_000,
+        pph21Amount: 1_800_000,
+        lines: [],
+      },
+    ];
+
+    const dec = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: makeEmployee({
+        appliesBpjs: false,
+        baseSalary: 20_000_000,
+        ptkpStatus: "TK_0",
+      }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    // Neto = 80.000.000 - 1.500.000 (3 bln x 500 rb) = 78.500.000
+    // PKP = 78.500.000 - 54.000.000 = 24.500.000 -> PPh setahun 5% = 1.225.000
+    // Jika salah hitung 4 bulan (biaya jabatan 2 jt), PKP jadi 24.000.000 -> PPh 1.200.000.
+    // Uji dengan previousPph21Paid = 0 agar selisih = PPh setahun persis
+    const decZeroPaid = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: makeEmployee({
+        appliesBpjs: false,
+        baseSalary: 20_000_000,
+        ptkpStatus: "TK_0",
+      }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips.map((p) => ({ ...p, pph21Amount: 0 })),
+    });
+
+    expect(dec.terCategory).toBe("PASAL_17");
+    expect(decZeroPaid.pph21Amount).toBe(1_225_000);
+  });
 });

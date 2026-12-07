@@ -52,6 +52,8 @@ export interface StatutoryRateInput {
 }
 
 export interface PastPayslipInput {
+  month?: number | null;
+  kind?: "REGULAR" | "THR" | string | null;
   taxableGross: unknown;
   grossAmount: unknown;
   pph21Amount: unknown;
@@ -600,14 +602,19 @@ export function calculateEmployeePayslipPure(params: {
     }
   }
 
-  // 4. Penghasilan Tunai sebelum pajak & Dasar Pengenaan Pajak (DPP)
-  const cashEarningsBeforeTax = lines
-    .filter((l) => l.type === "EARNING" && !l.code?.startsWith("ER_"))
+  // 4. Penghasilan Tunai kena pajak sebelum pajak & Dasar Pengenaan Pajak (DPP)
+  const taxableCashEarningsBeforeTax = lines
+    .filter(
+      (l) =>
+        l.type === "EARNING" &&
+        !l.code?.startsWith("ER_") &&
+        l.taxTreatment !== "NON_TAXABLE",
+    )
     .reduce((sum, l) => sum + l.amount, 0);
 
   // Hanya JKK, JKM, dan BPJS Kes Yayasan yang masuk DPP (JHT & JP Yayasan dikecualikan)
   const employerTaxableNatura = employerJkk + employerJkm + employerKes;
-  const taxableGross = cashEarningsBeforeTax + employerTaxableNatura;
+  const taxableGross = taxableCashEarningsBeforeTax + employerTaxableNatura;
 
   // 5. Kalkulasi PPh 21
   let pph21 = 0;
@@ -647,11 +654,23 @@ export function calculateEmployeePayslipPure(params: {
       .filter((l) => l.code === "EE_JHT" || l.code === "EE_JP")
       .reduce((sum, l) => sum + l.amount, 0);
 
+    // Hitung jumlah bulan kerja unik agar slip THR pada bulan yang sama tidak menggandakan monthsWorked
+    const uniqueMonths = new Set<number>([month]);
+    let legacySlipsWithoutMonth = 0;
+    for (const p of pastPayslips) {
+      if (typeof p.month === "number" && p.month >= 1 && p.month <= 12) {
+        uniqueMonths.add(p.month);
+      } else {
+        legacySlipsWithoutMonth += 1;
+      }
+    }
+    const monthsWorked = Math.min(12, uniqueMonths.size + legacySlipsWithoutMonth);
+
     const annualResult = calculateAnnualPph21Pasal17({
       annualTaxableGross: pastTaxableGross + taxableGross,
       ptkp: employee.ptkpStatus,
       annualPensionDeductions: pastPensionDeductions + currentPensionDeductions,
-      monthsWorked: Math.min(12, pastPayslips.length + 1),
+      monthsWorked,
       previousPph21Paid: pastPph21Paid,
     });
 

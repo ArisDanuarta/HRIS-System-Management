@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const {
   mockPayrollPeriodFindUnique,
+  mockPayrollPeriodFindMany,
   mockPayrollPeriodUpdate,
   mockEmployeeFindMany,
   mockSalaryComponentFindMany,
@@ -22,6 +23,7 @@ const {
   mockWriteAudit,
 } = vi.hoisted(() => ({
   mockPayrollPeriodFindUnique: vi.fn(),
+  mockPayrollPeriodFindMany: vi.fn(),
   mockPayrollPeriodUpdate: vi.fn(),
   mockEmployeeFindMany: vi.fn(),
   mockSalaryComponentFindMany: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock("@pspk/db", () => {
   const prismaMock: Record<string, unknown> = {
     payrollPeriod: {
       findUnique: (...args: unknown[]) => mockPayrollPeriodFindUnique(...args),
+      findMany: (...args: unknown[]) => mockPayrollPeriodFindMany(...args),
       update: (...args: unknown[]) => mockPayrollPeriodUpdate(...args),
     },
     employee: {
@@ -107,6 +110,7 @@ import {
 describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPayrollPeriodFindMany.mockResolvedValue([]);
     mockGetTimesheetValidation.mockResolvedValue({ canProceed: true, blockers: [] });
     mockStatutoryRateFindMany.mockResolvedValue([
       {
@@ -722,6 +726,7 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
 describe("payroll.service - Timesheet v2 & Override HR", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPayrollPeriodFindMany.mockResolvedValue([]);
     mockGetTimesheetValidation.mockResolvedValue({ canProceed: true, blockers: [] });
     mockStatutoryRateFindMany.mockResolvedValue([
       {
@@ -1127,6 +1132,74 @@ describe("payroll.service - Timesheet v2 & Override HR", () => {
     expect(mockTimesheetSubmissionUpdateMany).toHaveBeenCalledWith({
       where: { payrollPeriodId: "period-rev" },
       data: { payrollPeriodId: null },
+    });
+  });
+
+  it("Masa Desember: menolak kalkulasi jika ada periode bulan sebelumnya pada tahun yang sama yang belum final", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-12",
+      year: 2026,
+      month: 12,
+      kind: "REGULAR",
+      status: "DRAFT",
+    });
+    mockPayrollPeriodFindMany.mockResolvedValue([
+      { month: 10, kind: "REGULAR", status: "CALCULATED" },
+      { month: 11, kind: "REGULAR", status: "DRAFT" },
+    ]);
+
+    await expect(calculatePeriodPayroll("period-12")).rejects.toThrow(/Oktober.*November/i);
+    expect(mockPayslipCreate).not.toHaveBeenCalled();
+  });
+
+  it("Masa Desember: query rekonsiliasi hanya mengambil slip berstatus final (APPROVED, PUBLISHED, LOCKED)", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-12",
+      year: 2026,
+      month: 12,
+      kind: "REGULAR",
+      status: "DRAFT",
+    });
+    mockPayrollPeriodFindMany.mockResolvedValue([]);
+    mockEmployeeFindMany.mockResolvedValue([
+      {
+        id: "emp-budi",
+        fullName: "Budi Santoso",
+        employeeNo: "PSPK-001",
+        status: "ACTIVE",
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
+        contracts: [
+          {
+            id: "contract-budi",
+            wageType: "MONTHLY",
+            baseSalary: 8000000,
+            hourlyRate: null,
+            status: "ACTIVE",
+          },
+        ],
+        salaryComponents: [],
+      },
+    ]);
+    mockSalaryComponentFindMany.mockResolvedValue([]);
+    mockPayslipFindMany.mockResolvedValue([]);
+
+    await calculatePeriodPayroll("period-12");
+
+    // Panggilan kedua ke payslip.findMany adalah untuk pastPayslips Desember
+    const decPastQuery = mockPayslipFindMany.mock.calls.find(
+      (call) => (call[0] as { where?: { period?: unknown } })?.where?.period,
+    );
+    expect(decPastQuery).toBeDefined();
+    expect(decPastQuery![0]).toMatchObject({
+      where: {
+        status: { in: ["APPROVED", "PUBLISHED", "LOCKED"] },
+        period: {
+          year: 2026,
+          month: { lt: 12 },
+          status: { in: ["APPROVED", "PUBLISHED", "LOCKED"] },
+        },
+      },
     });
   });
 });

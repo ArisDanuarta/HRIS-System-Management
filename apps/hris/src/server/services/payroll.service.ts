@@ -1,12 +1,62 @@
-import { JkkRiskClass, Prisma, prisma, writeAudit } from "@pspk/db";
+import { JkkRiskClass, PayrollStatus, Prisma, prisma, writeAudit } from "@pspk/db";
 import { decryptField, sanitizeCsvField } from "@pspk/shared";
 import { getTimesheetValidationForPayroll } from "@/server/queries/timesheet.queries";
 import {
   calculateEmployeePayslip,
   MasterSalaryComponentInput,
+  PastPayslipInput,
   PayslipInstitutionSnapshotInput,
   StatutoryRateInput,
 } from "./payroll/payslip-calculator";
+
+const FINAL_PAYROLL_STATUSES: PayrollStatus[] = ["APPROVED", "PUBLISHED", "LOCKED"];
+
+const MONTH_NAMES_ID = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+
+async function assertPreviousPeriodsFinalized(year: number, month: number): Promise<void> {
+  if (!prisma.payrollPeriod?.findMany || month <= 1) {
+    return;
+  }
+
+  const unfinalized = await prisma.payrollPeriod.findMany({
+    where: {
+      year,
+      month: { lt: month },
+      status: { notIn: FINAL_PAYROLL_STATUSES },
+    },
+    select: {
+      month: true,
+      kind: true,
+      status: true,
+    },
+    orderBy: [{ month: "asc" }],
+  });
+
+  if (unfinalized.length > 0) {
+    const detailList = unfinalized
+      .map((p) => {
+        const monthLabel = MONTH_NAMES_ID[p.month - 1] ?? `Bulan ${p.month}`;
+        return `${monthLabel} (${p.kind}: ${p.status})`;
+      })
+      .join(", ");
+    throw new Error(
+      `Kalkulasi masa pajak terakhir ditolak: periode bulan sebelumnya pada tahun ${year} belum final (${detailList}). Setujui atau publikasikan periode tersebut terlebih dahulu.`,
+    );
+  }
+}
 
 function maskSenderAccount(enc: string | null | undefined): string {
   if (!enc) return "-";
@@ -95,6 +145,10 @@ export async function calculatePeriodPayroll(
 
   if (period.status === "LOCKED") {
     throw new Error("Periode penggajian telah dikunci (LOCKED) dan tidak dapat dihitung ulang.");
+  }
+
+  if (period.month === 12) {
+    await assertPreviousPeriodsFinalized(period.year, period.month);
   }
 
   // 1. Validasi Kelengkapan Timesheet Pegawai Per Jam (khusus Payroll Reguler)
@@ -213,29 +267,17 @@ export async function calculatePeriodPayroll(
       },
     });
 
-    // Peta slip gaji Jan-Nov jika menghitung periode Desember (Masa 12)
-    const pastPayslipsByEmp = new Map<
-      string,
-      Array<{
-        taxableGross: unknown;
-        grossAmount: unknown;
-        pph21Amount: unknown;
-        lines: Array<{
-          code?: string | null;
-          type: string;
-          label: string;
-          taxTreatment?: import("@pspk/db").SalaryTaxTreatment | null;
-          amount: unknown;
-        }>;
-      }>
-    >();
+    // Peta slip gaji final Jan-Nov jika menghitung periode Desember (Masa 12)
+    const pastPayslipsByEmp = new Map<string, PastPayslipInput[]>();
 
     if (period.month === 12) {
       const pastPayslips = await tx.payslip.findMany({
         where: {
+          status: { in: FINAL_PAYROLL_STATUSES },
           period: {
             year: period.year,
             month: { lt: 12 },
+            status: { in: FINAL_PAYROLL_STATUSES },
           },
         },
         select: {
@@ -243,6 +285,12 @@ export async function calculatePeriodPayroll(
           taxableGross: true,
           grossAmount: true,
           pph21Amount: true,
+          period: {
+            select: {
+              month: true,
+              kind: true,
+            },
+          },
           lines: {
             select: {
               code: true,
@@ -257,7 +305,14 @@ export async function calculatePeriodPayroll(
 
       for (const p of pastPayslips) {
         const arr = pastPayslipsByEmp.get(p.employeeId) ?? [];
-        arr.push(p);
+        arr.push({
+          month: p.period?.month ?? null,
+          kind: p.period?.kind ?? null,
+          taxableGross: p.taxableGross,
+          grossAmount: p.grossAmount,
+          pph21Amount: p.pph21Amount,
+          lines: p.lines,
+        });
         pastPayslipsByEmp.set(p.employeeId, arr);
       }
     }
@@ -889,20 +944,43 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
   const { masterComponents, statutoryRates, jkkRiskClass, institutionSnapshot } =
     await loadPayrollConfigContext();
 
-  const pastSlipsForDec =
+  if (payslip.period.month === 12) {
+    await assertPreviousPeriodsFinalized(payslip.period.year, payslip.period.month);
+  }
+
+  const rawPastSlipsForDec =
     payslip.period.month === 12
       ? await prisma.payslip.findMany({
           where: {
             employeeId: payslip.employeeId,
             id: { not: payslip.id },
+            status: { in: FINAL_PAYROLL_STATUSES },
             period: {
               year: payslip.period.year,
               month: { lt: 12 },
+              status: { in: FINAL_PAYROLL_STATUSES },
             },
           },
-          include: { lines: true },
+          include: {
+            lines: true,
+            period: {
+              select: {
+                month: true,
+                kind: true,
+              },
+            },
+          },
         })
       : [];
+
+  const pastSlipsForDec: PastPayslipInput[] = rawPastSlipsForDec.map((p) => ({
+    month: p.period?.month ?? null,
+    kind: p.period?.kind ?? null,
+    taxableGross: p.taxableGross,
+    grossAmount: p.grossAmount,
+    pph21Amount: p.pph21Amount,
+    lines: p.lines,
+  }));
 
   const appliesBpjs =
     activeContract?.employmentTypeMaster?.appliesBpjs !== undefined
