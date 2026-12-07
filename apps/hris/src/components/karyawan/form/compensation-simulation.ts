@@ -65,6 +65,7 @@ export interface FormCompensationPreviewResult {
   totalDeduction: number;
   estimatedTakeHomePay: number;
   bpjsBaseWage: number;
+  error?: string | null;
 }
 
 export function buildFormCompensationPreview(params: {
@@ -112,80 +113,100 @@ export function buildFormCompensationPreview(params: {
       effectiveTo: row.effectiveTo ? new Date(row.effectiveTo) : null,
     }));
 
-  const result = calculateEmployeePayslipPure({
-    year,
-    month,
-    employee: {
-      id: "preview",
-      employeeNo: "PREVIEW",
-      fullName: "Pratinjau",
-      joinDate: null,
-      ptkpStatus: params.ptkpStatus,
-      taxMethod: params.taxMethod,
-      bankName: null,
-      bankAccountEnc: null,
-      departmentName: "-",
-      positionTitle: "-",
-      gradeCode: null,
-      gradeName: null,
-      employmentTypeName: "-",
-      appliesBpjs: params.appliesBpjs,
-      wageType: params.wageType,
-      baseSalary: params.wageType === "HOURLY" ? 0 : Math.max(0, Number(params.baseSalary) || 0),
-      hourlyRate: Math.max(0, Number(params.hourlyRate) || 0),
-      totalHours: params.wageType === "HOURLY" ? (params.simulatedHours ?? 0) : 0,
-      salaryComponents: empComponents,
-    },
-    masterComponents: masterInputs,
-    statutoryRates: rateInputs,
-    jkkRiskClass: params.jkkRiskClass,
-  });
+  try {
+    const result = calculateEmployeePayslipPure({
+      year,
+      month,
+      employee: {
+        id: "preview",
+        employeeNo: "PREVIEW",
+        fullName: "Pratinjau",
+        joinDate: null,
+        ptkpStatus: params.ptkpStatus,
+        taxMethod: params.taxMethod,
+        bankName: null,
+        bankAccountEnc: null,
+        departmentName: "-",
+        positionTitle: "-",
+        gradeCode: null,
+        gradeName: null,
+        employmentTypeName: "-",
+        appliesBpjs: params.appliesBpjs,
+        wageType: params.wageType,
+        baseSalary: params.wageType === "HOURLY" ? 0 : Math.max(0, Number(params.baseSalary) || 0),
+        hourlyRate: Math.max(0, Number(params.hourlyRate) || 0),
+        totalHours: params.wageType === "HOURLY" ? (params.simulatedHours ?? 0) : 0,
+        salaryComponents: empComponents,
+      },
+      masterComponents: masterInputs,
+      statutoryRates: rateInputs,
+      jkkRiskClass: params.jkkRiskClass,
+    });
 
-  const employerBpjsTotal = result.lines
-    .filter((l) => l.type === "EARNING" && l.code?.startsWith("ER_"))
-    .reduce((s, l) => s + l.amount, 0);
+    const employerBpjsTotal = result.lines
+      .filter((l) => l.type === "EARNING" && l.code?.startsWith("ER_"))
+      .reduce((s, l) => s + l.amount, 0);
 
-  const employeeBpjsTotal = result.lines
-    .filter(
-      (l) =>
-        l.type === "DEDUCTION" &&
-        (l.code === "EE_KES" || l.code === "EE_JHT" || l.code === "EE_JP"),
-    )
-    .reduce((s, l) => s + l.amount, 0);
+    const employeeBpjsTotal = result.lines
+      .filter(
+        (l) =>
+          l.type === "DEDUCTION" &&
+          (l.code === "EE_KES" || l.code === "EE_JHT" || l.code === "EE_JP"),
+      )
+      .reduce((s, l) => s + l.amount, 0);
 
-  const pph21Deducted = result.lines
-    .filter((l) => l.type === "DEDUCTION" && l.code === "PPH21")
-    .reduce((s, l) => s + l.amount, 0);
+    const pph21Deducted = result.lines
+      .filter((l) => l.type === "DEDUCTION" && l.code === "PPH21")
+      .reduce((s, l) => s + l.amount, 0);
 
-  const otherDeductionsTotal = result.lines
-    .filter(
-      (l) =>
-        l.type === "DEDUCTION" &&
-        !l.code?.startsWith("ER_") &&
-        l.code !== "EE_KES" &&
-        l.code !== "EE_JHT" &&
-        l.code !== "EE_JP" &&
-        l.code !== "PPH21",
-    )
-    .reduce((s, l) => s + l.amount, 0);
+    const otherDeductionsTotal = result.lines
+      .filter(
+        (l) =>
+          l.type === "DEDUCTION" &&
+          !l.code?.startsWith("ER_") &&
+          l.code !== "EE_KES" &&
+          l.code !== "EE_JHT" &&
+          l.code !== "EE_JP" &&
+          l.code !== "PPH21",
+      )
+      .reduce((s, l) => s + l.amount, 0);
 
-  const baseWageAmount = result.lines
-    .filter((l) => l.code === "BASE_SALARY" || l.code === "WAGE_HOURLY")
-    .reduce((s, l) => s + l.amount, 0);
+    const baseWageAmount = result.lines
+      .filter((l) => l.code === "BASE_SALARY" || l.code === "WAGE_HOURLY")
+      .reduce((s, l) => s + l.amount, 0);
 
-  return {
-    cashEarnings: result.cashEarningsAmount,
-    allowancesAndExtras: Math.max(0, result.cashEarningsAmount - baseWageAmount),
-    employerBpjsTotal,
-    employeeBpjsTotal,
-    otherDeductionsTotal,
-    pph21Deducted,
-    pph21Computed: result.pph21Amount,
-    terCategory: result.terCategory,
-    terRate: result.terRate,
-    grossAmount: result.grossAmount,
-    totalDeduction: result.totalDeduction,
-    estimatedTakeHomePay: result.netAmount,
-    bpjsBaseWage: result.bpjsBaseWage,
-  };
+    return {
+      cashEarnings: result.cashEarningsAmount,
+      allowancesAndExtras: Math.max(0, result.cashEarningsAmount - baseWageAmount),
+      employerBpjsTotal,
+      employeeBpjsTotal,
+      otherDeductionsTotal,
+      pph21Deducted,
+      pph21Computed: result.pph21Amount,
+      terCategory: result.terCategory,
+      terRate: result.terRate,
+      grossAmount: result.grossAmount,
+      totalDeduction: result.totalDeduction,
+      estimatedTakeHomePay: result.netAmount,
+      bpjsBaseWage: result.bpjsBaseWage,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      cashEarnings: 0,
+      allowancesAndExtras: 0,
+      employerBpjsTotal: 0,
+      employeeBpjsTotal: 0,
+      otherDeductionsTotal: 0,
+      pph21Deducted: 0,
+      pph21Computed: 0,
+      terCategory: null,
+      terRate: null,
+      grossAmount: 0,
+      totalDeduction: 0,
+      estimatedTakeHomePay: 0,
+      bpjsBaseWage: 0,
+      error: err instanceof Error ? err.message : "Simulasi gagal dihitung.",
+    };
+  }
 }

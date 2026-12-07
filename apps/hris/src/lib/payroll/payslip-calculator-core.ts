@@ -711,7 +711,12 @@ export function calculateEmployeePayslipPure(params: {
     const combinedBaseTaxableGross = sameMonthTaxableGross + baseTaxableGross;
 
     if (taxMethod === "GROSS_UP") {
-      const monthlyGrossUp = calculateGrossUpTer(combinedBaseTaxableGross, employee.ptkpStatus);
+      // Hindari double gross-up atas ALW_TAX yang sudah ada di sameMonthTaxableGross
+      const sameMonthBaseForGrossUp = Math.max(0, sameMonthTaxableGross - sameMonthPph21Paid);
+      const monthlyGrossUp = calculateGrossUpTer(
+        sameMonthBaseForGrossUp + baseTaxableGross,
+        employee.ptkpStatus,
+      );
       pph21 = Math.max(0, monthlyGrossUp.pph21 - sameMonthPph21Paid);
       terCategory = monthlyGrossUp.terCategory;
       terRate = monthlyGrossUp.terRate;

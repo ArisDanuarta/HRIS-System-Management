@@ -70,13 +70,13 @@ describe("payroll.actions - Export Actions Security & DRAFT Validation", () => {
     });
     mockGetAuthContext.mockResolvedValue({
       roles: ["staff"],
-      permissions: [],
+      permissions: new Set<string>(),
     });
 
     const res = await exportPayrollBankCsvAction({ periodId: "p-1" });
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(res.error).toContain("Hanya Admin HR atau Super Admin yang berwenang");
+      expect(res.error).toContain("hris.payroll.read:all");
     }
   });
 
@@ -86,7 +86,7 @@ describe("payroll.actions - Export Actions Security & DRAFT Validation", () => {
     });
     mockGetAuthContext.mockResolvedValue({
       roles: ["admin_hr"],
-      permissions: [],
+      permissions: new Set(["hris.payroll.read:all"]),
     });
     mockPayrollPeriodFindUnique.mockResolvedValue(null);
 
@@ -103,7 +103,7 @@ describe("payroll.actions - Export Actions Security & DRAFT Validation", () => {
     });
     mockGetAuthContext.mockResolvedValue({
       roles: ["admin_hr"],
-      permissions: [],
+      permissions: new Set(["hris.payroll.read:all"]),
     });
     mockPayrollPeriodFindUnique.mockResolvedValue({
       id: "p-draft",

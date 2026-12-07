@@ -535,6 +535,11 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
 
             {/* Simulasi Rincian Slip Gaji Real-Time (Sama persis dengan kalkulator slip) */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              {preview.error && (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  {preview.error}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">

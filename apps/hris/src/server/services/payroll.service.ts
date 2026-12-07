@@ -1191,6 +1191,39 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     lines: p.lines,
   }));
 
+  const rawSameMonthSlips = prisma.payslip?.findMany
+    ? ((await prisma.payslip.findMany({
+        where: {
+          employeeId: payslip.employee.id,
+          periodId: { not: payslip.period.id },
+          status: { in: FINAL_PAYROLL_STATUSES },
+          period: {
+            year: payslip.period.year,
+            month: payslip.period.month,
+            status: { in: FINAL_PAYROLL_STATUSES },
+          },
+        },
+        select: {
+          taxableGross: true,
+          grossAmount: true,
+          pph21Amount: true,
+          period: { select: { month: true, kind: true } },
+          lines: {
+            select: { code: true, type: true, label: true, taxTreatment: true, amount: true },
+          },
+        },
+      })) ?? [])
+    : [];
+
+  const sameMonthPayslips: PastPayslipInput[] = rawSameMonthSlips.map((p) => ({
+    month: p.period?.month ?? null,
+    kind: p.period?.kind ?? null,
+    taxableGross: p.taxableGross,
+    grossAmount: p.grossAmount,
+    pph21Amount: p.pph21Amount,
+    lines: p.lines,
+  }));
+
   const appliesBpjs =
     activeContract?.employmentTypeMaster?.appliesBpjs !== undefined
       ? activeContract.employmentTypeMaster.appliesBpjs
@@ -1206,6 +1239,7 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
   const calculated = calculateEmployeePayslip({
     year: payslip.period.year,
     month: payslip.period.month,
+    periodKind: payslip.period.kind ?? "REGULAR",
     employee: {
       id: payslip.employee.id,
       employeeNo: payslip.employee.employeeNo,
@@ -1235,6 +1269,7 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     statutoryRates,
     jkkRiskClass,
     pastPayslips: pastSlipsForDec,
+    sameMonthPayslips,
     institutionSnapshot,
   });
 

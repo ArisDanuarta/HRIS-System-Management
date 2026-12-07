@@ -597,51 +597,66 @@ export default async function EmployeeDetailPage({
                         ? activeContract.type !== "PART_TIME_PROJECT"
                         : true;
 
-                    const simResult = calculateEmployeePayslipPure({
-                      year: currentYear,
-                      month: Math.min(11, currentMonth),
-                      employee: {
-                        id: employee.id,
-                        employeeNo: employee.employeeNo,
-                        fullName: employee.fullName,
-                        joinDate: employee.joinDate,
-                        ptkpStatus: employee.ptkpStatus,
-                        taxMethod: employee.taxMethod,
-                        bankName: employee.bankName,
-                        bankAccountEnc: null,
-                        departmentName: employee.currentDepartment?.name || "-",
-                        positionTitle: employee.currentPosition?.title || "-",
-                        gradeCode: empGradeMeta?.currentPosition?.grade?.code || null,
-                        gradeName: empGradeMeta?.currentPosition?.grade?.name || null,
-                        employmentTypeName:
-                          activeContract?.employmentTypeMaster?.name || activeContract?.type || "-",
-                        appliesBpjs,
-                        wageType: activeContract?.wageType || "MONTHLY",
-                        baseSalary,
-                        hourlyRate: hourlyRate ?? 0,
-                        totalHours: 0,
-                        salaryComponents: allowances.map((a) => ({
-                          componentId: a.componentId,
-                          valueType: a.valueType || "AMOUNT",
-                          amount: a.amount,
-                          effectiveFrom: a.effectiveFrom
-                            ? new Date(a.effectiveFrom)
-                            : new Date(Date.UTC(currentYear, currentMonth - 1, 1)),
-                          effectiveTo: a.effectiveTo ? new Date(a.effectiveTo) : null,
+                    let simResult: ReturnType<typeof calculateEmployeePayslipPure> | null = null;
+                    let simError: string | null = null;
+                    try {
+                      simResult = calculateEmployeePayslipPure({
+                        year: currentYear,
+                        month: Math.min(11, currentMonth),
+                        employee: {
+                          id: employee.id,
+                          employeeNo: employee.employeeNo,
+                          fullName: employee.fullName,
+                          joinDate: employee.joinDate,
+                          ptkpStatus: employee.ptkpStatus,
+                          taxMethod: employee.taxMethod,
+                          bankName: employee.bankName,
+                          bankAccountEnc: null,
+                          departmentName: employee.currentDepartment?.name || "-",
+                          positionTitle: employee.currentPosition?.title || "-",
+                          gradeCode: empGradeMeta?.currentPosition?.grade?.code || null,
+                          gradeName: empGradeMeta?.currentPosition?.grade?.name || null,
+                          employmentTypeName:
+                            activeContract?.employmentTypeMaster?.name || activeContract?.type || "-",
+                          appliesBpjs,
+                          wageType: activeContract?.wageType || "MONTHLY",
+                          baseSalary,
+                          hourlyRate: hourlyRate ?? 0,
+                          totalHours: 0,
+                          salaryComponents: allowances.map((a) => ({
+                            componentId: a.componentId,
+                            valueType: a.valueType || "AMOUNT",
+                            amount: a.amount,
+                            effectiveFrom: a.effectiveFrom
+                              ? new Date(a.effectiveFrom)
+                              : new Date(Date.UTC(currentYear, currentMonth - 1, 1)),
+                            effectiveTo: a.effectiveTo ? new Date(a.effectiveTo) : null,
+                          })),
+                        },
+                        masterComponents: masterSalaryComps.filter((c) => c.isActive),
+                        statutoryRates: statutoryRatesList.map((r) => ({
+                          program: r.program,
+                          party: r.party,
+                          riskClass: r.riskClass,
+                          rate: r.rate,
+                          wageCap: r.wageCap,
+                          effectiveFrom: new Date(r.effectiveFrom),
+                          effectiveTo: r.effectiveTo ? new Date(r.effectiveTo) : null,
                         })),
-                      },
-                      masterComponents: masterSalaryComps.filter((c) => c.isActive),
-                      statutoryRates: statutoryRatesList.map((r) => ({
-                        program: r.program,
-                        party: r.party,
-                        riskClass: r.riskClass,
-                        rate: r.rate,
-                        wageCap: r.wageCap,
-                        effectiveFrom: new Date(r.effectiveFrom),
-                        effectiveTo: r.effectiveTo ? new Date(r.effectiveTo) : null,
-                      })),
-                      jkkRiskClass: payrollSettingsData?.jkkRiskClass || "VERY_LOW",
-                    });
+                        jkkRiskClass: payrollSettingsData?.jkkRiskClass || "VERY_LOW",
+                      });
+                    } catch (err) {
+                      simError =
+                        err instanceof Error ? err.message : "Simulasi kompensasi tidak tersedia.";
+                    }
+
+                    if (!simResult) {
+                      return (
+                        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                          {simError || "Simulasi kompensasi belum dapat dihitung."}
+                        </div>
+                      );
+                    }
 
                     const totalAllowances = Math.max(0, simResult.cashEarningsAmount - baseSalary);
                     const totalGrossCash = simResult.cashEarningsAmount;
