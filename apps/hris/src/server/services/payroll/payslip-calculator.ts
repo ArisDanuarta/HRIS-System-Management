@@ -10,6 +10,7 @@ import {
   type CalculatedPayslipLine,
   type PayslipCalculationOutput,
   legacyIsPensionDeductionLine,
+  isEmployeeEndInPeriod,
 } from "../../../lib/payroll/payslip-calculator-core";
 
 export type {
@@ -22,7 +23,7 @@ export type {
   CalculatedPayslipLine,
   PayslipCalculationOutput,
 };
-export { legacyIsPensionDeductionLine };
+export { legacyIsPensionDeductionLine, isEmployeeEndInPeriod };
 
 function maskBankAccount(bankAccountEnc: string | null): string {
   if (!bankAccountEnc) return "-";

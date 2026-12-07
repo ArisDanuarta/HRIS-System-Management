@@ -1,9 +1,9 @@
 import { JkkRiskClass, PayrollStatus, Prisma, PtkpStatus, prisma, writeAudit } from "@pspk/db";
 import { decryptField, sanitizeCsvField } from "@pspk/shared";
 import { getTimesheetValidationForPayroll } from "@/server/queries/timesheet.queries";
-import { isEmployeeEndInPeriod } from "@/lib/payroll/payslip-calculator-core";
 import {
   calculateEmployeePayslip,
+  isEmployeeEndInPeriod,
   MasterSalaryComponentInput,
   PastPayslipInput,
   PayslipInstitutionSnapshotInput,
