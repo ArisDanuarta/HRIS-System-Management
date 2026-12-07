@@ -83,6 +83,27 @@ function maskSenderAccount(enc: string | null | undefined): string {
   }
 }
 
+/**
+ * Menghitung rentang tanggal cut-off presensi untuk suatu periode payroll.
+ * Default tanggal cut-off PSPK adalah tanggal 20 (rentang: tgl 21 bulan sebelumnya s.d. tgl 20 bulan berjalan).
+ */
+export function resolveAttendanceCutoffBounds(
+  year: number,
+  month: number,
+  cutoffDate?: Date | null,
+): { cutoffStart: Date; cutoffEnd: Date } {
+  const cutoffDay = cutoffDate ? cutoffDate.getUTCDate() : 20;
+  const endYear = cutoffDate ? cutoffDate.getUTCFullYear() : year;
+  const endMonthZeroIdx = cutoffDate ? cutoffDate.getUTCMonth() : month - 1;
+
+  const cutoffEnd = new Date(Date.UTC(endYear, endMonthZeroIdx, cutoffDay, 23, 59, 59, 999));
+  const prevMonthLastDay = new Date(Date.UTC(endYear, endMonthZeroIdx, 0)).getUTCDate();
+  const startDay = Math.min(cutoffDay + 1, prevMonthLastDay);
+  const cutoffStart = new Date(Date.UTC(endYear, endMonthZeroIdx - 1, startDay, 0, 0, 0, 0));
+
+  return { cutoffStart, cutoffEnd };
+}
+
 async function loadPayrollConfigContext(): Promise<{
   masterComponents: MasterSalaryComponentInput[];
   statutoryRates: StatutoryRateInput[];
@@ -224,10 +245,34 @@ export async function calculatePeriodPayroll(
       currentPosition: {
         select: {
           title: true,
-          grade: { select: { code: true, name: true } },
+          grade: {
+            select: {
+              code: true,
+              name: true,
+              allowanceDefaults: {
+                select: {
+                  salaryComponentId: true,
+                  valueType: true,
+                  defaultAmount: true,
+                },
+              },
+            },
+          },
         },
       },
-      gradeOverride: { select: { code: true, name: true } },
+      gradeOverride: {
+        select: {
+          code: true,
+          name: true,
+          allowanceDefaults: {
+            select: {
+              salaryComponentId: true,
+              valueType: true,
+              defaultAmount: true,
+            },
+          },
+        },
+      },
     },
   });
 
@@ -251,7 +296,7 @@ export async function calculatePeriodPayroll(
 
   // Jalankan dalam Prisma Transaction
   await prisma.$transaction(async (tx) => {
-    // Ambil data timesheet yang mungkin sudah diinput atau disesuaikan HR sebelumnya pada periode ini
+    // Ambil data timesheet, hari kerja, & komponen manual yang mungkin sudah diinput HR sebelumnya pada periode ini
     const existingPayslips = await tx.payslip.findMany({
       where: { periodId: period.id },
       select: {
@@ -260,13 +305,48 @@ export async function calculatePeriodPayroll(
         originalTotalHours: true,
         hoursAdjusted: true,
         hoursAdjustmentNote: true,
+        effectiveWorkingDays: true,
+        originalWorkingDays: true,
+        workingDaysAdjusted: true,
+        workingDaysAdjustmentNote: true,
         hourlyRate: true,
         timesheetKey: true,
         timesheetSubmissionId: true,
         wageType: true,
+        lines: {
+          select: {
+            componentId: true,
+            amount: true,
+          },
+        },
       },
     });
     const existingTimesheetMap = new Map(existingPayslips.map((p) => [p.employeeId, p]));
+
+    // Hitung jumlah hari hadir efektif pada rentang cut-off presensi (tgl 21 bln lalu s.d. tgl 20 bln berjalan)
+    const { cutoffStart, cutoffEnd } = resolveAttendanceCutoffBounds(
+      period.year,
+      period.month,
+      period.cutoffDate,
+    );
+    const attendanceCountMap = new Map<string, number>();
+    if (tx.attendance?.findMany) {
+      const attendanceRows =
+        (await tx.attendance.findMany({
+          where: {
+            date: { gte: cutoffStart, lte: cutoffEnd },
+            status: { in: ["PRESENT", "LATE", "WFH", "BUSINESS_TRIP"] },
+          },
+          select: { employeeId: true },
+        })) ?? [];
+      for (const row of attendanceRows) {
+        attendanceCountMap.set(row.employeeId, (attendanceCountMap.get(row.employeeId) ?? 0) + 1);
+      }
+    }
+
+    const manualComponentIds = new Set(
+      masterComponents.filter((c) => c.calcType === "MANUAL" && !c.isSystem).map((c) => c.id),
+    );
 
     // Ambil timesheet resmi berstatus APPROVED untuk bulan & tahun periode ini (urut terbaru)
     const approvedTimesheets = await tx.timesheetSubmission.findMany({
@@ -563,6 +643,36 @@ export async function calculatePeriodPayroll(
 
       const gradeCode = emp.gradeOverride?.code ?? emp.currentPosition?.grade?.code ?? null;
       const gradeName = emp.gradeOverride?.name ?? emp.currentPosition?.grade?.name ?? null;
+      const rawGradeDefaults = emp.gradeOverrideId
+        ? emp.gradeOverride?.allowanceDefaults
+        : emp.currentPosition?.grade?.allowanceDefaults;
+      const gradeDefaults = (rawGradeDefaults ?? []).map((gd) => ({
+        componentId: gd.salaryComponentId,
+        valueType: gd.valueType,
+        defaultAmount: gd.defaultAmount,
+      }));
+
+      const originalWorkingDays = attendanceCountMap.get(emp.id) ?? 0;
+      const preserveWorkingDaysAdjusted = Boolean(existingTimesheet?.workingDaysAdjusted);
+      const effectiveWorkingDays =
+        preserveWorkingDaysAdjusted &&
+        existingTimesheet?.effectiveWorkingDays !== null &&
+        existingTimesheet?.effectiveWorkingDays !== undefined
+          ? existingTimesheet.effectiveWorkingDays
+          : originalWorkingDays;
+      const workingDaysAdjusted = preserveWorkingDaysAdjusted;
+      const workingDaysAdjustmentNote = preserveWorkingDaysAdjusted
+        ? (existingTimesheet?.workingDaysAdjustmentNote ?? null)
+        : null;
+
+      // Pertahankan input komponen manual per periode (mis. ALW_COMPENSATION) yang sudah diinput HR
+      const periodManualAmounts: Record<string, number> = {};
+      for (const existingLine of existingTimesheet?.lines ?? []) {
+        if (existingLine.componentId && manualComponentIds.has(existingLine.componentId)) {
+          periodManualAmounts[existingLine.componentId] = Number(existingLine.amount);
+        }
+      }
+
       const employmentTypeName =
         activeContract?.employmentTypeMaster?.name ??
         activeContract?.type ??
@@ -595,6 +705,9 @@ export async function calculatePeriodPayroll(
           hourlyRate: effectiveHourlyRate,
           totalHours,
           hourlyPayOverride,
+          effectiveWorkingDays,
+          gradeDefaults,
+          periodManualAmounts,
           salaryComponents: emp.salaryComponents,
         },
         masterComponents,
@@ -629,6 +742,10 @@ export async function calculatePeriodPayroll(
           originalTotalHours: wageType === "HOURLY" ? originalTotalHours : null,
           hoursAdjusted: wageType === "HOURLY" ? hoursAdjusted : false,
           hoursAdjustmentNote: wageType === "HOURLY" ? hoursAdjustmentNote : null,
+          effectiveWorkingDays,
+          originalWorkingDays,
+          workingDaysAdjusted,
+          workingDaysAdjustmentNote,
           hourlyRate: wageType === "HOURLY" ? effectiveHourlyRate : null,
           timesheetKey,
           timesheetSubmissionId: wageType === "HOURLY" ? timesheetSubmissionId : null,
@@ -1371,6 +1488,423 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
         taxableGross: calculated.taxableGross,
         pph21Amount: calculated.pph21Amount,
         timesheetKey: finalTimesheetKey,
+      },
+      ip: input.actor.ip,
+      userAgent: input.actor.userAgent,
+    });
+
+    return updatedSlip;
+  });
+
+  return updated;
+}
+
+/**
+ * Helper bersama untuk mengkalkulasi ulang 1 slip gaji yang masih dapat diubah (DRAFT / CALCULATED)
+ */
+async function loadAndRecalculateSinglePayslip(
+  payslipId: string,
+  overrides: {
+    effectiveWorkingDays?: number;
+    periodManualAmounts?: Record<string, number>;
+  },
+) {
+  const payslip = await prisma.payslip.findUnique({
+    where: { id: payslipId },
+    include: {
+      period: true,
+      employee: {
+        include: {
+          contracts: {
+            orderBy: { startDate: "desc" },
+            take: 5,
+            include: {
+              employmentTypeMaster: {
+                select: { name: true, appliesBpjs: true },
+              },
+            },
+          },
+          salaryComponents: {
+            include: { component: true },
+          },
+          currentDepartment: { select: { name: true } },
+          currentPosition: {
+            select: {
+              title: true,
+              grade: {
+                select: {
+                  code: true,
+                  name: true,
+                  allowanceDefaults: {
+                    select: {
+                      salaryComponentId: true,
+                      valueType: true,
+                      defaultAmount: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          gradeOverride: {
+            select: {
+              code: true,
+              name: true,
+              allowanceDefaults: {
+                select: {
+                  salaryComponentId: true,
+                  valueType: true,
+                  defaultAmount: true,
+                },
+              },
+            },
+          },
+        },
+      },
+      lines: true,
+    },
+  });
+
+  if (!payslip) {
+    throw new Error("Slip gaji tidak ditemukan.");
+  }
+
+  if (payslip.period.status !== "DRAFT" && payslip.period.status !== "CALCULATED") {
+    throw new Error(
+      `Periode penggajian berstatus ${payslip.period.status} tidak dapat diubah. Hanya periode DRAFT atau CALCULATED yang dapat disesuaikan.`,
+    );
+  }
+
+  const { masterComponents, statutoryRates, jkkRiskClass, institutionSnapshot } =
+    await loadPayrollConfigContext();
+
+  const periodStart = new Date(Date.UTC(payslip.period.year, payslip.period.month - 1, 1));
+  const periodEnd = new Date(
+    Date.UTC(payslip.period.year, payslip.period.month, 0, 23, 59, 59, 999),
+  );
+  const activeContract = pickPeriodContract(payslip.employee.contracts, periodStart, periodEnd);
+  const wageType = activeContract?.wageType ?? payslip.wageType;
+  const baseSalary =
+    wageType === "MONTHLY" && activeContract?.baseSalary
+      ? Number(activeContract.baseSalary)
+      : 0;
+  const effectiveHourlyRate =
+    payslip.hourlyRate !== null && payslip.hourlyRate !== undefined
+      ? Number(payslip.hourlyRate)
+      : activeContract?.hourlyRate
+        ? Number(activeContract.hourlyRate)
+        : 0;
+  const totalHours =
+    payslip.totalHours !== null && payslip.totalHours !== undefined ? Number(payslip.totalHours) : 0;
+
+  const isLastTaxPeriod =
+    payslip.period.month === 12 ||
+    isEmployeeEndInPeriod(payslip.employee.endDate, payslip.period.year, payslip.period.month);
+
+  const rawPastSlips =
+    isLastTaxPeriod && prisma.payslip?.findMany
+      ? await prisma.payslip.findMany({
+          where: {
+            employeeId: payslip.employee.id,
+            status: { in: FINAL_PAYROLL_STATUSES },
+            period: {
+              year: payslip.period.year,
+              month: { lt: payslip.period.month },
+              status: { in: FINAL_PAYROLL_STATUSES },
+            },
+          },
+          select: {
+            taxableGross: true,
+            grossAmount: true,
+            pph21Amount: true,
+            period: { select: { month: true, kind: true } },
+            lines: {
+              select: { code: true, type: true, label: true, taxTreatment: true, amount: true },
+            },
+          },
+        })
+      : [];
+
+  const pastPayslips: PastPayslipInput[] = rawPastSlips.map((p) => ({
+    month: p.period?.month ?? null,
+    kind: p.period?.kind ?? null,
+    taxableGross: p.taxableGross,
+    grossAmount: p.grossAmount,
+    pph21Amount: p.pph21Amount,
+    lines: p.lines,
+  }));
+
+  const rawSameMonth = prisma.payslip?.findMany
+    ? ((await prisma.payslip.findMany({
+        where: {
+          employeeId: payslip.employee.id,
+          periodId: { not: payslip.period.id },
+          status: { in: FINAL_PAYROLL_STATUSES },
+          period: {
+            year: payslip.period.year,
+            month: payslip.period.month,
+            status: { in: FINAL_PAYROLL_STATUSES },
+          },
+        },
+        select: {
+          taxableGross: true,
+          grossAmount: true,
+          pph21Amount: true,
+          period: { select: { month: true, kind: true } },
+          lines: {
+            select: { code: true, type: true, label: true, taxTreatment: true, amount: true },
+          },
+        },
+      })) ?? [])
+    : [];
+
+  const sameMonthPayslips: PastPayslipInput[] = rawSameMonth.map((p) => ({
+    month: p.period?.month ?? null,
+    kind: p.period?.kind ?? null,
+    taxableGross: p.taxableGross,
+    grossAmount: p.grossAmount,
+    pph21Amount: p.pph21Amount,
+    lines: p.lines,
+  }));
+
+  const taxProfile = prisma.employeeAnnualTaxProfile?.findUnique
+    ? await prisma.employeeAnnualTaxProfile.findUnique({
+        where: {
+          employeeId_year: {
+            employeeId: payslip.employee.id,
+            year: payslip.period.year,
+          },
+        },
+      })
+    : null;
+
+  const appliesBpjs =
+    activeContract?.employmentTypeMaster?.appliesBpjs !== undefined
+      ? activeContract.employmentTypeMaster.appliesBpjs
+      : wageType === "MONTHLY";
+
+  const gradeCode =
+    payslip.employee.gradeOverride?.code ?? payslip.employee.currentPosition?.grade?.code ?? null;
+  const gradeName =
+    payslip.employee.gradeOverride?.name ?? payslip.employee.currentPosition?.grade?.name ?? null;
+  const rawGradeDefaults = payslip.employee.gradeOverrideId
+    ? payslip.employee.gradeOverride?.allowanceDefaults
+    : payslip.employee.currentPosition?.grade?.allowanceDefaults;
+  const gradeDefaults = (rawGradeDefaults ?? []).map((gd) => ({
+    componentId: gd.salaryComponentId,
+    valueType: gd.valueType,
+    defaultAmount: gd.defaultAmount,
+  }));
+
+  // Pertahankan nilai manual sebelumnya kecuali diganti di overrides
+  const manualComponentIds = new Set(
+    masterComponents.filter((c) => c.calcType === "MANUAL" && !c.isSystem).map((c) => c.id),
+  );
+  const existingManualAmounts: Record<string, number> = {};
+  for (const line of payslip.lines) {
+    if (line.componentId && manualComponentIds.has(line.componentId)) {
+      existingManualAmounts[line.componentId] = Number(line.amount);
+    }
+  }
+  const mergedManualAmounts = {
+    ...existingManualAmounts,
+    ...(overrides.periodManualAmounts ?? {}),
+  };
+
+  const effectiveWorkingDays =
+    overrides.effectiveWorkingDays !== undefined
+      ? overrides.effectiveWorkingDays
+      : (payslip.effectiveWorkingDays ?? 0);
+
+  const calculated = calculateEmployeePayslip({
+    year: payslip.period.year,
+    month: payslip.period.month,
+    periodKind: payslip.period.kind ?? "REGULAR",
+    employee: {
+      id: payslip.employee.id,
+      employeeNo: payslip.employee.employeeNo,
+      fullName: payslip.employee.fullName,
+      joinDate: payslip.employee.joinDate,
+      endDate: payslip.employee.endDate,
+      ptkpStatus: taxProfile?.initialPtkpStatus ?? payslip.employee.ptkpStatus,
+      taxMethod: payslip.employee.taxMethod,
+      requireManualTaxCalc: Boolean(taxProfile?.requireManualTaxCalc),
+      manualTaxReason: taxProfile?.manualTaxReason ?? null,
+      bankName: payslip.employee.bankName,
+      bankAccountEnc: payslip.employee.bankAccountEnc,
+      departmentName: payslip.employee.currentDepartment?.name || "Unit Riset / Staf",
+      positionTitle: payslip.employee.currentPosition?.title || "Pegawai",
+      gradeCode,
+      gradeName,
+      employmentTypeName:
+        activeContract?.employmentTypeMaster?.name ?? activeContract?.type ?? "Bulanan Tetap",
+      appliesBpjs,
+      wageType,
+      baseSalary,
+      hourlyRate: effectiveHourlyRate,
+      totalHours,
+      effectiveWorkingDays,
+      gradeDefaults,
+      periodManualAmounts: mergedManualAmounts,
+      salaryComponents: payslip.employee.salaryComponents,
+    },
+    masterComponents,
+    statutoryRates,
+    jkkRiskClass,
+    pastPayslips,
+    sameMonthPayslips,
+    institutionSnapshot,
+  });
+
+  return { payslip, calculated, effectiveWorkingDays };
+}
+
+/**
+ * Memperbarui jumlah hari hadir efektif pada slip gaji (koreksi manual untuk ALW_DAILY)
+ */
+export async function updatePayslipWorkingDays(input: {
+  payslipId: string;
+  effectiveWorkingDays: number;
+  note?: string;
+  actor: { userId: string; email: string; ip?: string; userAgent?: string };
+}) {
+  if (
+    !Number.isInteger(input.effectiveWorkingDays) ||
+    input.effectiveWorkingDays < 0 ||
+    input.effectiveWorkingDays > 31
+  ) {
+    throw new Error("Jumlah hari hadir efektif harus berupa bilangan bulat antara 0 sampai 31.");
+  }
+
+  const { payslip, calculated, effectiveWorkingDays } = await loadAndRecalculateSinglePayslip(
+    input.payslipId,
+    { effectiveWorkingDays: input.effectiveWorkingDays },
+  );
+
+  const originalDays = payslip.originalWorkingDays ?? payslip.effectiveWorkingDays ?? 0;
+  const workingDaysAdjusted = effectiveWorkingDays !== originalDays;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.payslipLine.deleteMany({ where: { payslipId: payslip.id } });
+    const updatedSlip = await tx.payslip.update({
+      where: { id: payslip.id },
+      data: {
+        effectiveWorkingDays,
+        originalWorkingDays: originalDays,
+        workingDaysAdjusted,
+        workingDaysAdjustmentNote: input.note?.trim() || null,
+        grossAmount: calculated.grossAmount,
+        cashEarningsAmount: calculated.cashEarningsAmount,
+        totalDeduction: calculated.totalDeduction,
+        netAmount: calculated.netAmount,
+        taxableGross: calculated.taxableGross,
+        pph21Amount: calculated.pph21Amount,
+        terCategory: calculated.terCategory,
+        terRate: calculated.terRate,
+        snapshot: calculated.snapshot as Prisma.InputJsonValue,
+        lines: {
+          create: calculated.lines.map((l) => ({
+            componentId: l.componentId,
+            code: l.code,
+            label: l.label,
+            type: l.type,
+            section: l.section,
+            sortOrder: l.sortOrder,
+            isPinned: l.isPinned,
+            taxTreatment: l.taxTreatment,
+            amount: l.amount,
+          })),
+        },
+      },
+      include: { lines: true },
+    });
+
+    await writeAudit({
+      actorUserId: input.actor.userId,
+      actorEmail: input.actor.email,
+      app: "hris",
+      action: "UPDATE",
+      entityType: "PayslipWorkingDays",
+      entityId: payslip.id,
+      before: {
+        effectiveWorkingDays: payslip.effectiveWorkingDays,
+        netAmount: Number(payslip.netAmount),
+      },
+      after: {
+        effectiveWorkingDays,
+        note: input.note?.trim() || null,
+        netAmount: calculated.netAmount,
+      },
+      ip: input.actor.ip,
+      userAgent: input.actor.userAgent,
+    });
+
+    return updatedSlip;
+  });
+
+  return updated;
+}
+
+/**
+ * Menginput atau mengubah nominal komponen pendapatan/potongan manual per periode (mis. ALW_COMPENSATION)
+ */
+export async function updatePayslipManualComponents(input: {
+  payslipId: string;
+  amounts: Record<string, number>;
+  actor: { userId: string; email: string; ip?: string; userAgent?: string };
+}) {
+  const { payslip, calculated } = await loadAndRecalculateSinglePayslip(input.payslipId, {
+    periodManualAmounts: input.amounts,
+  });
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.payslipLine.deleteMany({ where: { payslipId: payslip.id } });
+    const updatedSlip = await tx.payslip.update({
+      where: { id: payslip.id },
+      data: {
+        grossAmount: calculated.grossAmount,
+        cashEarningsAmount: calculated.cashEarningsAmount,
+        totalDeduction: calculated.totalDeduction,
+        netAmount: calculated.netAmount,
+        taxableGross: calculated.taxableGross,
+        pph21Amount: calculated.pph21Amount,
+        terCategory: calculated.terCategory,
+        terRate: calculated.terRate,
+        snapshot: calculated.snapshot as Prisma.InputJsonValue,
+        lines: {
+          create: calculated.lines.map((l) => ({
+            componentId: l.componentId,
+            code: l.code,
+            label: l.label,
+            type: l.type,
+            section: l.section,
+            sortOrder: l.sortOrder,
+            isPinned: l.isPinned,
+            taxTreatment: l.taxTreatment,
+            amount: l.amount,
+          })),
+        },
+      },
+      include: { lines: true },
+    });
+
+    await writeAudit({
+      actorUserId: input.actor.userId,
+      actorEmail: input.actor.email,
+      app: "hris",
+      action: "UPDATE",
+      entityType: "PayslipManualComponents",
+      entityId: payslip.id,
+      before: {
+        grossAmount: Number(payslip.grossAmount),
+        pph21Amount: payslip.pph21Amount ? Number(payslip.pph21Amount) : null,
+        netAmount: Number(payslip.netAmount),
+      },
+      after: {
+        amounts: input.amounts,
+        grossAmount: calculated.grossAmount,
+        pph21Amount: calculated.pph21Amount,
+        netAmount: calculated.netAmount,
       },
       ip: input.actor.ip,
       userAgent: input.actor.userAgent,

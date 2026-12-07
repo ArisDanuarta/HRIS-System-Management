@@ -1092,4 +1092,158 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
 
     expect(thrFirst.pph21Amount + regAfter.pph21Amount).toBe(combinedExpected.pph21Amount);
   });
+
+  it("Prioritas 3 lapis (Override Pegawai -> Default Grade -> Default Global) & DAILY_ATTENDANCE", () => {
+    const dailyComp: MasterSalaryComponentInput = {
+      id: "c-daily",
+      code: "ALW_DAILY",
+      name: "Tunjangan Harian",
+      type: "EARNING",
+      calcType: "DAILY_ATTENDANCE",
+      defaultValue: 50_000, // Global fallback Rp50.000/hari
+      category: "ALLOWANCE_NONFIXED",
+      taxTreatment: "TAXABLE_CASH",
+      inBpjsBase: false,
+      isPinned: true,
+      slotCode: "ALW_DAILY",
+      sortOrder: 40,
+      isSystem: false,
+      isActive: true,
+    };
+
+    const posComp: MasterSalaryComponentInput = {
+      id: "c-pos",
+      code: "ALLOWANCE_POSITION",
+      name: "Tunjangan Jabatan",
+      type: "EARNING",
+      calcType: "FIXED",
+      defaultValue: 500_000, // Global fallback Rp500.000
+      category: "ALLOWANCE_FIXED",
+      taxTreatment: "TAXABLE_CASH",
+      inBpjsBase: true,
+      isPinned: true,
+      slotCode: "ALW_POSITION",
+      sortOrder: 20,
+      isSystem: false,
+      isActive: true,
+    };
+
+    const masterList = [
+      ...MASTER_COMPONENTS.filter(
+        (c) => c.code !== "ALW_DAILY" && c.code !== "ALLOWANCE_POSITION",
+      ),
+      dailyComp,
+      posComp,
+    ];
+
+    // 1. Default Grade mengalahkan Default Global
+    const gradeRes = calculateEmployeePayslip({
+      year: 2026,
+      month: 4,
+      employee: makeEmployee({
+        appliesBpjs: false,
+        baseSalary: 8_000_000,
+        effectiveWorkingDays: 21,
+        gradeDefaults: [
+          { componentId: "c-daily", valueType: "AMOUNT", defaultAmount: 75_000 },
+          { componentId: "c-pos", valueType: "AMOUNT", defaultAmount: 1_500_000 },
+        ],
+      }),
+      masterComponents: masterList,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(gradeRes.lines.find((l) => l.code === "ALW_DAILY")?.amount).toBe(75_000 * 21);
+    expect(gradeRes.lines.find((l) => l.code === "ALW_POSITION")?.amount).toBe(1_500_000);
+
+    // 2. Override Pegawai mengalahkan Default Grade
+    const overrideRes = calculateEmployeePayslip({
+      year: 2026,
+      month: 4,
+      employee: makeEmployee({
+        appliesBpjs: false,
+        baseSalary: 8_000_000,
+        effectiveWorkingDays: 20,
+        gradeDefaults: [
+          { componentId: "c-daily", valueType: "AMOUNT", defaultAmount: 75_000 },
+          { componentId: "c-pos", valueType: "AMOUNT", defaultAmount: 1_500_000 },
+        ],
+        salaryComponents: [
+          {
+            componentId: "c-daily",
+            valueType: "AMOUNT",
+            amount: 100_000,
+            effectiveFrom: new Date("2026-01-01"),
+            effectiveTo: null,
+          },
+        ],
+      }),
+      masterComponents: masterList,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(overrideRes.lines.find((l) => l.code === "ALW_DAILY")?.amount).toBe(100_000 * 20);
+    expect(overrideRes.lines.find((l) => l.code === "ALW_POSITION")?.amount).toBe(1_500_000);
+  });
+
+  it("ALW_COMPENSATION & ALW_BUSINESS_TRIP: input manual per periode kena PPh 21 dan tidak masuk dasar BPJS", () => {
+    const tripComp: MasterSalaryComponentInput = {
+      id: "c-trip",
+      code: "ALW_BUSINESS_TRIP",
+      name: "Tunjangan Perjalanan Dinas",
+      type: "EARNING",
+      calcType: "MANUAL",
+      defaultValue: 0,
+      category: "ALLOWANCE_NONFIXED",
+      taxTreatment: "TAXABLE_CASH",
+      inBpjsBase: false,
+      isPinned: false,
+      slotCode: "ALW_BUSINESS_TRIP",
+      sortOrder: 52,
+      isSystem: false,
+      isActive: true,
+    };
+    const compComp: MasterSalaryComponentInput = {
+      id: "c-comp",
+      code: "ALW_COMPENSATION",
+      name: "Tunjangan Kompensasi",
+      type: "EARNING",
+      calcType: "MANUAL",
+      defaultValue: 0,
+      category: "ALLOWANCE_NONFIXED",
+      taxTreatment: "TAXABLE_CASH",
+      inBpjsBase: false,
+      isPinned: false,
+      slotCode: "ALW_COMPENSATION",
+      sortOrder: 54,
+      isSystem: false,
+      isActive: true,
+    };
+
+    const masterList = [...MASTER_COMPONENTS, tripComp, compComp];
+
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 4,
+      employee: makeEmployee({
+        appliesBpjs: true,
+        baseSalary: 10_000_000,
+        periodManualAmounts: {
+          "c-trip": 1_200_000,
+          "c-comp": 800_000,
+        },
+      }),
+      masterComponents: masterList,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(res.bpjsBaseWage).toBe(10_000_000);
+    expect(res.lines.find((l) => l.code === "ALW_BUSINESS_TRIP")?.amount).toBe(1_200_000);
+    expect(res.lines.find((l) => l.code === "ALW_COMPENSATION")?.amount).toBe(800_000);
+    expect(res.cashEarningsAmount).toBe(12_000_000);
+    expect(res.taxableGross).toBe(12_454_000);
+  });
 });
