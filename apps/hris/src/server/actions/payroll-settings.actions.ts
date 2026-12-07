@@ -3,7 +3,8 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { assertCan } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
 import { encryptField, normalizeHttpUrl, resolveStatutorySourceUrl } from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
@@ -35,9 +36,11 @@ const payrollSettingsSchema = z.object({
 export type PayrollSettingsInput = z.infer<typeof payrollSettingsSchema>;
 
 /**
- * Helper internal untuk memverifikasi hak akses Admin HR atau Super Admin
+ * Helper internal untuk memverifikasi hak akses pengaturan payroll / regulasi via RBAC
  */
-async function assertHrAdmin() {
+async function assertPayrollPermission(
+  permission: "hris.payroll.manage:all" | "hris.payroll.regulation:manage",
+) {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
 
@@ -45,14 +48,14 @@ async function assertHrAdmin() {
     throw new Error("Sesi tidak valid. Silakan login kembali.");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
-
-  if (!roleKeys.includes("admin_hr") && !roleKeys.includes("super_admin")) {
-    throw new Error("Anda tidak memiliki izin untuk mengelola pengaturan penggajian.");
+  const authCtx = await getAuthContext(session.user.id);
+  if (!authCtx) {
+    throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
-  return { session, userProfile };
+  assertCan(authCtx, permission);
+
+  return { session, authCtx };
 }
 
 /**
@@ -62,7 +65,7 @@ export async function updatePayrollSettingsAction(
   input: PayrollSettingsInput,
 ): Promise<{ ok: boolean; message?: string; error?: string }> {
   try {
-    const { session } = await assertHrAdmin();
+    const { session } = await assertPayrollPermission("hris.payroll.manage:all");
 
     const validated = payrollSettingsSchema.safeParse(input);
     if (!validated.success) {
@@ -195,7 +198,7 @@ export async function uploadPayrollBrandingAction(
   formData: FormData,
 ): Promise<{ ok: boolean; key?: string; url?: string; error?: string }> {
   try {
-    await assertHrAdmin();
+    await assertPayrollPermission("hris.payroll.manage:all");
 
     const file = formData.get("file") as File | null;
     const target = (formData.get("target") as string) || "logo";
@@ -254,7 +257,7 @@ export async function deletePayrollBrandingAction(
   target: "logo" | "banner" | "signature" | "stamp",
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const { session } = await assertHrAdmin();
+    const { session } = await assertPayrollPermission("hris.payroll.manage:all");
 
     const db = getPayrollDb();
     const current = await db.payrollSetting.findFirst({
@@ -416,7 +419,7 @@ export async function createStatutoryRateAction(
   input: z.infer<typeof createStatutoryRateSchema>,
 ) {
   try {
-    const { session } = await assertHrAdmin();
+    const { session } = await assertPayrollPermission("hris.payroll.regulation:manage");
     const parsed = createStatutoryRateSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -516,7 +519,7 @@ export async function updateStatutoryRateAction(
   input: z.infer<typeof updateStatutoryRateSchema>,
 ) {
   try {
-    const { session } = await assertHrAdmin();
+    const { session } = await assertPayrollPermission("hris.payroll.regulation:manage");
     const parsed = updateStatutoryRateSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -600,7 +603,7 @@ export async function updateStatutoryRateAction(
  */
 export async function deleteStatutoryRateAction(id: string) {
   try {
-    const { session } = await assertHrAdmin();
+    const { session } = await assertPayrollPermission("hris.payroll.regulation:manage");
     const idParsed = z.string().uuid("ID tarif BPJS tidak valid.").safeParse(id);
     if (!idParsed.success) {
       return {

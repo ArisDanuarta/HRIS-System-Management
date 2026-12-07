@@ -3,20 +3,21 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { assertCan } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
 
-async function assertHrAdmin() {
+async function assertPermission(permission: "hris.org.manage:all" | "hris.payroll.manage:all") {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
   if (!session?.user) {
     throw new Error("Sesi tidak valid. Silakan login kembali.");
   }
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
-  if (!roleKeys.includes("admin_hr") && !roleKeys.includes("super_admin")) {
-    throw new Error("Hanya Admin HR atau Super Admin yang berwenang mengelola data ini.");
+  const authCtx = await getAuthContext(session.user.id);
+  if (!authCtx) {
+    throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
   }
+  assertCan(authCtx, permission);
   return session;
 }
 
@@ -34,7 +35,7 @@ const gradeSchema = z.object({
 
 export async function createOrUpdateGradeAction(input: z.infer<typeof gradeSchema>) {
   try {
-    const session = await assertHrAdmin();
+    const session = await assertPermission("hris.org.manage:all");
     const parsed = gradeSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -116,7 +117,7 @@ export async function createOrUpdateGradeAction(input: z.infer<typeof gradeSchem
 
 export async function deleteGradeAction(id: string) {
   try {
-    const session = await assertHrAdmin();
+    const session = await assertPermission("hris.org.manage:all");
     const grade = await prisma.grade.findUnique({
       where: { id },
       include: { _count: { select: { positions: true, employees: true } } },
@@ -170,7 +171,7 @@ export async function upsertEmployeeSalaryComponentAction(
   input: z.infer<typeof assignEmpComponentSchema>,
 ) {
   try {
-    const session = await assertHrAdmin();
+    const session = await assertPermission("hris.payroll.manage:all");
     const parsed = assignEmpComponentSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -222,7 +223,7 @@ export async function upsertEmployeeSalaryComponentAction(
 
 export async function deleteEmployeeSalaryComponentAction(id: string, employeeId: string) {
   try {
-    const session = await assertHrAdmin();
+    const session = await assertPermission("hris.payroll.manage:all");
     await prisma.employeeSalaryComponent.delete({ where: { id } });
 
     await writeAudit({
@@ -250,7 +251,7 @@ export async function updateEmployeeGradeOverrideAction(
   gradeOverrideId: string | null,
 ) {
   try {
-    const session = await assertHrAdmin();
+    const session = await assertPermission("hris.payroll.manage:all");
     await prisma.employee.update({
       where: { id: employeeId },
       data: { gradeOverrideId: gradeOverrideId || null },
