@@ -274,6 +274,10 @@ export async function getPayrollPeriodById(periodId: string) {
       originalTotalHours: p.originalTotalHours ? Number(p.originalTotalHours) : null,
       hoursAdjusted: p.hoursAdjusted,
       hoursAdjustmentNote: p.hoursAdjustmentNote,
+      effectiveWorkingDays: p.effectiveWorkingDays,
+      originalWorkingDays: p.originalWorkingDays,
+      workingDaysAdjusted: p.workingDaysAdjusted,
+      workingDaysAdjustmentNote: p.workingDaysAdjustmentNote,
       timesheetSubmissionId: p.timesheetSubmissionId,
       hourlyRate: p.hourlyRate ? Number(p.hourlyRate) : null,
       timesheetKey: p.timesheetKey,
@@ -328,6 +332,21 @@ export async function getPayrollPeriodById(periodId: string) {
     period.kind,
   );
 
+  const manualComponentOptions = await prisma.salaryComponent.findMany({
+    where: {
+      isActive: true,
+      isSystem: false,
+      calcType: "MANUAL",
+    },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      type: true,
+    },
+  });
+
   return {
     id: period.id,
     year: period.year,
@@ -346,6 +365,7 @@ export async function getPayrollPeriodById(periodId: string) {
     institutionSettings,
     payslips: formattedPayslips,
     timesheetValidation,
+    manualComponentOptions,
   };
 }
 

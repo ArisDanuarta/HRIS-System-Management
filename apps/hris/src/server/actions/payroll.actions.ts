@@ -16,6 +16,8 @@ import {
   revertPayrollPeriod,
   generatePayrollBankExport,
   updatePayslipTimesheet,
+  updatePayslipWorkingDays,
+  updatePayslipManualComponents,
 } from "../services/payroll.service";
 import { generatePayrollExcelExport } from "@/lib/payroll-export";
 
@@ -385,7 +387,7 @@ const salaryComponentSchema = z.object({
     .min(2, "Nama komponen minimal 2 karakter")
     .max(120, "Nama komponen maksimal 120 karakter"),
   type: z.enum(["EARNING", "DEDUCTION"]),
-  calcType: z.enum(["FIXED", "PERCENT_OF_BASE", "MANUAL"]),
+  calcType: z.enum(["FIXED", "PERCENT_OF_BASE", "MANUAL", "DAILY_ATTENDANCE"]),
   defaultValue: z.number().min(0, "Nilai default tidak boleh negatif").optional(),
   category: z
     .enum([
@@ -1027,6 +1029,108 @@ export async function batchUpsertEmployeeSalaryMatrixAction(
     return {
       ok: false as const,
       error: err instanceof Error ? err.message : "Gagal menyimpan penyesuaian matriks gaji.",
+    };
+  }
+}
+
+const updateWorkingDaysSchema = z.object({
+  payslipId: z.string().min(1),
+  effectiveWorkingDays: z.number().int().min(0).max(31),
+  note: z.string().max(250).optional(),
+});
+
+/**
+ * Koreksi manual jumlah hari hadir efektif pada slip gaji (untuk komponen DAILY_ATTENDANCE / ALW_DAILY)
+ */
+export async function updatePayslipWorkingDaysAction(
+  input: z.infer<typeof updateWorkingDaysSchema>,
+) {
+  try {
+    const actor = await getActorInfo();
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
+
+    const parsed = updateWorkingDaysSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Input hari hadir efektif tidak valid.",
+      };
+    }
+
+    const updated = await updatePayslipWorkingDays({
+      payslipId: parsed.data.payslipId,
+      effectiveWorkingDays: parsed.data.effectiveWorkingDays,
+      note: parsed.data.note,
+      actor: {
+        userId: actor.userId,
+        email: actor.email,
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      },
+    });
+
+    revalidatePath(`/payroll/${updated.periodId}`);
+    revalidatePath("/payroll");
+
+    return {
+      ok: true as const,
+      message: `Hari hadir efektif diperbarui menjadi ${parsed.data.effectiveWorkingDays} hari. THP baru: Rp ${Number(updated.netAmount).toLocaleString("id-ID")}`,
+    };
+  } catch (err: unknown) {
+    console.error("updatePayslipWorkingDaysAction error:", err);
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal memperbarui hari hadir efektif.",
+    };
+  }
+}
+
+const updateManualComponentsSchema = z.object({
+  payslipId: z.string().min(1),
+  amounts: z.record(z.string().min(1), z.number().min(0)),
+});
+
+/**
+ * Input / ubah nominal komponen manual per periode (mis. ALW_COMPENSATION, ALW_BUSINESS_TRIP) pada slip gaji
+ */
+export async function updatePayslipManualComponentsAction(
+  input: z.infer<typeof updateManualComponentsSchema>,
+) {
+  try {
+    const actor = await getActorInfo();
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
+
+    const parsed = updateManualComponentsSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Input komponen manual tidak valid.",
+      };
+    }
+
+    const updated = await updatePayslipManualComponents({
+      payslipId: parsed.data.payslipId,
+      amounts: parsed.data.amounts,
+      actor: {
+        userId: actor.userId,
+        email: actor.email,
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      },
+    });
+
+    revalidatePath(`/payroll/${updated.periodId}`);
+    revalidatePath("/payroll");
+
+    return {
+      ok: true as const,
+      message: `Komponen manual periode berhasil diperbarui. THP baru: Rp ${Number(updated.netAmount).toLocaleString("id-ID")}`,
+    };
+  } catch (err: unknown) {
+    console.error("updatePayslipManualComponentsAction error:", err);
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal memperbarui komponen manual slip gaji.",
     };
   }
 }

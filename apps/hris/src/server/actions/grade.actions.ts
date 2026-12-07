@@ -293,3 +293,82 @@ export async function updateEmployeeGradeOverrideAction(
     };
   }
 }
+
+const gradeAllowanceDefaultsSchema = z.object({
+  gradeId: z.string().min(1, "ID grade wajib diisi"),
+  items: z.array(
+    z.object({
+      salaryComponentId: z.string().min(1, "Komponen wajib dipilih"),
+      valueType: z.enum(["AMOUNT", "PERCENT"]).default("AMOUNT"),
+      defaultAmount: z.number().min(0, "Nominal bawaan tidak boleh negatif"),
+    }),
+  ),
+});
+
+export async function upsertGradeAllowanceDefaultsAction(
+  input: z.infer<typeof gradeAllowanceDefaultsSchema>,
+) {
+  try {
+    const session = await assertPermission("hris.org.manage:all");
+    const parsed = gradeAllowanceDefaultsSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Data default tunjangan grade tidak valid.",
+      };
+    }
+
+    const { gradeId, items } = parsed.data;
+    const beforeDefaults = await prisma.gradeAllowanceDefault.findMany({
+      where: { gradeId },
+      select: { salaryComponentId: true, valueType: true, defaultAmount: true },
+    });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.gradeAllowanceDefault.deleteMany({ where: { gradeId } });
+      if (items.length > 0) {
+        await tx.gradeAllowanceDefault.createMany({
+          data: items.map((item) => ({
+            gradeId,
+            salaryComponentId: item.salaryComponentId,
+            valueType: item.valueType,
+            defaultAmount: item.defaultAmount,
+          })),
+        });
+      }
+    });
+
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "UPDATE",
+      entityType: "GradeAllowanceDefault",
+      entityId: gradeId,
+      before: {
+        items: beforeDefaults.map((b) => ({
+          salaryComponentId: b.salaryComponentId,
+          valueType: b.valueType,
+          defaultAmount: Number(b.defaultAmount),
+        })),
+      },
+      after: { items },
+    });
+
+    revalidatePath("/tata-kelola");
+    revalidatePath("/tata-kelola/payroll");
+    revalidatePath("/karyawan/baru");
+    revalidatePath("/payroll");
+
+    return {
+      ok: true as const,
+      message: "Nilai bawaan tunjangan per grade berhasil disimpan.",
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error:
+        err instanceof Error ? err.message : "Gagal menyimpan nilai bawaan tunjangan grade.",
+    };
+  }
+}

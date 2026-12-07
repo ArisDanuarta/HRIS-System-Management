@@ -51,7 +51,7 @@ export interface MasterSalaryComponentOption {
   code: string;
   name: string;
   type: "EARNING" | "DEDUCTION";
-  calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL";
+  calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL" | "DAILY_ATTENDANCE";
   defaultValue: number;
   category:
     | "BASE"

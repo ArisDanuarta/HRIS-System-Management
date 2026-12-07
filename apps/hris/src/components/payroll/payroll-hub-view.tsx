@@ -148,7 +148,7 @@ export function PayrollHubView({
           code: c.code,
           name: c.name,
           type: c.type as "EARNING" | "DEDUCTION",
-          calcType: c.calcType as "FIXED" | "PERCENT_OF_BASE" | "MANUAL",
+          calcType: c.calcType as "FIXED" | "PERCENT_OF_BASE" | "MANUAL" | "DAILY_ATTENDANCE",
           defaultValue: c.defaultValue,
           category: c.category as MasterSalaryComponentInput["category"],
           taxTreatment: c.taxTreatment as MasterSalaryComponentInput["taxTreatment"],

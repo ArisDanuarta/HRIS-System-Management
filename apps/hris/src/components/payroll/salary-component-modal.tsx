@@ -9,7 +9,7 @@ export interface SalaryComponentItem {
   code: string;
   name: string;
   type: "EARNING" | "DEDUCTION";
-  calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL";
+  calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL" | "DAILY_ATTENDANCE";
   defaultValue: number | string | null;
   category?:
     | "BASE"
@@ -90,7 +90,7 @@ function SalaryComponentForm({
   const [code, setCode] = useState(component ? component.code : "");
   const [name, setName] = useState(component ? component.name : "");
   const [type, setType] = useState<"EARNING" | "DEDUCTION">(component ? component.type : "EARNING");
-  const [calcType, setCalcType] = useState<"FIXED" | "PERCENT_OF_BASE" | "MANUAL">(
+  const [calcType, setCalcType] = useState<"FIXED" | "PERCENT_OF_BASE" | "MANUAL" | "DAILY_ATTENDANCE">(
     component ? component.calcType : "FIXED",
   );
   const [defaultValue, setDefaultValue] = useState<string>(
@@ -228,12 +228,17 @@ function SalaryComponentForm({
           </label>
           <select
             value={calcType}
-            onChange={(e) => setCalcType(e.target.value as "FIXED" | "PERCENT_OF_BASE" | "MANUAL")}
+            onChange={(e) =>
+              setCalcType(
+                e.target.value as "FIXED" | "PERCENT_OF_BASE" | "MANUAL" | "DAILY_ATTENDANCE",
+              )
+            }
             className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800 font-medium focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
           >
             <option value="FIXED">Nominal Tetap (Rp)</option>
             <option value="PERCENT_OF_BASE">Persentase dari Gaji Pokok (%)</option>
-            <option value="MANUAL">Input Manual per Pegawai</option>
+            <option value="DAILY_ATTENDANCE">Harian (Tarif Harian × Hari Hadir)</option>
+            <option value="MANUAL">Input Manual per Pegawai / Periode</option>
           </select>
         </div>
 

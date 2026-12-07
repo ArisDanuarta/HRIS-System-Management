@@ -86,6 +86,12 @@ export function SalaryComponentsTable({
             % Gaji Pokok
           </span>
         );
+      case "DAILY_ATTENDANCE":
+        return (
+          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+            Harian (× Hadir)
+          </span>
+        );
       case "MANUAL":
         return (
           <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
