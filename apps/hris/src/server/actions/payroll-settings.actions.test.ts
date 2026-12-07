@@ -9,15 +9,35 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
+const mockGetPayrollDb = vi.fn();
 vi.mock("@/server/queries/payroll-settings.queries", () => ({
-  getPayrollDb: vi.fn(),
+  getPayrollDb: (...args: unknown[]) => mockGetPayrollDb(...args),
+}));
+
+vi.mock("@/lib/payroll-export", () => ({
+  generatePayrollExcelExport: vi.fn(async () => ({
+    fileName: "payroll.xlsx",
+    base64: "AAAA",
+  })),
+}));
+
+vi.mock("../services/payroll.service", () => ({
+  calculatePeriodPayroll: vi.fn(),
+  approvePeriodPayroll: vi.fn(),
+  publishPeriodPayroll: vi.fn(),
+  lockPeriodPayroll: vi.fn(),
+  revertPayrollPeriod: vi.fn(),
+  generatePayrollBankExport: vi.fn(),
+  updatePayslipTimesheet: vi.fn(),
 }));
 
 const mockGetSession = vi.fn();
 const mockGetUserProfile = vi.fn();
+const mockGetAuthContext = vi.fn();
 vi.mock("@pspk/auth", () => ({
   getSession: (...args: unknown[]) => mockGetSession(...args),
   getUserProfile: (...args: unknown[]) => mockGetUserProfile(...args),
+  getAuthContext: (...args: unknown[]) => mockGetAuthContext(...args),
 }));
 
 const mockFindFirst = vi.fn();
@@ -27,6 +47,11 @@ const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
 const mockWriteAudit = vi.fn();
+const mockPayrollSettingFindFirst = vi.fn();
+const mockPayrollSettingUpdate = vi.fn();
+const mockSalaryComponentFindFirst = vi.fn();
+const mockSalaryComponentCreate = vi.fn();
+const mockPayrollPeriodFindUnique = vi.fn();
 
 vi.mock("@pspk/db", async () => {
   const actual = await vi.importActual<typeof import("@pspk/db")>("@pspk/db");
@@ -39,6 +64,13 @@ vi.mock("@pspk/db", async () => {
       update: (...args: unknown[]) => mockUpdate(...args),
       delete: (...args: unknown[]) => mockDelete(...args),
     },
+    salaryComponent: {
+      findFirst: (...args: unknown[]) => mockSalaryComponentFindFirst(...args),
+      create: (...args: unknown[]) => mockSalaryComponentCreate(...args),
+    },
+    payrollPeriod: {
+      findUnique: (...args: unknown[]) => mockPayrollPeriodFindUnique(...args),
+    },
     $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(prismaObj)),
   };
   return {
@@ -49,10 +81,15 @@ vi.mock("@pspk/db", async () => {
 });
 
 import {
+  updatePayrollSettingsAction,
   createStatutoryRateAction,
   updateStatutoryRateAction,
   deleteStatutoryRateAction,
 } from "./payroll-settings.actions";
+import {
+  createOrUpdateSalaryComponentAction,
+  exportPayrollExcelAction,
+} from "./payroll.actions";
 
 describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
   beforeEach(() => {
@@ -61,13 +98,36 @@ describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
       user: { id: "user-hr-1", email: "hr@pspk.id" },
     });
     mockGetUserProfile.mockResolvedValue({
-      roles: [{ role: { key: "admin_hr" } }],
+      roles: [{ role: { key: "super_admin" } }],
+    });
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-hr-1",
+      employeeId: "emp-1",
+      roles: ["super_admin"],
+      permissions: new Set([
+        "hris.payroll.read:all",
+        "hris.payroll.manage:all",
+        "hris.payroll.regulation:manage",
+      ]),
+    });
+    mockGetPayrollDb.mockReturnValue({
+      payrollSetting: {
+        findFirst: mockPayrollSettingFindFirst,
+        update: mockPayrollSettingUpdate,
+        create: vi.fn(),
+      },
     });
   });
 
-  it("menolak create jika user bukan admin_hr / super_admin", async () => {
+  it("menolak create StatutoryRate jika user tidak memiliki hris.payroll.regulation:manage", async () => {
     mockGetUserProfile.mockResolvedValue({
-      roles: [{ role: { key: "employee" } }],
+      roles: [{ role: { key: "staff" } }],
+    });
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-staff",
+      employeeId: "emp-staff",
+      roles: ["staff"],
+      permissions: new Set(["hris.payslip.read:own"]),
     });
 
     const res = await createStatutoryRateAction({
@@ -235,5 +295,173 @@ describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
     expect(resolveStatutorySourceUrl("https://contoh.pspk.id/edaran.pdf", "PP 45/2015")).toBe(
       "https://contoh.pspk.id/edaran.pdf",
     );
+  });
+});
+
+describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
+  const validSettingsInput = {
+    institutionName: "Yayasan PSPK",
+    subHeader: "Pusat Studi Pendidikan dan Kebijakan",
+    addressLine: "Jakarta",
+    borderStyle: "NAVY_SOLID" as const,
+    disclaimerText: "Slip gaji ini diterbitkan secara elektronik dan sah.",
+    senderBankName: "Bank Mandiri",
+    senderBankAccount: "1234567890",
+    senderAccountName: "Yayasan PSPK",
+    payrollTransferNote: "Gaji Bulanan PSPK",
+    jkkRiskClass: "VERY_LOW" as const,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetSession.mockResolvedValue({
+      user: { id: "user-1", email: "user@pspk.id" },
+    });
+    mockGetPayrollDb.mockReturnValue({
+      payrollSetting: {
+        findFirst: mockPayrollSettingFindFirst,
+        update: mockPayrollSettingUpdate,
+        create: vi.fn(),
+      },
+    });
+  });
+
+  it("peran kustom dengan hris.payroll.read:all bisa membaca/ekspor tetapi ditolak mutasi", async () => {
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-1",
+      employeeId: "emp-1",
+      roles: ["payroll_auditor"],
+      permissions: new Set(["hris.payroll.read:all"]),
+    });
+
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-1",
+      year: 2026,
+      month: 4,
+      kind: "REGULAR",
+      payslips: [],
+    });
+
+    const readRes = await exportPayrollExcelAction({ periodId: "period-1" });
+    expect(readRes.ok).toBe(true);
+
+    const settingsRes = await updatePayrollSettingsAction(validSettingsInput);
+    expect(settingsRes.ok).toBe(false);
+    expect(mockPayrollSettingUpdate).not.toHaveBeenCalled();
+
+    const compRes = await createOrUpdateSalaryComponentAction({
+      code: "ALW_CUSTOM",
+      name: "Tunjangan Khusus",
+      type: "EARNING",
+      calcType: "FIXED",
+      defaultValue: 500_000,
+    });
+    expect(compRes.ok).toBe(false);
+    expect(mockSalaryComponentCreate).not.toHaveBeenCalled();
+
+    const rateRes = await createStatutoryRateAction({
+      program: "JP",
+      party: "EMPLOYEE",
+      ratePercent: 1,
+      wageCap: 11086300,
+      effectiveFrom: "2026-04-01",
+    });
+    expect(rateRes.ok).toBe(false);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("admin_hr dengan hris.payroll.manage:all bisa ubah pengaturan & komponen tetapi ditolak ubah StatutoryRate", async () => {
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-1",
+      employeeId: "emp-1",
+      roles: ["admin_hr"],
+      permissions: new Set(["hris.payroll.read:all", "hris.payroll.manage:all"]),
+    });
+
+    mockPayrollSettingFindFirst.mockResolvedValue({
+      id: "set-1",
+      institutionName: "PSPK",
+      senderBankAccountEncrypted: null,
+    });
+    mockPayrollSettingUpdate.mockResolvedValue({ id: "set-1" });
+    mockSalaryComponentFindFirst.mockResolvedValue(null);
+    mockSalaryComponentCreate.mockResolvedValue({ id: "comp-1", code: "ALW_CUSTOM" });
+
+    const settingsRes = await updatePayrollSettingsAction(validSettingsInput);
+    expect(settingsRes.ok).toBe(true);
+
+    const compRes = await createOrUpdateSalaryComponentAction({
+      code: "ALW_CUSTOM",
+      name: "Tunjangan Khusus",
+      type: "EARNING",
+      calcType: "FIXED",
+      defaultValue: 500_000,
+    });
+    expect(compRes.ok).toBe(true);
+
+    const createRateRes = await createStatutoryRateAction({
+      program: "JP",
+      party: "EMPLOYEE",
+      ratePercent: 1,
+      wageCap: 11086300,
+      effectiveFrom: "2026-04-01",
+    });
+    expect(createRateRes.ok).toBe(false);
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    const updateRateRes = await updateStatutoryRateAction({
+      id: "11111111-1111-4111-8111-111111111111",
+      program: "JP",
+      party: "EMPLOYEE",
+      ratePercent: 1,
+      wageCap: 11086300,
+      effectiveFrom: "2026-04-01",
+    });
+    expect(updateRateRes.ok).toBe(false);
+    expect(mockUpdate).not.toHaveBeenCalled();
+
+    const deleteRateRes = await deleteStatutoryRateAction(
+      "11111111-1111-4111-8111-111111111111",
+    );
+    expect(deleteRateRes.ok).toBe(false);
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("super_admin dengan hris.payroll.regulation:manage bisa mengelola StatutoryRate", async () => {
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-1",
+      employeeId: "emp-1",
+      roles: ["super_admin"],
+      permissions: new Set([
+        "hris.payroll.read:all",
+        "hris.payroll.manage:all",
+        "hris.payroll.regulation:manage",
+      ]),
+    });
+
+    mockFindFirst.mockResolvedValue(null);
+    mockFindMany.mockResolvedValue([]);
+    mockCreate.mockResolvedValue({
+      id: "rate-new",
+      program: "JP",
+      party: "EMPLOYEE",
+      riskClass: null,
+      rate: 0.01,
+      wageCap: 11086300,
+      effectiveFrom: new Date("2026-04-01T00:00:00.000Z"),
+      effectiveTo: null,
+      note: null,
+      sourceRef: null,
+    });
+
+    const res = await createStatutoryRateAction({
+      program: "JP",
+      party: "EMPLOYEE",
+      ratePercent: 1,
+      wageCap: 11086300,
+      effectiveFrom: "2026-04-01",
+    });
+    expect(res.ok).toBe(true);
+    expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 });
