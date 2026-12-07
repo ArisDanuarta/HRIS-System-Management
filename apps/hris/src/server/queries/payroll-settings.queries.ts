@@ -169,3 +169,357 @@ export async function getPayrollSettings(): Promise<PayrollSettingsData> {
     updatedAt: setting.updatedAt.toISOString(),
   };
 }
+
+export interface PayrollHubSummaryData {
+  targetYear: number;
+  targetMonth: number;
+  missingBpjsPrograms: string[];
+  overlappingRates: Array<{
+    program: string;
+    party: string;
+    riskClass: string | null;
+  }>;
+  jpCapWarning: string | null;
+  employeesWithoutContractCount: number;
+  employeesWithoutContractSample: Array<{ id: string; employeeNo: string; fullName: string }>;
+  totalActiveEmployees: number;
+  activeComponentsCount: number;
+}
+
+/**
+ * Mengambil ringkasan kesehatan konfigurasi payroll, BPJS, dan kontrak pegawai untuk tab Ringkasan
+ */
+export async function getPayrollHubSummary(
+  targetYear?: number,
+  targetMonth?: number,
+): Promise<PayrollHubSummaryData> {
+  const now = new Date();
+  const year = targetYear ?? now.getUTCFullYear();
+  const month = targetMonth ?? now.getUTCMonth() + 1;
+  const periodStart = new Date(Date.UTC(year, month - 1, 1));
+  const periodEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
+
+  const [settings, rates, activeEmployees, activeComponentsCount] = await Promise.all([
+    getPayrollSettings(),
+    prisma.statutoryRate.findMany({
+      orderBy: [{ program: "asc" }, { party: "asc" }, { effectiveFrom: "asc" }],
+    }),
+    prisma.employee.findMany({
+      where: { status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] } },
+      select: {
+        id: true,
+        employeeNo: true,
+        fullName: true,
+        contracts: {
+          where: { status: "ACTIVE" },
+          select: { id: true },
+          take: 1,
+        },
+      },
+      orderBy: { fullName: "asc" },
+    }),
+    prisma.salaryComponent.count({ where: { isActive: true } }),
+  ]);
+
+  const jkkRiskClass = settings.jkkRiskClass;
+
+  const isEffective = (effectiveFrom: Date, effectiveTo: Date | null) =>
+    effectiveFrom <= periodEnd && (!effectiveTo || effectiveTo >= periodStart);
+
+  const hasRate = (
+    program: "BPJS_KES" | "JKK" | "JKM" | "JHT" | "JP",
+    party: "EMPLOYER" | "EMPLOYEE",
+    riskClass?: string,
+  ) =>
+    rates.some(
+      (r) =>
+        r.program === program &&
+        r.party === party &&
+        (program !== "JKK" || !riskClass || r.riskClass === riskClass) &&
+        isEffective(r.effectiveFrom, r.effectiveTo),
+    );
+
+  const missingBpjsPrograms: string[] = [];
+  if (!hasRate("BPJS_KES", "EMPLOYER")) missingBpjsPrograms.push("BPJS Kesehatan (Yayasan)");
+  if (!hasRate("BPJS_KES", "EMPLOYEE")) missingBpjsPrograms.push("BPJS Kesehatan (Pegawai)");
+  if (!hasRate("JHT", "EMPLOYER")) missingBpjsPrograms.push("JHT (Yayasan)");
+  if (!hasRate("JHT", "EMPLOYEE")) missingBpjsPrograms.push("JHT (Pegawai)");
+  if (!hasRate("JP", "EMPLOYER")) missingBpjsPrograms.push("JP (Yayasan)");
+  if (!hasRate("JP", "EMPLOYEE")) missingBpjsPrograms.push("JP (Pegawai)");
+  if (!hasRate("JKK", "EMPLOYER", jkkRiskClass)) {
+    missingBpjsPrograms.push(`JKK (Yayasan - ${jkkRiskClass})`);
+  }
+  if (!hasRate("JKM", "EMPLOYER")) missingBpjsPrograms.push("JKM (Yayasan)");
+
+  // Deteksi tumpang tindih rentang tanggal antar versi pada (program, party, riskClass) yang sama
+  const overlappingRates: PayrollHubSummaryData["overlappingRates"] = [];
+  const seenOverlapKey = new Set<string>();
+  const groups = new Map<string, typeof rates>();
+  for (const r of rates) {
+    const key = `${r.program}|${r.party}|${r.riskClass ?? ""}`;
+    const list = groups.get(key) ?? [];
+    list.push(r);
+    groups.set(key, list);
+  }
+  for (const [key, list] of groups.entries()) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i]!;
+        const b = list[j]!;
+        const aEnd = a.effectiveTo ? a.effectiveTo.getTime() : Number.POSITIVE_INFINITY;
+        const bEnd = b.effectiveTo ? b.effectiveTo.getTime() : Number.POSITIVE_INFINITY;
+        if (a.effectiveFrom.getTime() <= bEnd && b.effectiveFrom.getTime() <= aEnd) {
+          if (!seenOverlapKey.has(key)) {
+            seenOverlapKey.add(key);
+            overlappingRates.push({
+              program: a.program,
+              party: a.party,
+              riskClass: a.riskClass,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Cek batas upah JP (JP diperbarui tiap Maret setiap tahun oleh BPJS TK)
+  const activeJpRate = rates
+    .filter((r) => r.program === "JP" && isEffective(r.effectiveFrom, r.effectiveTo))
+    .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())[0];
+
+  let jpCapWarning: string | null = null;
+  if (!activeJpRate || !activeJpRate.wageCap) {
+    jpCapWarning = "Batas upah Jaminan Pensiun (JP) belum ditetapkan pada tarif aktif.";
+  } else {
+    const marchThreshold = new Date(Date.UTC(year, 2, 1));
+    if (month >= 3 && activeJpRate.effectiveFrom < marchThreshold) {
+      jpCapWarning = `Batas upah JP aktif masih memakai versi ${activeJpRate.effectiveFrom.toISOString().slice(0, 10)}. Periksa penyesuaian tahunan per Maret ${year}.`;
+    }
+  }
+
+  const withoutContract = activeEmployees.filter((e) => e.contracts.length === 0);
+
+  return {
+    targetYear: year,
+    targetMonth: month,
+    missingBpjsPrograms,
+    overlappingRates,
+    jpCapWarning,
+    employeesWithoutContractCount: withoutContract.length,
+    employeesWithoutContractSample: withoutContract.slice(0, 10).map((e) => ({
+      id: e.id,
+      employeeNo: e.employeeNo,
+      fullName: e.fullName,
+    })),
+    totalActiveEmployees: activeEmployees.length,
+    activeComponentsCount,
+  };
+}
+
+export interface PayrollAuditHistoryItem {
+  id: string;
+  createdAt: string;
+  actorEmail: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
+}
+
+/**
+ * Mengambil riwayat audit log untuk seluruh entitas pengaturan & eksekusi payroll
+ */
+export async function getPayrollAuditHistory(limit = 50): Promise<PayrollAuditHistoryItem[]> {
+  const logs = await prisma.auditLog.findMany({
+    where: {
+      entityType: {
+        in: [
+          "PayrollSetting",
+          "PayrollBranding",
+          "StatutoryRate",
+          "SalaryComponent",
+          "EmployeeSalaryComponent",
+          "PayrollPeriod",
+        ],
+      },
+    },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: {
+      id: true,
+      createdAt: true,
+      actorEmail: true,
+      action: true,
+      entityType: true,
+      entityId: true,
+      before: true,
+      after: true,
+    },
+  });
+
+  return logs.map((l) => ({
+    id: l.id,
+    createdAt: l.createdAt.toISOString(),
+    actorEmail: l.actorEmail || "Sistem",
+    action: l.action,
+    entityType: l.entityType,
+    entityId: l.entityId,
+    before: l.before,
+    after: l.after,
+  }));
+}
+
+export interface MatrixTemplateComponent {
+  id: string;
+  code: string;
+  name: string;
+  type: "EARNING" | "DEDUCTION";
+  calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL";
+  defaultValue: number;
+  category: string;
+}
+
+export interface EmployeeSalaryMatrixCell {
+  componentId: string;
+  status: "MENGIKUTI_TEMPLATE" | "PENYESUAIAN_KHUSUS";
+  overrideId: string | null;
+  valueType: "AMOUNT" | "PERCENT";
+  overrideAmount: number | null;
+  effectiveAmount: number;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  note: string | null;
+}
+
+export interface EmployeeSalaryMatrixRow {
+  employeeId: string;
+  employeeNo: string;
+  fullName: string;
+  departmentName: string;
+  positionTitle: string;
+  employmentTypeName: string;
+  baseSalary: number;
+  cells: Record<string, EmployeeSalaryMatrixCell>;
+}
+
+/**
+ * Mengambil matriks komponen gaji pegawai aktif: "Mengikuti Template" vs "Penyesuaian Khusus"
+ */
+export async function getEmployeeSalaryMatrix(): Promise<{
+  templateComponents: MatrixTemplateComponent[];
+  rows: EmployeeSalaryMatrixRow[];
+}> {
+  const now = new Date();
+  const [components, employees] = await Promise.all([
+    prisma.salaryComponent.findMany({
+      where: {
+        isActive: true,
+        isSystem: false,
+        category: {
+          notIn: ["EMPLOYER_BENEFIT", "EMPLOYEE_CONTRIBUTION", "TAX"],
+        },
+      },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.employee.findMany({
+      where: { status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] } },
+      orderBy: { fullName: "asc" },
+      select: {
+        id: true,
+        employeeNo: true,
+        fullName: true,
+        currentDepartment: { select: { name: true } },
+        currentPosition: { select: { title: true } },
+        contracts: {
+          where: { status: "ACTIVE" },
+          orderBy: { startDate: "desc" },
+          take: 1,
+          select: {
+            baseSalary: true,
+            employmentTypeMaster: { select: { name: true } },
+            type: true,
+          },
+        },
+        salaryComponents: {
+          where: {
+            OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }],
+          },
+          orderBy: { effectiveFrom: "desc" },
+        },
+      },
+    }),
+  ]);
+
+  const templateComponents: MatrixTemplateComponent[] = components.map((c) => ({
+    id: c.id,
+    code: c.code,
+    name: c.name,
+    type: c.type,
+    calcType: c.calcType,
+    defaultValue: c.defaultValue ? Number(c.defaultValue) : 0,
+    category: c.category,
+  }));
+
+  const rows: EmployeeSalaryMatrixRow[] = employees.map((emp) => {
+    const activeContract = emp.contracts[0];
+    const baseSalary = activeContract?.baseSalary ? Number(activeContract.baseSalary) : 0;
+    const cells: Record<string, EmployeeSalaryMatrixCell> = {};
+
+    for (const comp of templateComponents) {
+      const override = emp.salaryComponents.find((sc) => sc.componentId === comp.id);
+      const templateAmount =
+        comp.calcType === "PERCENT_OF_BASE"
+          ? Math.round((baseSalary * comp.defaultValue) / 100)
+          : comp.calcType === "FIXED"
+            ? Math.round(comp.defaultValue)
+            : 0;
+
+      if (override) {
+        const rawOverrideAmt = Number(override.amount);
+        const effectiveAmount =
+          override.valueType === "PERCENT"
+            ? Math.round((baseSalary * rawOverrideAmt) / 100)
+            : Math.round(rawOverrideAmt);
+
+        cells[comp.id] = {
+          componentId: comp.id,
+          status: "PENYESUAIAN_KHUSUS",
+          overrideId: override.id,
+          valueType: override.valueType,
+          overrideAmount: rawOverrideAmt,
+          effectiveAmount,
+          effectiveFrom: override.effectiveFrom.toISOString().slice(0, 10),
+          effectiveTo: override.effectiveTo ? override.effectiveTo.toISOString().slice(0, 10) : null,
+          note: override.note,
+        };
+      } else {
+        cells[comp.id] = {
+          componentId: comp.id,
+          status: "MENGIKUTI_TEMPLATE",
+          overrideId: null,
+          valueType: comp.calcType === "PERCENT_OF_BASE" ? "PERCENT" : "AMOUNT",
+          overrideAmount: null,
+          effectiveAmount: templateAmount,
+          effectiveFrom: null,
+          effectiveTo: null,
+          note: null,
+        };
+      }
+    }
+
+    return {
+      employeeId: emp.id,
+      employeeNo: emp.employeeNo,
+      fullName: emp.fullName,
+      departmentName: emp.currentDepartment?.name || "-",
+      positionTitle: emp.currentPosition?.title || "-",
+      employmentTypeName:
+        activeContract?.employmentTypeMaster?.name || activeContract?.type || "-",
+      baseSalary,
+      cells,
+    };
+  });
+
+  return { templateComponents, rows };
+}

@@ -9,6 +9,11 @@ import { prisma, writeAudit } from "@pspk/db";
 import { encryptField, normalizeHttpUrl, resolveStatutorySourceUrl } from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
 import { getPayrollDb } from "@/server/queries/payroll-settings.queries";
+import {
+  calculateEmployeePayslipPure,
+  type MasterSalaryComponentInput,
+  type StatutoryRateInput,
+} from "../../lib/payroll/payslip-calculator-core";
 
 const payrollSettingsSchema = z.object({
   institutionName: z.string().min(2, "Nama lembaga minimal 2 karakter"),
@@ -870,6 +875,248 @@ export async function deleteStatutoryRateAction(id: string) {
     return {
       ok: false as const,
       error: err instanceof Error ? err.message : "Gagal menghapus tarif BPJS.",
+    };
+  }
+}
+
+export interface StatutoryImpactPreviewResult {
+  targetYear: number;
+  targetMonth: number;
+  affectedEmployeesCount: number;
+  totalEmployerDelta: number;
+  totalEmployeeDelta: number;
+  totalNetDelta: number;
+  samples: Array<{
+    employeeId: string;
+    employeeNo: string;
+    fullName: string;
+    beforeEmployeeBpjs: number;
+    afterEmployeeBpjs: number;
+    beforeNet: number;
+    afterNet: number;
+  }>;
+}
+
+/**
+ * Server Action: Pratinjau dampak perubahan tarif BPJS sebelum-sesudah terhadap gaji pegawai aktif
+ */
+export async function previewStatutoryRateImpactAction(
+  input: z.infer<typeof createStatutoryRateSchema>,
+): Promise<{ ok: true; data: StatutoryImpactPreviewResult } | { ok: false; error: string }> {
+  try {
+    await assertPayrollPermission("hris.payroll.regulation:manage");
+    const parsed = createStatutoryRateSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.errors[0]?.message || "Parameter pratinjau tarif tidak valid.",
+      };
+    }
+
+    const normalized = normalizeStatutoryRateInput(parsed.data);
+    if (!normalized.ok) {
+      return { ok: false, error: normalized.error };
+    }
+    const d = normalized.data;
+
+    const targetYear = d.effectiveFromDate.getUTCFullYear();
+    const targetMonth = d.effectiveFromDate.getUTCMonth() + 1;
+    const periodStart = new Date(Date.UTC(targetYear, targetMonth - 1, 1));
+    const periodEnd = new Date(Date.UTC(targetYear, targetMonth, 0, 23, 59, 59, 999));
+
+    const db = getPayrollDb();
+    const [setting, existingRates, masterComponents, employees] = await Promise.all([
+      db.payrollSetting.findFirst({ where: { isDefault: true } }),
+      prisma.statutoryRate.findMany(),
+      prisma.salaryComponent.findMany({ where: { isActive: true } }),
+      prisma.employee.findMany({
+        where: { status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] } },
+        include: {
+          contracts: {
+            where: { status: "ACTIVE" },
+            orderBy: { startDate: "desc" },
+            take: 1,
+            include: { employmentTypeMaster: { select: { name: true, appliesBpjs: true } } },
+          },
+          salaryComponents: {
+            where: {
+              effectiveFrom: { lte: periodEnd },
+              OR: [{ effectiveTo: null }, { effectiveTo: { gte: periodStart } }],
+            },
+          },
+        },
+        orderBy: { fullName: "asc" },
+      }),
+    ]);
+
+    const jkkRiskClass = (setting?.jkkRiskClass || "VERY_LOW") as
+      | "VERY_LOW"
+      | "LOW"
+      | "MEDIUM"
+      | "HIGH"
+      | "VERY_HIGH";
+
+    const beforeRates: StatutoryRateInput[] = existingRates.map((r) => ({
+      id: r.id,
+      program: r.program,
+      party: r.party,
+      riskClass: r.riskClass,
+      rate: r.rate,
+      wageCap: r.wageCap,
+      effectiveFrom: r.effectiveFrom,
+      effectiveTo: r.effectiveTo,
+    }));
+
+    const afterRates: StatutoryRateInput[] = [
+      ...beforeRates.filter(
+        (r) =>
+          !(
+            r.program === d.program &&
+            r.party === d.party &&
+            r.riskClass === d.riskClass &&
+            r.effectiveFrom.getTime() === d.effectiveFromDate.getTime()
+          ),
+      ),
+      {
+        id: "preview-candidate",
+        program: d.program,
+        party: d.party,
+        riskClass: d.riskClass,
+        rate: d.rate,
+        wageCap: d.wageCap,
+        effectiveFrom: d.effectiveFromDate,
+        effectiveTo: d.effectiveToDate,
+      },
+    ];
+
+    const masterInputs: MasterSalaryComponentInput[] = masterComponents.map((c) => ({
+      id: c.id,
+      code: c.code,
+      name: c.name,
+      type: c.type,
+      calcType: c.calcType,
+      defaultValue: c.defaultValue,
+      category: c.category,
+      taxTreatment: c.taxTreatment,
+      inBpjsBase: c.inBpjsBase,
+      isPinned: c.isPinned,
+      slotCode: c.slotCode,
+      sortOrder: c.sortOrder,
+      isSystem: c.isSystem,
+      isActive: c.isActive,
+    }));
+
+    let affectedEmployeesCount = 0;
+    let totalEmployerDelta = 0;
+    let totalEmployeeDelta = 0;
+    let totalNetDelta = 0;
+    const samples: StatutoryImpactPreviewResult["samples"] = [];
+
+    for (const emp of employees) {
+      const contract = emp.contracts[0];
+      if (!contract) continue;
+      const appliesBpjs = contract.employmentTypeMaster
+        ? contract.employmentTypeMaster.appliesBpjs
+        : contract.type !== "PART_TIME_PROJECT";
+      if (!appliesBpjs) continue;
+
+      const empInput = {
+        id: emp.id,
+        employeeNo: emp.employeeNo,
+        fullName: emp.fullName,
+        joinDate: emp.joinDate,
+        endDate: emp.endDate,
+        ptkpStatus: emp.ptkpStatus,
+        taxMethod: emp.taxMethod,
+        bankName: emp.bankName,
+        bankAccountEnc: null,
+        departmentName: "-",
+        positionTitle: "-",
+        gradeCode: null,
+        gradeName: null,
+        employmentTypeName: contract.employmentTypeMaster?.name || contract.type,
+        appliesBpjs,
+        wageType: contract.wageType,
+        baseSalary: contract.baseSalary ? Number(contract.baseSalary) : 0,
+        hourlyRate: contract.hourlyRate ? Number(contract.hourlyRate) : 0,
+        totalHours: 0,
+        salaryComponents: emp.salaryComponents.map((sc) => ({
+          componentId: sc.componentId,
+          valueType: sc.valueType,
+          amount: sc.amount,
+          effectiveFrom: sc.effectiveFrom,
+          effectiveTo: sc.effectiveTo,
+        })),
+      };
+
+      const beforeRes = calculateEmployeePayslipPure({
+        year: targetYear,
+        month: targetMonth,
+        employee: empInput,
+        masterComponents: masterInputs,
+        statutoryRates: beforeRates,
+        jkkRiskClass,
+      });
+
+      const afterRes = calculateEmployeePayslipPure({
+        year: targetYear,
+        month: targetMonth,
+        employee: empInput,
+        masterComponents: masterInputs,
+        statutoryRates: afterRates,
+        jkkRiskClass,
+      });
+
+      const sumByCodes = (lines: typeof beforeRes.lines, codes: string[]) =>
+        lines
+          .filter((l) => l.code && codes.includes(l.code))
+          .reduce((s, l) => s + l.amount, 0);
+
+      const erCodes = ["ER_KES_EARN", "ER_JKK_EARN", "ER_JKM_EARN", "ER_JHT_EARN", "ER_JP_EARN"];
+      const eeCodes = ["EE_KES", "EE_JHT", "EE_JP"];
+
+      const beforeEr = sumByCodes(beforeRes.lines, erCodes);
+      const afterEr = sumByCodes(afterRes.lines, erCodes);
+      const beforeEe = sumByCodes(beforeRes.lines, eeCodes);
+      const afterEe = sumByCodes(afterRes.lines, eeCodes);
+
+      if (beforeEr !== afterEr || beforeEe !== afterEe || beforeRes.netAmount !== afterRes.netAmount) {
+        affectedEmployeesCount += 1;
+        totalEmployerDelta += afterEr - beforeEr;
+        totalEmployeeDelta += afterEe - beforeEe;
+        totalNetDelta += afterRes.netAmount - beforeRes.netAmount;
+
+        if (samples.length < 5) {
+          samples.push({
+            employeeId: emp.id,
+            employeeNo: emp.employeeNo,
+            fullName: emp.fullName,
+            beforeEmployeeBpjs: beforeEe,
+            afterEmployeeBpjs: afterEe,
+            beforeNet: beforeRes.netAmount,
+            afterNet: afterRes.netAmount,
+          });
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      data: {
+        targetYear,
+        targetMonth,
+        affectedEmployeesCount,
+        totalEmployerDelta,
+        totalEmployeeDelta,
+        totalNetDelta,
+        samples,
+      },
+    };
+  } catch (err: unknown) {
+    console.error("previewStatutoryRateImpactAction error:", err);
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Gagal menghitung pratinjau dampak tarif.",
     };
   }
 }

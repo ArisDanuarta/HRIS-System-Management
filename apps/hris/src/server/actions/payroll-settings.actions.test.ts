@@ -52,6 +52,10 @@ const mockPayrollSettingUpdate = vi.fn();
 const mockSalaryComponentFindFirst = vi.fn();
 const mockSalaryComponentCreate = vi.fn();
 const mockPayrollPeriodFindUnique = vi.fn();
+const mockEmpSalaryCompFindFirst = vi.fn();
+const mockEmpSalaryCompCreate = vi.fn();
+const mockEmpSalaryCompUpdate = vi.fn();
+const mockEmpSalaryCompDelete = vi.fn();
 
 vi.mock("@pspk/db", async () => {
   const actual = await vi.importActual<typeof import("@pspk/db")>("@pspk/db");
@@ -72,6 +76,12 @@ vi.mock("@pspk/db", async () => {
     payrollPeriod: {
       findUnique: (...args: unknown[]) => mockPayrollPeriodFindUnique(...args),
     },
+    employeeSalaryComponent: {
+      findFirst: (...args: unknown[]) => mockEmpSalaryCompFindFirst(...args),
+      create: (...args: unknown[]) => mockEmpSalaryCompCreate(...args),
+      update: (...args: unknown[]) => mockEmpSalaryCompUpdate(...args),
+      delete: (...args: unknown[]) => mockEmpSalaryCompDelete(...args),
+    },
     $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(prismaObj)),
   };
   return {
@@ -86,10 +96,12 @@ import {
   createStatutoryRateAction,
   updateStatutoryRateAction,
   deleteStatutoryRateAction,
+  previewStatutoryRateImpactAction,
 } from "./payroll-settings.actions";
 import {
   createOrUpdateSalaryComponentAction,
   exportPayrollExcelAction,
+  batchUpsertEmployeeSalaryMatrixAction,
 } from "./payroll.actions";
 
 describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
@@ -516,5 +528,96 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
       expect(overlapRes.error).toContain("tumpang tindih");
     }
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("batchUpsertEmployeeSalaryMatrixAction menerapkan RBAC dan menyimpan override serta reset ke template", async () => {
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-1",
+      employeeId: "emp-1",
+      roles: ["payroll_auditor"],
+      permissions: new Set(["hris.payroll.read:all"]),
+    });
+
+    const denied = await batchUpsertEmployeeSalaryMatrixAction({
+      items: [
+        {
+          employeeId: "emp-1",
+          componentId: "comp-1",
+          mode: "OVERRIDE",
+          valueType: "AMOUNT",
+          amount: 1_000_000,
+        },
+      ],
+    });
+    expect(denied.ok).toBe(false);
+    expect(mockEmpSalaryCompCreate).not.toHaveBeenCalled();
+
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-1",
+      employeeId: "emp-1",
+      roles: ["admin_hr"],
+      permissions: new Set(["hris.payroll.manage:all"]),
+    });
+
+    mockEmpSalaryCompFindFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: "esc-old",
+        employeeId: "emp-2",
+        componentId: "comp-1",
+        valueType: "AMOUNT",
+        amount: 500_000,
+      });
+    mockEmpSalaryCompCreate.mockResolvedValue({
+      id: "esc-new",
+      employeeId: "emp-1",
+      componentId: "comp-1",
+      valueType: "AMOUNT",
+      amount: 1_000_000,
+    });
+    mockEmpSalaryCompDelete.mockResolvedValue({ id: "esc-old" });
+
+    const okRes = await batchUpsertEmployeeSalaryMatrixAction({
+      items: [
+        {
+          employeeId: "emp-1",
+          componentId: "comp-1",
+          mode: "OVERRIDE",
+          valueType: "AMOUNT",
+          amount: 1_000_000,
+        },
+        {
+          employeeId: "emp-2",
+          componentId: "comp-1",
+          mode: "RESET_TO_TEMPLATE",
+          valueType: "AMOUNT",
+          amount: 0,
+        },
+      ],
+    });
+
+    expect(okRes.ok).toBe(true);
+    expect(mockEmpSalaryCompCreate).toHaveBeenCalledTimes(1);
+    expect(mockEmpSalaryCompDelete).toHaveBeenCalledWith({ where: { id: "esc-old" } });
+    expect(mockWriteAudit).toHaveBeenCalledTimes(2);
+  });
+
+  it("previewStatutoryRateImpactAction menolak admin_hr tanpa izin hris.payroll.regulation:manage", async () => {
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-1",
+      employeeId: "emp-1",
+      roles: ["admin_hr"],
+      permissions: new Set(["hris.payroll.manage:all"]),
+    });
+
+    const res = await previewStatutoryRateImpactAction({
+      program: "JP",
+      party: "EMPLOYEE",
+      ratePercent: 1,
+      wageCap: 11_086_300,
+      effectiveFrom: "2026-04-01",
+    });
+
+    expect(res.ok).toBe(false);
   });
 });

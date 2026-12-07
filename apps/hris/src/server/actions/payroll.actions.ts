@@ -870,3 +870,163 @@ export async function updatePayslipTimesheetAction(formData: FormData) {
     };
   }
 }
+
+const matrixItemSchema = z.object({
+  employeeId: z.string().min(1, "ID pegawai wajib diisi"),
+  componentId: z.string().min(1, "ID komponen wajib diisi"),
+  mode: z.enum(["OVERRIDE", "RESET_TO_TEMPLATE"]),
+  valueType: z.enum(["AMOUNT", "PERCENT"]).default("AMOUNT"),
+  amount: z.number().min(0, "Nominal penyesuaian tidak boleh negatif").default(0),
+  effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal mulai YYYY-MM-DD").optional(),
+  effectiveTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal berakhir YYYY-MM-DD").nullable().optional(),
+  note: z.string().max(250).nullable().optional(),
+});
+
+const batchMatrixSchema = z.object({
+  items: z.array(matrixItemSchema).min(1, "Minimal 1 perubahan komponen").max(200),
+});
+
+/**
+ * Penyesuaian Massal / Tunggal Matriks Komponen Gaji Pegawai (Override vs Ikuti Template)
+ */
+export async function batchUpsertEmployeeSalaryMatrixAction(
+  input: z.infer<typeof batchMatrixSchema>,
+) {
+  try {
+    const actor = await getActorInfo();
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
+
+    const parsed = batchMatrixSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Data penyesuaian matriks tidak valid.",
+      };
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const defaultStart = new Date(`${todayStr.slice(0, 7)}-01T00:00:00.000Z`);
+
+    await prisma.$transaction(async (tx) => {
+      for (const item of parsed.data.items) {
+        const existing = await tx.employeeSalaryComponent.findFirst({
+          where: {
+            employeeId: item.employeeId,
+            componentId: item.componentId,
+          },
+          orderBy: { effectiveFrom: "desc" },
+        });
+
+        if (item.mode === "RESET_TO_TEMPLATE") {
+          if (existing) {
+            await tx.employeeSalaryComponent.delete({ where: { id: existing.id } });
+            await writeAudit({
+              actorUserId: actor.userId,
+              actorEmail: actor.email,
+              app: "hris",
+              action: "DELETE",
+              entityType: "EmployeeSalaryComponent",
+              entityId: existing.id,
+              before: {
+                employeeId: existing.employeeId,
+                componentId: existing.componentId,
+                valueType: existing.valueType,
+                amount: Number(existing.amount),
+              },
+              ip: actor.ip,
+              userAgent: actor.userAgent,
+            });
+          }
+          continue;
+        }
+
+        const effFrom = item.effectiveFrom
+          ? new Date(`${item.effectiveFrom}T00:00:00.000Z`)
+          : defaultStart;
+        const effTo = item.effectiveTo
+          ? new Date(`${item.effectiveTo}T00:00:00.000Z`)
+          : null;
+
+        if (existing) {
+          const updated = await tx.employeeSalaryComponent.update({
+            where: { id: existing.id },
+            data: {
+              valueType: item.valueType,
+              amount: item.amount,
+              effectiveFrom: effFrom,
+              effectiveTo: effTo,
+              note: item.note?.trim() || null,
+            },
+          });
+
+          await writeAudit({
+            actorUserId: actor.userId,
+            actorEmail: actor.email,
+            app: "hris",
+            action: "UPDATE",
+            entityType: "EmployeeSalaryComponent",
+            entityId: updated.id,
+            before: {
+              employeeId: existing.employeeId,
+              componentId: existing.componentId,
+              valueType: existing.valueType,
+              amount: Number(existing.amount),
+            },
+            after: {
+              employeeId: updated.employeeId,
+              componentId: updated.componentId,
+              valueType: updated.valueType,
+              amount: Number(updated.amount),
+            },
+            ip: actor.ip,
+            userAgent: actor.userAgent,
+          });
+        } else {
+          const created = await tx.employeeSalaryComponent.create({
+            data: {
+              employeeId: item.employeeId,
+              componentId: item.componentId,
+              valueType: item.valueType,
+              amount: item.amount,
+              effectiveFrom: effFrom,
+              effectiveTo: effTo,
+              note: item.note?.trim() || null,
+            },
+          });
+
+          await writeAudit({
+            actorUserId: actor.userId,
+            actorEmail: actor.email,
+            app: "hris",
+            action: "CREATE",
+            entityType: "EmployeeSalaryComponent",
+            entityId: created.id,
+            after: {
+              employeeId: created.employeeId,
+              componentId: created.componentId,
+              valueType: created.valueType,
+              amount: Number(created.amount),
+            },
+            ip: actor.ip,
+            userAgent: actor.userAgent,
+          });
+        }
+      }
+    });
+
+    revalidatePath("/tata-kelola");
+    revalidatePath("/tata-kelola/payroll");
+    revalidatePath("/payroll");
+
+    return {
+      ok: true as const,
+      message: `${parsed.data.items.length} penyesuaian komponen gaji pegawai berhasil disimpan.`,
+    };
+  } catch (err: unknown) {
+    console.error("batchUpsertEmployeeSalaryMatrixAction error:", err);
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Gagal menyimpan penyesuaian matriks gaji.",
+    };
+  }
+}
