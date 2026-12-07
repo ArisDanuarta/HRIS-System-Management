@@ -116,8 +116,10 @@ export function PayrollHubView({
   const [historyFilter, setHistoryFilter] = useState<string>("ALL");
 
   // Simulasi tab state
-  const [simBaseSalary, setSimBaseSalary] = useState<number>(10_000_000);
-  const [simAllowance, setSimAllowance] = useState<number>(0);
+  const [simBaseSalaryInput, setSimBaseSalaryInput] = useState<string>("10000000");
+  const [simAllowanceInput, setSimAllowanceInput] = useState<string>("0");
+  const simBaseSalary = Math.max(0, Number(simBaseSalaryInput) || 0);
+  const simAllowance = Math.max(0, Number(simAllowanceInput) || 0);
   const [simPtkp, setSimPtkp] = useState<PtkpStatus>("TK_0");
   const [simTaxMethod, setSimTaxMethod] = useState<TaxMethod>("GROSS");
   const [simAppliesBpjs, setSimAppliesBpjs] = useState<boolean>(true);
@@ -547,9 +549,9 @@ export function PayrollHubView({
                 <input
                   type="number"
                   min={0}
-                  step={100_000}
-                  value={simBaseSalary}
-                  onChange={(e) => setSimBaseSalary(Number(e.target.value) || 0)}
+                  value={simBaseSalaryInput}
+                  onChange={(e) => setSimBaseSalaryInput(e.target.value)}
+                  placeholder="10000000"
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
@@ -560,9 +562,9 @@ export function PayrollHubView({
                 <input
                   type="number"
                   min={0}
-                  step={50_000}
-                  value={simAllowance}
-                  onChange={(e) => setSimAllowance(Number(e.target.value) || 0)}
+                  value={simAllowanceInput}
+                  onChange={(e) => setSimAllowanceInput(e.target.value)}
+                  placeholder="0"
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
@@ -664,6 +666,12 @@ export function PayrollHubView({
                     </div>
                   </div>
                 </div>
+
+                {simResult.data.terRate === 0 && simResult.data.pph21Amount === 0 && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                    Bruto kena pajak ({formatRupiah(simResult.data.taxableGross)}) berada pada lapisan TER 0% untuk status {simPtkp.replace("_", "/")}, sehingga PPh 21 bernilai Rp 0 untuk seluruh metode pajak (GROSS, NETT, maupun GROSS_UP).
+                  </div>
+                )}
 
                 <div className="border border-slate-100 rounded-xl divide-y divide-slate-100">
                   {simResult.data.lines.map((line, i) => (
