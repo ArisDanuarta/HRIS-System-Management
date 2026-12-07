@@ -130,6 +130,11 @@ export const PERMISSIONS = [
     module: "hris",
     description: "Mengelola periode, perhitungan & publikasi payroll",
   },
+  {
+    key: "hris.payroll.regulation:manage",
+    module: "hris",
+    description: "Mengelola tarif regulasi BPJS dan aturan pajak penggajian",
+  },
 
   // --- HRIS: Timesheet (Freelance / PKWT Per Jam) ---
   {
