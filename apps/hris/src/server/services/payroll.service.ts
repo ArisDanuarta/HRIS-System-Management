@@ -329,6 +329,19 @@ export async function calculatePeriodPayroll(
       period.month,
       period.cutoffDate,
     );
+    const holidaySet = new Set<string>();
+    if (tx.holiday?.findMany) {
+      const holidayRows =
+        (await tx.holiday.findMany({
+          where: {
+            date: { gte: cutoffStart, lte: cutoffEnd },
+          },
+          select: { date: true },
+        })) ?? [];
+      for (const h of holidayRows) {
+        holidaySet.add(h.date.toISOString().slice(0, 10));
+      }
+    }
     const attendanceCountMap = new Map<string, number>();
     if (tx.attendance?.findMany) {
       const attendanceRows =
@@ -337,9 +350,13 @@ export async function calculatePeriodPayroll(
             date: { gte: cutoffStart, lte: cutoffEnd },
             status: { in: ["PRESENT", "LATE", "WFH", "BUSINESS_TRIP"] },
           },
-          select: { employeeId: true },
+          select: { employeeId: true, date: true },
         })) ?? [];
       for (const row of attendanceRows) {
+        const rowDateStr = row.date?.toISOString().slice(0, 10);
+        if (rowDateStr && holidaySet.has(rowDateStr)) {
+          continue;
+        }
         attendanceCountMap.set(row.employeeId, (attendanceCountMap.get(row.employeeId) ?? 0) + 1);
       }
     }
@@ -1137,10 +1154,34 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
           currentPosition: {
             select: {
               title: true,
-              grade: { select: { code: true, name: true } },
+              grade: {
+                select: {
+                  code: true,
+                  name: true,
+                  allowanceDefaults: {
+                    select: {
+                      salaryComponentId: true,
+                      valueType: true,
+                      defaultAmount: true,
+                    },
+                  },
+                },
+              },
             },
           },
-          gradeOverride: { select: { code: true, name: true } },
+          gradeOverride: {
+            select: {
+              code: true,
+              name: true,
+              allowanceDefaults: {
+                select: {
+                  salaryComponentId: true,
+                  valueType: true,
+                  defaultAmount: true,
+                },
+              },
+            },
+          },
         },
       },
       lines: true,
@@ -1350,6 +1391,25 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     payslip.employee.gradeOverride?.code ?? payslip.employee.currentPosition?.grade?.code ?? null;
   const gradeName =
     payslip.employee.gradeOverride?.name ?? payslip.employee.currentPosition?.grade?.name ?? null;
+  const rawGradeDefaults = payslip.employee.gradeOverrideId
+    ? payslip.employee.gradeOverride?.allowanceDefaults
+    : payslip.employee.currentPosition?.grade?.allowanceDefaults;
+  const gradeDefaults = (rawGradeDefaults ?? []).map((gd) => ({
+    componentId: gd.salaryComponentId,
+    valueType: gd.valueType,
+    defaultAmount: gd.defaultAmount,
+  }));
+
+  const manualComponentIds = new Set(
+    masterComponents.filter((c) => c.calcType === "MANUAL" && !c.isSystem).map((c) => c.id),
+  );
+  const periodManualAmounts: Record<string, number> = {};
+  for (const line of payslip.lines) {
+    if (line.componentId && manualComponentIds.has(line.componentId)) {
+      periodManualAmounts[line.componentId] = Number(line.amount);
+    }
+  }
+  const effectiveWorkingDays = payslip.effectiveWorkingDays ?? 0;
   const employmentTypeName =
     activeContract?.employmentTypeMaster?.name ?? activeContract?.type ?? "PKWT Per Jam";
 
@@ -1380,6 +1440,9 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
       hourlyRate: effectiveHourlyRate,
       totalHours: targetTotalHours,
       hourlyPayOverride,
+      effectiveWorkingDays,
+      gradeDefaults,
+      periodManualAmounts,
       salaryComponents: payslip.employee.salaryComponents,
     },
     masterComponents,

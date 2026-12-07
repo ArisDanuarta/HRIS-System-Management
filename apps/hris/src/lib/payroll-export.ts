@@ -147,7 +147,7 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
   const subMeta = wsBank.getCell(3, 1);
   const cutoffLabel = period.cutoffDate
     ? new Date(period.cutoffDate).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
-    : "Akhir Bulan";
+    : "Tgl 20 (Default)";
   subMeta.value = `Periode: ${monthLabel} ${period.year} (${period.kind}) | Cut-Off: ${cutoffLabel} | Status: ${period.status} | Total Diproses: ${period.payslips.length} Pegawai | Dicetak: ${currentDateFormatted}`;
   subMeta.font = { name: "Calibri", size: 9, italic: true, color: { argb: "FF334155" } };
   subMeta.fill = { type: "pattern", pattern: "solid", fgColor: { argb: SUMMARY_BG } };

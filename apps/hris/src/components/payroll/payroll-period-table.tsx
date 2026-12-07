@@ -219,7 +219,7 @@ export function PayrollPeriodTable({ periods, onOpenCreateModal }: PayrollPeriod
                         {p.kind === "THR" ? "THR" : "Reguler"}
                       </span>
                       <span className="text-[10px] text-slate-400 block mt-0.5">
-                        {p.cutoffDate ? formatDate(p.cutoffDate) : "Akhir Bulan"}
+                        {p.cutoffDate ? formatDate(p.cutoffDate) : "Tgl 20 (Default)"}
                       </span>
                     </div>
 
@@ -325,7 +325,7 @@ export function PayrollPeriodTable({ periods, onOpenCreateModal }: PayrollPeriod
                               : "Gaji Reguler Bulanan"}
                           </span>
                           <span className="text-[11px] text-slate-400 mt-0.5">
-                            Cut-Off: {p.cutoffDate ? formatDate(p.cutoffDate) : "Akhir Bulan"}
+                            Cut-Off: {p.cutoffDate ? formatDate(p.cutoffDate) : "Tgl 20 (Default)"}
                           </span>
                         </div>
                       </td>

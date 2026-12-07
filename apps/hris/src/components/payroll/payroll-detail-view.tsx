@@ -345,7 +345,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
             </div>
             <p className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span>
-                Cut-Off: {period.cutoffDate ? formatDate(period.cutoffDate) : "Akhir Bulan"}
+                Cut-Off: {period.cutoffDate ? formatDate(period.cutoffDate) : "Tgl 20 (Default)"}
               </span>
               <span>•</span>
               <span>Total Diproses: {period.totalEmployees} Pegawai</span>

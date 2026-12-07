@@ -14,10 +14,15 @@ export function CreatePeriodModal({ isOpen, onClose, onSuccess }: CreatePeriodMo
   const currentYear = new Date().getFullYear();
   const currentMonth = new Date().getMonth() + 1;
 
+  const defaultCutoffFor = (y: number, m: number) =>
+    `${y}-${String(m).padStart(2, "0")}-20`;
+
   const [year, setYear] = useState<number>(currentYear);
   const [month, setMonth] = useState<number>(currentMonth);
   const [kind, setKind] = useState<"REGULAR" | "THR">("REGULAR");
-  const [cutoffDate, setCutoffDate] = useState<string>("");
+  const [cutoffDate, setCutoffDate] = useState<string>(
+    defaultCutoffFor(currentYear, currentMonth),
+  );
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -139,7 +144,13 @@ export function CreatePeriodModal({ isOpen, onClose, onSuccess }: CreatePeriodMo
               <label className="text-xs font-semibold text-slate-700 block mb-1">Bulan *</label>
               <select
                 value={month}
-                onChange={(e) => setMonth(Number(e.target.value))}
+                onChange={(e) => {
+                  const nextMonth = Number(e.target.value);
+                  setMonth(nextMonth);
+                  if (!cutoffDate || cutoffDate.endsWith("-20")) {
+                    setCutoffDate(defaultCutoffFor(year, nextMonth));
+                  }
+                }}
                 className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800 font-medium focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
               >
                 {monthOptions.map((m) => (
@@ -154,7 +165,13 @@ export function CreatePeriodModal({ isOpen, onClose, onSuccess }: CreatePeriodMo
               <label className="text-xs font-semibold text-slate-700 block mb-1">Tahun *</label>
               <select
                 value={year}
-                onChange={(e) => setYear(Number(e.target.value))}
+                onChange={(e) => {
+                  const nextYear = Number(e.target.value);
+                  setYear(nextYear);
+                  if (!cutoffDate || cutoffDate.endsWith("-20")) {
+                    setCutoffDate(defaultCutoffFor(nextYear, month));
+                  }
+                }}
                 className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800 font-medium focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
               >
                 {[currentYear - 1, currentYear, currentYear + 1].map((y) => (
@@ -180,7 +197,7 @@ export function CreatePeriodModal({ isOpen, onClose, onSuccess }: CreatePeriodMo
               />
             </div>
             <p className="text-[10px] text-slate-400 mt-1">
-              Batas akhir rekonsiliasi presensi dan mutasi jabatan untuk periode ini.
+              Default PSPK tanggal 20 (rentang presensi: tgl 21 bulan sebelumnya s.d. tgl 20 bulan berjalan).
             </p>
           </div>
 
