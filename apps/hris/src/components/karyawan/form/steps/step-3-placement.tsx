@@ -308,7 +308,7 @@ export function Step3Placement() {
       {/* 3.3 Tipe Ikatan Kerja & Periode Perjanjian */}
       <FormSection
         id="seksi-ikatan-kerja"
-        title="3.3 Tipe Ikatan Kerja & Periode Perjanjian"
+        title="3.3 Status Kepegawaian & Periode Perjanjian"
         subtitle="Skema hubungan kerja formal, jangka waktu kontrak, dan nomor dokumen perjanjian"
         icon={FileText}
         defaultOpen={true}
@@ -318,7 +318,7 @@ export function Step3Placement() {
           <div className="sm:col-span-2 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
               <label htmlFor="employmentTypeId" className="font-bold text-slate-700">
-                Tipe Ikatan Kerja <span className="text-[#A8281C]">*</span>
+                Status Kepegawaian <span className="text-[#A8281C]">*</span>
               </label>
               <button
                 type="button"
@@ -348,7 +348,7 @@ export function Step3Placement() {
               }}
               className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
             >
-              <option value="">Pilih Tipe Ikatan Kerja</option>
+              <option value="">Pilih Status Kepegawaian</option>
               {employmentTypesList.map((type) => (
                 <option key={type.id} value={type.id}>
                   {type.name} ({type.category === "PERMANENT" ? "PKWTT Tetap" : "PKWT Tertentu"} ·{" "}

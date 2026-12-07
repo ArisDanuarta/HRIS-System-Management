@@ -45,7 +45,7 @@ export const RECRUITMENT_COPY = {
       "Halaman form lamaran untuk lowongan ini tidak akan bisa diisi pelamar baru setelah ditutup. Anda tetap bisa membukanya kembali nanti.",
     confirmArchiveTitle: "Arsipkan lowongan ini?",
     confirmArchiveBody:
-      "Lowongan yang diarsipkan akan berpindah ke filter Diarsipkan, namun data lamaran yang sudah masuk tetap aman di CV Vault.",
+      "Lowongan yang diarsipkan akan berpindah ke filter Diarsipkan, namun data lamaran yang sudah masuk tetap aman di Arsip CV.",
     noCloseDeadline: "Tanpa batas waktu",
   },
   editor: {
@@ -71,11 +71,11 @@ export const RECRUITMENT_COPY = {
     emptyBody: "Coba ubah filter lowongan, tahap seleksi, atau kata kunci pencarian.",
     rejectModalTitle: "Pindahkan ke Tidak Lanjut?",
     rejectModalBody:
-      "Pelamar tetap tersimpan dengan status Tersedia di CV Vault agar mudah dihubungi lagi untuk peluang lain.",
+      "Pelamar tetap tersimpan dengan status Tersedia di Arsip CV agar mudah dihubungi lagi untuk peluang lain.",
     rejectReasonPlaceholder: "Tuliskan alasan internal (wajib minimal 3 karakter)...",
     convertToEmployee: "Jadikan Pegawai",
     alreadyEmployee: "Sudah Menjadi Pegawai",
-    openInVault: "Lihat di CV Vault",
+    openInVault: "Lihat di Arsip CV",
     notesPlaceholder: "Tambahkan catatan seleksi internal tim HR...",
     noDocuments: "Tidak ada berkas terlampir.",
     noInterviews: "Belum ada wawancara terjadwal.",

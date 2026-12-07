@@ -13,7 +13,7 @@ export default function AppNotFound() {
       inShell={true}
       currentApp="sysmgmt"
       homeUrl="/dashboard"
-      homeLabel="Kembali ke Dashboard Administrator"
+      homeLabel="Kembali ke Beranda Administrator"
       title="Halaman Tidak Ditemukan"
       message="Rute atau halaman yang Anda cari tidak ditemukan pada portal System Management."
     />

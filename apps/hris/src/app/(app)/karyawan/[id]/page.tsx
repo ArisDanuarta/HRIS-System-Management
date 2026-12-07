@@ -447,8 +447,8 @@ export default async function EmployeeDetailPage({
                 [
                   { key: "ringkasan", icon: LayoutDashboard, label: "Ringkasan", iconColor: "text-[#102E50]" },
                   { key: "biodata", icon: User, label: "Biodata & Riwayat", iconColor: "text-slate-500" },
-                  { key: "absensi", icon: Calendar, label: "Absensi & Cuti", iconColor: "text-emerald-600" },
-                  { key: "kontrak", icon: FileText, label: "Kontrak & Kompensasi", iconColor: "text-slate-500", badge: employee.contracts.length },
+                  { key: "absensi", icon: Calendar, label: "Presensi & Cuti", iconColor: "text-emerald-600" },
+                  { key: "kontrak", icon: FileText, label: "Kontrak & Remunerasi", iconColor: "text-slate-500", badge: employee.contracts.length },
                   { key: "jabatan", icon: Briefcase, label: "Jabatan & Tim", iconColor: "text-slate-500", badge: employee.histories.length > 0 ? employee.histories.length : undefined },
                   { key: "dokumen", icon: FolderArchive, label: "Dokumen Digital", iconColor: "text-[#102E50]", badge: employee.documents?.length || 0 },
                 ] as Array<{ key: string; icon: React.ElementType; label: string; iconColor: string; badge?: number }>
@@ -575,7 +575,7 @@ export default async function EmployeeDetailPage({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#102E50] bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
                     >
                       <Edit className="w-3.5 h-3.5" />
-                      <span>Ubah Kompensasi</span>
+                      <span>Ubah Remunerasi</span>
                     </Link>
                   </div>
 

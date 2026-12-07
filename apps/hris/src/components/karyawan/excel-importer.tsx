@@ -158,6 +158,7 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
         const idxDept = getColIdx(["divisi", "departemen", "department"]);
         const idxPos = getColIdx(["jabatan", "posisi", "position", "title"]);
         const idxContractType = getColIdx([
+          "status kepegawaian",
           "tipe ikatan kerja",
           "ikatan kerja",
           "tipe kontrak",
@@ -689,7 +690,7 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
                   <td className="py-2 px-3">Otomatis dibuatkan baru jika belum terdaftar</td>
                 </tr>
                 <tr>
-                  <td className="py-2 px-3 font-semibold text-slate-800">Tipe Ikatan Kerja</td>
+                  <td className="py-2 px-3 font-semibold text-slate-800">Status Kepegawaian</td>
                   <td className="py-2 px-3">
                     <span className="text-rose-600 font-bold">Wajib</span>
                   </td>
@@ -757,7 +758,7 @@ export function ExcelImporter({ departments = [], employmentTypes = [] }: ExcelI
 
             <div className="pt-2 border-t border-slate-100">
               <span className="font-bold text-xs text-[#102E50] block mb-2">
-                Daftar Tipe Ikatan Kerja Aktif:
+                Daftar Status Kepegawaian Aktif:
               </span>
               <div className="flex flex-wrap gap-2">
                 {employmentTypes.map((et) => (

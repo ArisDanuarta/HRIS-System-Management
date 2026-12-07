@@ -40,7 +40,7 @@ export function downloadEmployeeTemplateXlsx(params: {
     "No HP / WhatsApp *",
     "Divisi / Departemen *",
     "Jabatan / Posisi *",
-    "Tipe Ikatan Kerja *",
+    "Status Kepegawaian *",
     "Skema Upah *",
     "Gaji Pokok / Tarif Per Jam *",
     "Tanggal Mulai Kerja *",
@@ -225,7 +225,7 @@ export function downloadEmployeeTemplateXlsx(params: {
     ],
     [
       9,
-      "Tipe Ikatan Kerja *",
+      "Status Kepegawaian *",
       "Wajib",
       "Teks Master Ikatan Kerja",
       "Pegawai Tetap / PKWT Riset / Part-Time / Proyek Ad-Hoc",
@@ -261,7 +261,7 @@ export function downloadEmployeeTemplateXlsx(params: {
       "Kondisional",
       "Format YYYY-MM-DD",
       "2027-09-30",
-      "Wajib diisi jika Tipe Ikatan Kerja adalah PKWT Berjangka atau Magang. Kosongkan jika Pegawai Tetap.",
+      "Wajib diisi jika Status Kepegawaian adalah PKWT Berjangka atau Magang. Kosongkan jika Pegawai Tetap.",
     ],
     [
       14,

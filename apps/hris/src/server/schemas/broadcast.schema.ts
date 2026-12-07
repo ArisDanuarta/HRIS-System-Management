@@ -37,7 +37,7 @@ export type BroadcastCategory = z.infer<typeof broadcastCategorySchema>;
 export const BROADCAST_CATEGORY_LABELS: Record<BroadcastCategory, string> = {
   UMUM: "Umum",
   KEPEGAWAIAN: "Kepegawaian",
-  PAYROLL: "Payroll & Kompensasi",
+  PAYROLL: "Payroll & Remunerasi",
   ACARA: "Acara & Kegiatan",
   KEBIJAKAN: "Kebijakan & Regulasi",
   DARURAT: "Darurat / Mendesak",

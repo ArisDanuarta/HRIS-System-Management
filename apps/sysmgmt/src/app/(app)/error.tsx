@@ -22,7 +22,7 @@ export default function AppError({
         inShell={true}
         homeUrl="/dashboard"
         title="Terjadi Kesalahan pada System Management"
-        message="Aplikasi mengalami kendala teknis saat memuat konfigurasi sistem. Silakan coba muat ulang halaman ini atau kembali ke Dashboard Administrator."
+        message="Aplikasi mengalami kendala teknis saat memuat konfigurasi sistem. Silakan coba muat ulang halaman ini atau kembali ke Beranda Administrator."
       />
     </div>
   );

@@ -64,7 +64,7 @@ export default async function CredentialPage({ searchParams }: CredentialPagePro
           href="/dashboard"
           className="inline-flex items-center gap-2 px-4 py-2 bg-[#102E50] text-white text-xs font-semibold rounded-lg hover:bg-[#1a4473] transition-colors"
         >
-          Kembali ke Dashboard
+          Kembali ke Beranda
         </a>
       </div>
     );

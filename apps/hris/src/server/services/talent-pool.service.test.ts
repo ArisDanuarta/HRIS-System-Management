@@ -114,7 +114,7 @@ describe("talent-pool.service.ts", () => {
         consentAttested: true,
         workExperiences: [],
       }),
-    ).rejects.toThrow("Pelamar dengan email ini sudah ada di CV Vault");
+    ).rejects.toThrow("Pelamar dengan email ini sudah ada di Arsip CV");
 
     vi.mocked(prisma.candidate.findFirst).mockResolvedValueOnce(null);
     vi.mocked(prisma.candidate.create).mockResolvedValueOnce({

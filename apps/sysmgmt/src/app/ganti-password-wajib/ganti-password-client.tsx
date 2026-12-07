@@ -400,7 +400,7 @@ export function GantiPasswordWajibSysClient({
                   </>
                 ) : (
                   <>
-                    <span>Simpan Kata Sandi &amp; Buka Dashboard</span>
+                    <span>Simpan Kata Sandi &amp; Buka Beranda</span>
                     <ArrowRight className="w-4 h-4 text-[#F2AF3E]" />
                   </>
                 )}

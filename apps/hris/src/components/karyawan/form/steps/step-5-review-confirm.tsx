@@ -453,7 +453,7 @@ export function Step5ReviewConfirm() {
             <div className="flex items-center gap-2">
               <Receipt className="w-4 h-4 text-[#102E50]" />
               <h4 className="text-xs font-bold text-slate-900 uppercase tracking-tight">
-                4. Paket Kompensasi & Rekening Payroll
+                4. Paket Remunerasi & Rekening Payroll
               </h4>
             </div>
             <button

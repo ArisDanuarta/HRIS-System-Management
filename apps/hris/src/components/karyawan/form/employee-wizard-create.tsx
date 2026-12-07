@@ -83,7 +83,7 @@ export function EmployeeWizardCreate() {
                 {conversionCandidate.applicationTitle ? ` (${conversionCandidate.applicationTitle})` : ""}
               </p>
               <p className="mt-0.5 leading-relaxed">
-                Biodata, pendidikan, dan pengalaman kerja sudah diisi otomatis dari CV Vault.{" "}
+                Biodata, pendidikan, dan pengalaman kerja sudah diisi otomatis dari Arsip CV.{" "}
                 {conversionCandidate.whitelistedDocsCount > 0
                   ? `${conversionCandidate.whitelistedDocsCount} berkas kualifikasi (CV/Ijazah/Paklaring/Sertifikat) akan otomatis disalin ke berkas pegawai saat data disimpan.`
                   : "Lengkapi kontrak dan data pajak sebelum menyimpan."}

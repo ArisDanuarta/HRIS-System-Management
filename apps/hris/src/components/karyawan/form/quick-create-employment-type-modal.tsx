@@ -99,7 +99,7 @@ export function QuickCreateEmploymentTypeModal() {
           <div className="flex items-center gap-2">
             <Plus className="w-4 h-4 text-[#102E50]" />
             <h3 className="text-sm font-bold text-slate-900 font-heading">
-              Tambah Tipe Ikatan Kerja Baru
+              Tambah Status Kepegawaian Baru
             </h3>
           </div>
           <button
@@ -132,7 +132,7 @@ export function QuickCreateEmploymentTypeModal() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="font-bold text-slate-700">Nama Tipe Ikatan Kerja *</label>
+            <label className="font-bold text-slate-700">Nama Status Kepegawaian *</label>
             <input
               type="text"
               required

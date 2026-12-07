@@ -20,10 +20,10 @@ export const RESOURCE_METADATA: Record<
   performance: { label: "Kinerja & Evaluasi (KPI)", app: "hris", order: 10 },
   broadcast: { label: "Komunikasi & Broadcast Email", app: "hris", order: 11 },
   recruitment: { label: "Rekrutmen & Seleksi Pelamar", app: "hris", order: 12 },
-  talent_pool: { label: "CV Vault & Arsip Talenta", app: "hris", order: 13 },
+  talent_pool: { label: "Arsip CV & Talenta", app: "hris", order: 13 },
 
   // System Management
-  dashboard: { label: "Dashboard Tata Kelola", app: "sysmgmt", order: 20 },
+  dashboard: { label: "Beranda Tata Kelola", app: "sysmgmt", order: 20 },
   user: { label: "Manajemen Akun Pengguna", app: "sysmgmt", order: 21 },
   role: { label: "Peran & Hak Akses (RBAC)", app: "sysmgmt", order: 22 },
   asset: { label: "Inventaris Aset Fisik", app: "sysmgmt", order: 23 },

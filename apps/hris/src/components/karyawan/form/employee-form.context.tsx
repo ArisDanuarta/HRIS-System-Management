@@ -990,7 +990,7 @@ export function EmployeeFormProvider({
         if (employmentTypesList.length > 0 && !formData.employmentTypeId) {
           newErrors.push({
             field: "employmentTypeId",
-            label: "Tipe Ikatan Kerja",
+            label: "Status Kepegawaian",
             message: "Pilih salah satu tipe ikatan kerja terlebih dahulu.",
             step: 3,
             category: "penempatan",
@@ -1075,7 +1075,7 @@ export function EmployeeFormProvider({
     if (employmentTypesList.length > 0 && !formData.employmentTypeId) {
       allErrors.push({
         field: "employmentTypeId",
-        label: "Tipe Ikatan Kerja",
+        label: "Status Kepegawaian",
         message: "Pilih salah satu tipe ikatan kerja terlebih dahulu.",
         step: 3,
         category: "penempatan",

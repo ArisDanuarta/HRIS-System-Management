@@ -170,7 +170,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
               className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition-all cursor-pointer active:scale-[0.98] shadow-xs"
             >
               <Briefcase className="w-3.5 h-3.5 text-slate-500" />
-              <span>Tipe Ikatan Kerja</span>
+              <span>Status Kepegawaian</span>
             </Link>
 
             {isSuperOrHr && !isTeamView && (
@@ -221,7 +221,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition-all cursor-pointer active:scale-[0.98] shadow-xs"
           >
             <Briefcase className="w-4 h-4 text-slate-500" />
-            <span>Tipe Ikatan Kerja</span>
+            <span>Status Kepegawaian</span>
           </Link>
 
           {/* Tombol aksi eksklusif Admin HR: hanya muncul jika bukan mode tim */}

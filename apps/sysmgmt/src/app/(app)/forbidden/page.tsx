@@ -25,7 +25,7 @@ export default async function ForbiddenPage({ searchParams }: ForbiddenPageProps
         inShell={true}
         currentApp="sysmgmt"
         homeUrl="/dashboard"
-        homeLabel="Kembali ke Dashboard Administrator"
+        homeLabel="Kembali ke Beranda Administrator"
         title="Akses Administrator Dibatasi"
         message={
           from

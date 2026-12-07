@@ -10,7 +10,7 @@ import { ShieldAlert } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Dashboard Administrator - PSPK System Management",
+  title: "Beranda Administrator - PSPK System Management",
   description: "Pusat kendali eksekutif TI, keamanan akun, inventaris aset, dan log audit",
 };
 
@@ -37,7 +37,7 @@ export default async function SysmgmtDashboardPage() {
         </div>
         <h2 className="text-lg font-bold text-slate-900 mb-2">Hak Akses Terbatas</h2>
         <p className="text-xs text-slate-500 leading-relaxed mb-6">
-          Dashboard System Management hanya dapat diakses oleh Administrator IT atau Super
+          Beranda System Management hanya dapat diakses oleh Administrator IT atau Super
           Administrator PSPK.
         </p>
         <a

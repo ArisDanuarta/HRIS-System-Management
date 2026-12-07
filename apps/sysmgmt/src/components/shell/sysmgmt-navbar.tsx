@@ -154,7 +154,7 @@ export function SysmgmtNavbar({
                 }`}
               >
                 <LayoutDashboard className="w-4 h-4 shrink-0" />
-                <span>Dashboard</span>
+                <span>Beranda</span>
               </Link>
 
               {/* 2. Pengguna & Hak Akses */}
@@ -540,7 +540,7 @@ export function SysmgmtNavbar({
               }`}
             >
               <LayoutDashboard className="w-4 h-4" />
-              <span>Dashboard</span>
+              <span>Beranda</span>
             </Link>
             <Link
               href="/pengguna"

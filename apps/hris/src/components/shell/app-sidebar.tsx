@@ -487,7 +487,7 @@ export function AppSidebar({
               {showTalentPool && (
                 <NavItem
                   href="/cv-vault"
-                  label="CV Vault"
+                  label="Arsip CV"
                   icon={<FolderSearch className="w-5 h-5 shrink-0" />}
                   isActive={isNavActive("/cv-vault")}
                   isCollapsed={isCollapsed}
@@ -619,7 +619,7 @@ export function AppSidebar({
               {showTalentPool && (
                 <NavItem
                   href="/cv-vault"
-                  label="CV Vault"
+                  label="Arsip CV"
                   icon={<FolderSearch className="w-5 h-5 shrink-0" />}
                   isActive={isNavActive("/cv-vault")}
                   isCollapsed={isCollapsed}
@@ -733,7 +733,7 @@ export function AppSidebar({
               {showTalentPool && (
                 <NavItem
                   href="/cv-vault"
-                  label="CV Vault"
+                  label="Arsip CV"
                   icon={<FolderSearch className="w-5 h-5 shrink-0" />}
                   isActive={isNavActive("/cv-vault")}
                   isCollapsed={isCollapsed}

@@ -23,7 +23,7 @@ const CATEGORIES: CategoryItem[] = [
   { key: "identitas", label: "Identitas & Kontak", icon: User },
   { key: "riwayat", label: "Keluarga & Riwayat", icon: GraduationCap },
   { key: "penempatan", label: "Penempatan & Kontrak", icon: Briefcase },
-  { key: "kompensasi", label: "Kompensasi & Tunjangan", icon: Receipt },
+  { key: "kompensasi", label: "Remunerasi & Tunjangan", icon: Receipt },
   { key: "pajak_bank", label: "Pajak, BPJS & Bank", icon: FileText },
   { key: "berkas", label: "Dokumen Pegawai", icon: FolderArchive },
   { key: "akun", label: "Akun Pengguna Sistem", icon: KeyRound },

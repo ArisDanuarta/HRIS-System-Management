@@ -66,7 +66,7 @@ export function RecruitmentSettings({
               Kebijakan Masa Simpan & Persetujuan UU PDP (Versi {initialSettings.consentVersion})
             </h3>
             <p className="text-xs text-slate-500">
-              Menentukan teks persetujuan pada halaman /lamar/[slug] dan masa simpan profil CV Vault.
+              Menentukan teks persetujuan pada halaman /lamar/[slug] dan masa simpan profil Arsip CV.
             </p>
           </div>
         </div>
@@ -170,7 +170,7 @@ export function RecruitmentSettings({
             { key: "received", label: "1. Konfirmasi Lamaran Diterima" },
             { key: "interview", label: "2. Undangan Wawancara" },
             { key: "rejected", label: "3. Pemberitahuan Belum Dapat Dilanjutkan" },
-            { key: "outreach", label: "4. Tindak Lanjut Lowongan Baru (CV Vault)" },
+            { key: "outreach", label: "4. Tindak Lanjut Lowongan Baru (Arsip CV)" },
           ] as const
         ).map(({ key, label }) => (
           <div key={key} className="rounded-xl border border-slate-200 p-4 space-y-2.5">

@@ -101,7 +101,7 @@ export async function createCandidateProfile(
 
   if (existing) {
     throw new Error(
-      "Pelamar dengan email ini sudah ada di CV Vault. Buka profilnya untuk menambahkan berkas baru.",
+      "Pelamar dengan email ini sudah ada di Arsip CV. Buka profilnya untuk menambahkan berkas baru.",
     );
   }
 

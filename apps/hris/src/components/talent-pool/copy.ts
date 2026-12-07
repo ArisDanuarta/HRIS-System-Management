@@ -2,7 +2,7 @@
  * Kamus teks antarmuka CV Vault (mengikuti Panduan Bahasa UI/UX v3.0 Bagian 8).
  */
 export const CV_VAULT_COPY = {
-  pageTitle: "CV Vault",
+  pageTitle: "Arsip CV",
   pageSubtitle: "Temukan orang yang tepat dari semua pelamar, pegawai, dan alumni PSPK.",
   actions: {
     sendEmailMenu: "Kirim Email",
@@ -54,7 +54,7 @@ export const CV_VAULT_COPY = {
     showingRange: "Menampilkan {from}–{to} dari {total} profil",
   },
   empty: {
-    totalTitle: "CV Vault masih kosong",
+    totalTitle: "Arsip CV masih kosong",
     totalBody:
       "Profil akan muncul otomatis saat ada lamaran masuk. Anda juga bisa menambahkan CV pelamar lama secara manual.",
     searchTitle: "Belum ada yang cocok",
@@ -63,10 +63,10 @@ export const CV_VAULT_COPY = {
   errors: {
     loadFailed: "Daftar belum bisa dimuat. Coba lagi sebentar lagi.",
     forbiddenTitle: "Anda belum punya akses ke halaman ini",
-    forbiddenBody: "Hubungi Admin IT bila Anda memerlukan akses ke CV Vault.",
-    moduleDisabledTitle: "CV Vault sedang dinonaktifkan",
+    forbiddenBody: "Hubungi Admin IT bila Anda memerlukan akses ke Arsip CV.",
+    moduleDisabledTitle: "Arsip CV sedang dinonaktifkan",
     moduleDisabledBody:
-      "Modul CV Vault sedang dimatikan di pengaturan sistem. Hubungi Admin IT atau Super Admin bila perlu diaktifkan kembali.",
+      "Modul Arsip CV sedang dimatikan di pengaturan sistem. Hubungi Admin IT atau Super Admin bila perlu diaktifkan kembali.",
   },
   zip: {
     noneSelected: "Pilih minimal satu profil untuk diunduh.",

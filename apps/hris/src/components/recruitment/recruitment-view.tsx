@@ -178,7 +178,7 @@ export function RecruitmentView({
               className="min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#102E50] transition-colors"
             >
               <FolderSearch className="w-4 h-4" aria-hidden="true" />
-              <span>Buka CV Vault</span>
+              <span>Buka Arsip CV</span>
             </Link>
           )}
           {canManage && (

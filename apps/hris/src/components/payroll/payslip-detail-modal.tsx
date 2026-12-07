@@ -432,7 +432,7 @@ export function PayslipDetailModal({
                     <div className="text-[10.5px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
                       Tarif Tunjangan Harian masih Rp 0. Isi tarif harian di{" "}
                       <strong>Master Grade → Default Tunjangan</strong> atau{" "}
-                      <strong>Kompensasi Pegawai</strong> agar bernilai (Tarif × Hari Hadir).
+                      <strong>Remunerasi Pegawai</strong> agar bernilai (Tarif × Hari Hadir).
                     </div>
                   )}
                 </div>

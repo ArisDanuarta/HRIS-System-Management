@@ -397,7 +397,7 @@ export function TransferPositionModal({
           <div className="p-3.5 bg-slate-50/80 border border-slate-200 rounded-xl flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <span className="font-bold text-[#102E50] text-xs">
-                Pembaruan Status / Tipe Ikatan Kerja
+                Pembaruan Status Kepegawaian
               </span>
               <span className="text-[11px] text-slate-500">
                 Pilih status kerja baru untuk mutasi ini

@@ -160,7 +160,7 @@ export function GradeManagement({ grades, salaryComponents = [] }: GradeManageme
               Master Grade & Skala Upah
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Golongan jabatan yang terhubung ke Master Jabatan (dapat di-override per pegawai) dan tampil pada slip gaji.
+              Golongan jabatan yang terhubung ke Master Jabatan (dapat disesuaikan secara khusus per pegawai) dan tampil pada slip gaji.
             </p>
           </div>
         </div>

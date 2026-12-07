@@ -263,7 +263,7 @@ export function ApplicationsBoard({
 
       setRejectPrompt(null);
       setSelectedIds([]);
-      onNotify("success", "Status lamaran diperbarui ke Tidak Lanjut. Profil tetap ada di CV Vault.");
+      onNotify("success", "Status lamaran diperbarui ke Tidak Lanjut. Profil tetap ada di Arsip CV.");
       reloadBoard({ page: 1 });
       onBoardMutated?.();
     });

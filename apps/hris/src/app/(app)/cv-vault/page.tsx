@@ -20,7 +20,7 @@ import { CV_VAULT_COPY } from "@/components/talent-pool/copy";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "CV Vault - HRIS PSPK",
+  title: "Arsip CV - HRIS PSPK",
   description: "Gudang CV, riwayat kerja, dan kualifikasi pelamar, pegawai, serta alumni PSPK",
   robots: { index: false, follow: false },
 };

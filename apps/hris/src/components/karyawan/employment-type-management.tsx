@@ -283,7 +283,7 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
           className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#102E50] text-white hover:bg-[#102E50]/90 rounded-lg text-xs font-semibold shadow-xs transition-colors shrink-0"
         >
           <Plus className="w-4 h-4 text-[#F2AF3E]" />
-          <span>Tambah Tipe Ikatan Kerja</span>
+          <span>Tambah Status Kepegawaian</span>
         </button>
       </div>
 
@@ -549,8 +549,8 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
                 <div>
                   <h3 className="font-bold text-slate-900 text-sm leading-tight">
                     {modalState.mode === "create"
-                      ? "Tambah Tipe Ikatan Kerja Baru"
-                      : "Ubah Tipe Ikatan Kerja"}
+                      ? "Tambah Status Kepegawaian Baru"
+                      : "Ubah Status Kepegawaian"}
                   </h3>
                   <p className="text-[11px] text-slate-500">
                     Konfigurasi skema perjanjian kerja dan basis kompensasi

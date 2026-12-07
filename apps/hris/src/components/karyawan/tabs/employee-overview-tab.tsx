@@ -504,7 +504,7 @@ export function EmployeeOverviewTab({
           </div>
           <div className="flex flex-col min-w-0">
             <span className="text-xs font-bold text-slate-800 group-hover:text-emerald-700">
-              Absensi & Cuti
+              Presensi & Cuti
             </span>
             <span className="text-[11px] text-slate-400 truncate">
               Log harian & sisa kuota cuti

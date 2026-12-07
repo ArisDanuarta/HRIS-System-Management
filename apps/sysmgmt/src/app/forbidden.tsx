@@ -7,7 +7,7 @@ export default function Forbidden() {
       inShell={false}
       currentApp="sysmgmt"
       homeUrl="/dashboard"
-      homeLabel="Kembali ke Dashboard Administrator"
+      homeLabel="Kembali ke Beranda Administrator"
       title="Akses Administrator Dibatasi"
       message="Sesi akun Anda tidak memiliki otorisasi untuk mengakses rute atau sumber daya yang diminta pada portal System Management."
       requiredRole="Administrator TI / Super Admin"

@@ -293,7 +293,7 @@ export function ApplicationFormBuilder({
             {value.optionalFields.skillsAndDomains && (
               <div className="bg-white border border-slate-200 rounded-xl p-3 sm:col-span-2">
                 <span className="font-semibold text-slate-800">
-                  Bidang Minat &amp; Keahlian (Opsional, masuk otomatis ke CV Vault)
+                  Bidang Minat &amp; Keahlian (Opsional, masuk otomatis ke Arsip CV)
                 </span>
                 <div className="mt-1.5 h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 flex items-center text-slate-400">
                   Pilih chip bidang/keahlian atau ketik kata kunci
@@ -445,7 +445,7 @@ export function ApplicationFormBuilder({
                   className="rounded border-slate-300 text-[#102E50]"
                 />
                 <span className="font-medium text-slate-800">
-                  Tampilkan Riwayat Pengalaman Kerja (ke CV Vault)
+                  Tampilkan Riwayat Pengalaman Kerja (ke Arsip CV)
                 </span>
               </label>
               <label className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50">
@@ -456,7 +456,7 @@ export function ApplicationFormBuilder({
                   className="rounded border-slate-300 text-[#102E50]"
                 />
                 <span className="font-medium text-slate-800">
-                  Tampilkan Pilihan Bidang &amp; Keahlian (ke CV Vault)
+                  Tampilkan Pilihan Bidang &amp; Keahlian (ke Arsip CV)
                 </span>
               </label>
             </div>

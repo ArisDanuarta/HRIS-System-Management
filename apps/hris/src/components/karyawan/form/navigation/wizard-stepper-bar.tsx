@@ -40,7 +40,7 @@ const STEPS: StepConfig[] = [
   },
   {
     num: 4,
-    title: "Kompensasi & Pajak",
+    title: "Remunerasi & Pajak",
     subtitle: "Gaji, pajak, BPJS & rekening",
     icon: FileText,
   },

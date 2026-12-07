@@ -239,7 +239,7 @@ export function ApplicationDrawer({
         return;
       }
       setPendingRejectStage(false);
-      onNotify("success", "Lamaran dipindahkan ke Tidak Lanjut. Profil tetap ada di CV Vault.");
+      onNotify("success", "Lamaran dipindahkan ke Tidak Lanjut. Profil tetap ada di Arsip CV.");
       await loadDetail(detail.id);
       onUpdated();
     });
