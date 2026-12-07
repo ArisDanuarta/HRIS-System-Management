@@ -5,6 +5,8 @@ const {
   mockPayrollPeriodFindMany,
   mockPayrollPeriodUpdate,
   mockEmployeeFindMany,
+  mockEmployeeAnnualTaxProfileFindMany,
+  mockEmployeeAnnualTaxProfileUpsert,
   mockSalaryComponentFindMany,
   mockPayslipFindUnique,
   mockPayslipFindMany,
@@ -26,6 +28,8 @@ const {
   mockPayrollPeriodFindMany: vi.fn(),
   mockPayrollPeriodUpdate: vi.fn(),
   mockEmployeeFindMany: vi.fn(),
+  mockEmployeeAnnualTaxProfileFindMany: vi.fn(),
+  mockEmployeeAnnualTaxProfileUpsert: vi.fn(),
   mockSalaryComponentFindMany: vi.fn(),
   mockPayslipFindUnique: vi.fn(),
   mockPayslipFindMany: vi.fn(),
@@ -57,6 +61,10 @@ vi.mock("@pspk/db", () => {
     },
     employee: {
       findMany: (...args: unknown[]) => mockEmployeeFindMany(...args),
+    },
+    employeeAnnualTaxProfile: {
+      findMany: (...args: unknown[]) => mockEmployeeAnnualTaxProfileFindMany(...args),
+      upsert: (...args: unknown[]) => mockEmployeeAnnualTaxProfileUpsert(...args),
     },
     salaryComponent: {
       findMany: (...args: unknown[]) => mockSalaryComponentFindMany(...args),
@@ -111,6 +119,10 @@ describe("payroll.service - Kalkulasi PPh 21 Terintegrasi", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPayrollPeriodFindMany.mockResolvedValue([]);
+    mockEmployeeAnnualTaxProfileFindMany.mockResolvedValue([]);
+    mockEmployeeAnnualTaxProfileUpsert.mockImplementation(
+      async (args: { create: Record<string, unknown> }) => args.create,
+    );
     mockGetTimesheetValidation.mockResolvedValue({ canProceed: true, blockers: [] });
     mockStatutoryRateFindMany.mockResolvedValue([
       {
@@ -727,6 +739,10 @@ describe("payroll.service - Timesheet v2 & Override HR", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPayrollPeriodFindMany.mockResolvedValue([]);
+    mockEmployeeAnnualTaxProfileFindMany.mockResolvedValue([]);
+    mockEmployeeAnnualTaxProfileUpsert.mockImplementation(
+      async (args: { create: Record<string, unknown> }) => args.create,
+    );
     mockGetTimesheetValidation.mockResolvedValue({ canProceed: true, blockers: [] });
     mockStatutoryRateFindMany.mockResolvedValue([
       {
@@ -1201,5 +1217,108 @@ describe("payroll.service - Timesheet v2 & Override HR", () => {
         },
       },
     });
+  });
+
+  it("Mencakup PROBATION, ON_LEAVE, dan pegawai berhenti (RESIGNED/TERMINATED pada bulan periode) dengan PTKP awal tahun dari EmployeeAnnualTaxProfile", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-apr",
+      year: 2026,
+      month: 4,
+      kind: "REGULAR",
+      status: "DRAFT",
+    });
+    mockPayrollPeriodFindMany.mockResolvedValue([]);
+    mockEmployeeFindMany.mockResolvedValue([
+      {
+        id: "emp-prob",
+        fullName: "Pegawai Probation",
+        employeeNo: "PSPK-P1",
+        status: "PROBATION",
+        ptkpStatus: "TK_0",
+        taxMethod: "GROSS",
+        endDate: null,
+        contracts: [
+          {
+            id: "c-prob",
+            wageType: "MONTHLY",
+            baseSalary: 6000000,
+            hourlyRate: null,
+            status: "ACTIVE",
+            startDate: new Date("2026-02-01"),
+            endDate: null,
+          },
+        ],
+        salaryComponents: [],
+      },
+      {
+        id: "emp-resign",
+        fullName: "Pegawai Berhenti",
+        employeeNo: "PSPK-R1",
+        status: "RESIGNED",
+        ptkpStatus: "K_1", // Diubah di tengah tahun, harus kalah oleh initialPtkpStatus tahun 2026
+        taxMethod: "GROSS",
+        endDate: new Date("2026-04-30"),
+        contracts: [
+          {
+            id: "c-resign",
+            wageType: "MONTHLY",
+            baseSalary: 10000000,
+            hourlyRate: null,
+            status: "TERMINATED",
+            startDate: new Date("2025-01-01"),
+            endDate: new Date("2026-04-30"),
+          },
+        ],
+        salaryComponents: [],
+      },
+    ]);
+    mockEmployeeAnnualTaxProfileFindMany.mockResolvedValue([
+      {
+        employeeId: "emp-resign",
+        year: 2026,
+        initialPtkpStatus: "TK_0",
+        requireManualTaxCalc: false,
+        manualTaxReason: null,
+      },
+    ]);
+    mockSalaryComponentFindMany.mockResolvedValue([]);
+    mockPayslipFindMany.mockResolvedValue([]);
+
+    const result = await calculatePeriodPayroll("period-apr");
+
+    expect(result.totalProcessed).toBe(2);
+    // Verifikasi query employee mencakup PROBATION, ON_LEAVE, serta RESIGNED/TERMINATED pada rentang bulan
+    expect(mockEmployeeFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          deletedAt: null,
+          OR: expect.arrayContaining([
+            { status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] } },
+          ]),
+        }),
+      }),
+    );
+
+    // emp-prob belum punya profil pajak 2026 -> otomatis dibuat
+    expect(mockEmployeeAnnualTaxProfileUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { employeeId_year: { employeeId: "emp-prob", year: 2026 } },
+        update: {},
+        create: expect.objectContaining({
+          employeeId: "emp-prob",
+          year: 2026,
+          initialPtkpStatus: "TK_0",
+        }),
+      }),
+    );
+
+    // emp-resign memicu masa pajak terakhir Pasal 17 dan memakai initialPtkpStatus = TK_0
+    const resignCall = mockPayslipCreate.mock.calls.find(
+      (c) => (c[0] as { data: { employeeId: string } }).data.employeeId === "emp-resign",
+    );
+    expect(resignCall).toBeDefined();
+    const resignData = (resignCall![0] as { data: { terCategory: string; snapshot: { employee: { ptkpStatus: string } } } }).data;
+    expect(resignData.terCategory).toBe("PASAL_17");
+    expect(resignData.snapshot.employee.ptkpStatus).toBe("TK_0");
   });
 });

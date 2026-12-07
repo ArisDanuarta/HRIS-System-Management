@@ -501,4 +501,65 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
     expect(dec.terCategory).toBe("PASAL_17");
     expect(decZeroPaid.pph21Amount).toBe(1_225_000);
   });
+
+  it("Invarian 9: Pegawai berhenti tengah tahun (mis. April) langsung memicu rekonsiliasi Pasal 17 dan menyimpan rincian 1-6 di snapshot", () => {
+    const pastSlips = [1, 2, 3].map((m) => ({
+      month: m,
+      kind: "REGULAR" as const,
+      taxableGross: 10_454_000,
+      grossAmount: 10_454_000,
+      pph21Amount: 261_350, // TER A 2.5%
+      lines: [
+        { code: "EE_JHT", type: "DEDUCTION", label: "Premi JHT (Karyawan)", amount: 200_000 },
+        { code: "EE_JP", type: "DEDUCTION", label: "Premi JP (Karyawan)", amount: 100_000 },
+      ],
+    }));
+
+    const aprilRes = calculateEmployeePayslip({
+      year: 2026,
+      month: 4,
+      employee: makeEmployee({
+        baseSalary: 10_000_000,
+        ptkpStatus: "TK_0",
+        endDate: new Date("2026-04-30"),
+      }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    expect(aprilRes.terCategory).toBe("PASAL_17");
+    const taxMeta = (aprilRes.snapshot as { taxReconciliation?: Record<string, unknown> })
+      .taxReconciliation;
+    expect(taxMeta).toBeDefined();
+    expect(taxMeta?.mode).toBe("PASAL_17");
+    expect(taxMeta?.monthsWorked).toBe(4);
+    expect(taxMeta?.previousPph21Paid).toBe(784_050);
+    expect(taxMeta?.pph21Difference).toBe(-784_050);
+  });
+
+  it("Invarian 10: Kasus requireManualTaxCalc pada masa pajak terakhir tidak dihitung otomatis dan ditandai MANUAL_REQUIRED", () => {
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: makeEmployee({
+        baseSalary: 15_000_000,
+        ptkpStatus: "TK_0",
+        requireManualTaxCalc: true,
+        manualTaxReason: "Ekspatriat mulai kerja Agustus 2026 (disetahunkan)",
+      }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(res.terCategory).toBe("MANUAL_REQUIRED");
+    expect(res.pph21Amount).toBe(0);
+    expect(res.lines.some((l) => l.code === "PPH21")).toBe(false);
+    const taxMeta = (res.snapshot as { taxReconciliation?: Record<string, unknown> })
+      .taxReconciliation;
+    expect(taxMeta?.mode).toBe("MANUAL_REQUIRED");
+    expect(taxMeta?.reason).toContain("Ekspatriat");
+  });
 });
