@@ -428,6 +428,13 @@ export function PayslipDetailModal({
                     <strong>{payslip.originalWorkingDays ?? payslip.effectiveWorkingDays ?? 0} hari</strong>
                     {payslip.workingDaysAdjusted && " • Sudah disesuaikan manual"}
                   </div>
+                  {(payslip.lines.find((l) => l.code === "ALW_DAILY")?.amount ?? 0) === 0 && (
+                    <div className="text-[10.5px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                      Tarif Tunjangan Harian masih Rp 0. Isi tarif harian di{" "}
+                      <strong>Master Grade → Default Tunjangan</strong> atau{" "}
+                      <strong>Kompensasi Pegawai</strong> agar bernilai (Tarif × Hari Hadir).
+                    </div>
+                  )}
                 </div>
 
                 {/* Input Komponen Manual Periode (ALW_COMPENSATION, ALW_BUSINESS_TRIP, dll) */}

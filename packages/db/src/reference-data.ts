@@ -220,7 +220,7 @@ export const SALARY_COMPONENT_SEEDS: SalaryComponentSeedItem[] = [
     code: "ALW_DAILY",
     name: "Tunjangan Harian",
     type: "EARNING",
-    calcType: "MANUAL",
+    calcType: "DAILY_ATTENDANCE",
     defaultValue: 0,
     category: "ALLOWANCE_NONFIXED",
     taxTreatment: "TAXABLE_CASH",

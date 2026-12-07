@@ -102,7 +102,8 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
   const [selectedDeptFilter, setSelectedDeptFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
-  const [selectedPayslip, setSelectedPayslip] = useState<PayslipDetailData | null>(null);
+  const [selectedPayslipId, setSelectedPayslipId] = useState<string | null>(null);
+  const selectedPayslip = period.payslips.find((p) => p.id === selectedPayslipId) ?? null;
   const [timesheetPayslip, setTimesheetPayslip] = useState<PayslipDetailData | null>(null);
 
   const [actionError, setActionError] = useState<string | null>(null);
@@ -1063,7 +1064,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                     )}
                     <button
                       type="button"
-                      onClick={() => setSelectedPayslip(p)}
+                      onClick={() => setSelectedPayslipId(p.id)}
                       className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-700 hover:text-[#102E50] hover:bg-slate-50 rounded-xl text-xs font-semibold transition-colors shadow-2xs"
                     >
                       <Eye className="w-3.5 h-3.5 text-slate-500" />
@@ -1246,7 +1247,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
                           )}
                           <button
                             type="button"
-                            onClick={() => setSelectedPayslip(p)}
+                            onClick={() => setSelectedPayslipId(p.id)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 text-slate-700 hover:text-[#102E50] hover:bg-slate-50 rounded-lg text-xs font-medium transition-colors shadow-2xs"
                           >
                             <Eye className="w-3.5 h-3.5 text-slate-500" />
@@ -1313,7 +1314,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
         periodStatus={period.status}
         manualComponentOptions={period.manualComponentOptions}
         institutionSettings={period.institutionSettings}
-        onClose={() => setSelectedPayslip(null)}
+        onClose={() => setSelectedPayslipId(null)}
       />
 
       {/* Modal Input Timesheet Jam Kerja */}

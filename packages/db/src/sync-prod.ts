@@ -275,6 +275,7 @@ export async function syncProductionData(
         slotCode: sc.slotCode,
         sortOrder: sc.sortOrder,
         isSystem: sc.isSystem,
+        ...(sc.code === "ALW_DAILY" ? { calcType: sc.calcType } : {}),
       },
       create: sc,
     });
