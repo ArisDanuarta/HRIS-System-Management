@@ -66,6 +66,7 @@ vi.mock("@pspk/db", async () => {
     },
     salaryComponent: {
       findFirst: (...args: unknown[]) => mockSalaryComponentFindFirst(...args),
+      findUnique: vi.fn().mockResolvedValue(null),
       create: (...args: unknown[]) => mockSalaryComponentCreate(...args),
     },
     payrollPeriod: {
@@ -94,8 +95,7 @@ import {
 describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.DATA_ENCRYPTION_KEY =
-      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    process.env.DATA_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64");
     mockGetSession.mockResolvedValue({
       user: { id: "user-hr-1", email: "hr@pspk.id" },
     });
@@ -116,6 +116,7 @@ describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
       payrollSetting: {
         findFirst: mockPayrollSettingFindFirst,
         update: mockPayrollSettingUpdate,
+        upsert: vi.fn().mockResolvedValue({ id: "set-1" }),
         create: vi.fn(),
       },
     });
@@ -316,8 +317,7 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.DATA_ENCRYPTION_KEY =
-      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    process.env.DATA_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64");
     mockGetSession.mockResolvedValue({
       user: { id: "user-1", email: "user@pspk.id" },
     });
@@ -325,6 +325,7 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
       payrollSetting: {
         findFirst: mockPayrollSettingFindFirst,
         update: mockPayrollSettingUpdate,
+        upsert: vi.fn().mockResolvedValue({ id: "set-1" }),
         create: vi.fn(),
       },
     });
