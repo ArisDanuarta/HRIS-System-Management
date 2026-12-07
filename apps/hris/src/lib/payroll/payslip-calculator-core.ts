@@ -70,6 +70,12 @@ export interface PastPayslipInput {
   }>;
 }
 
+export interface GradeAllowanceDefaultInput {
+  componentId: string;
+  valueType?: SalaryValueType;
+  defaultAmount: unknown;
+}
+
 export interface PayslipEmployeeInput {
   id: string;
   employeeNo: string;
@@ -93,6 +99,9 @@ export interface PayslipEmployeeInput {
   hourlyRate: number;
   totalHours: number;
   hourlyPayOverride?: number;
+  effectiveWorkingDays?: number;
+  gradeDefaults?: GradeAllowanceDefaultInput[];
+  periodManualAmounts?: Record<string, number>;
   salaryComponents: EmployeeSalaryComponentInput[];
 }
 
@@ -355,6 +364,11 @@ export function calculateEmployeePayslipPure(params: {
     }
   }
 
+  const gradeDefaultsMap = new Map<string, GradeAllowanceDefaultInput>();
+  for (const gd of employee.gradeDefaults ?? []) {
+    gradeDefaultsMap.set(gd.componentId, gd);
+  }
+
   let bpjsAllowanceBase = 0;
 
   for (const comp of masterComponents) {
@@ -367,14 +381,41 @@ export function calculateEmployeePayslipPure(params: {
     if (isThrPeriod && comp.code !== "ALW_THR" && !comp.code.includes("THR")) {
       continue;
     }
-    if (employee.wageType === "HOURLY" && comp.calcType !== "MANUAL") {
+
+    const periodManualVal = employee.periodManualAmounts?.[comp.id];
+    const override = activeOverrides.get(comp.id);
+    const gradeDefault = gradeDefaultsMap.get(comp.id);
+
+    if (
+      employee.wageType === "HOURLY" &&
+      comp.calcType !== "MANUAL" &&
+      !override &&
+      periodManualVal === undefined
+    ) {
       continue;
     }
 
-    const override = activeOverrides.get(comp.id);
     let amount = 0;
 
-    if (override) {
+    if (periodManualVal !== undefined) {
+      amount = Math.max(0, Math.round(periodManualVal));
+    } else if (comp.calcType === "DAILY_ATTENDANCE") {
+      // Hitung Daily Rate dengan prioritas: Penyesuaian Pegawai -> Default Grade -> Default Global
+      let dailyRate = 0;
+      if (override) {
+        const val = Number(override.amount);
+        dailyRate =
+          override.valueType === "PERCENT" ? (val / 100) * baseForCalculation : val;
+      } else if (gradeDefault) {
+        const val = Number(gradeDefault.defaultAmount);
+        dailyRate =
+          gradeDefault.valueType === "PERCENT" ? (val / 100) * baseForCalculation : val;
+      } else if (employee.wageType === "MONTHLY") {
+        dailyRate = Number(comp.defaultValue || 0);
+      }
+      const workingDays = Math.max(0, Math.round(employee.effectiveWorkingDays ?? 0));
+      amount = Math.round(dailyRate * workingDays);
+    } else if (override) {
       const val = Number(override.amount);
       if (override.valueType === "PERCENT") {
         amount = Math.round((val / 100) * baseForCalculation);
@@ -382,7 +423,13 @@ export function calculateEmployeePayslipPure(params: {
         amount = Math.round(val);
       }
     } else if (employee.wageType === "MONTHLY") {
-      if (comp.calcType === "FIXED") {
+      if (gradeDefault) {
+        const val = Number(gradeDefault.defaultAmount);
+        amount =
+          gradeDefault.valueType === "PERCENT"
+            ? Math.round((val / 100) * baseForCalculation)
+            : Math.round(val);
+      } else if (comp.calcType === "FIXED") {
         amount = Math.round(Number(comp.defaultValue || 0));
       } else if (comp.calcType === "PERCENT_OF_BASE") {
         amount = Math.round((Number(comp.defaultValue || 0) / 100) * baseForCalculation);
@@ -946,6 +993,7 @@ export function calculateEmployeePayslipPure(params: {
       isLastTaxPeriod,
       initialPtkpStatus: employee.ptkpStatus,
       requireManualTaxCalc: Boolean(employee.requireManualTaxCalc),
+      effectiveWorkingDays: employee.effectiveWorkingDays ?? null,
     },
     statutoryRatesUsed,
     componentsUsed: lines.map((l) => ({

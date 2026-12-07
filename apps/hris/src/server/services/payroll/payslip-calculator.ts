@@ -8,6 +8,7 @@ import {
   type PayslipEmployeeInput,
   type PayslipInstitutionSnapshotInput,
   type CalculatedPayslipLine,
+  type GradeAllowanceDefaultInput,
   type PayslipCalculationOutput,
   legacyIsPensionDeductionLine,
   isEmployeeEndInPeriod,
@@ -21,6 +22,7 @@ export type {
   PayslipEmployeeInput,
   PayslipInstitutionSnapshotInput,
   CalculatedPayslipLine,
+  GradeAllowanceDefaultInput,
   PayslipCalculationOutput,
 };
 export { legacyIsPensionDeductionLine, isEmployeeEndInPeriod };
