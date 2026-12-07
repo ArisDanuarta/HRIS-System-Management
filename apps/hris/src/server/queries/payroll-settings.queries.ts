@@ -318,7 +318,7 @@ export async function getPayrollHubSummary(
 
 export interface PayrollAuditHistoryItem {
   id: string;
-  createdAt: string;
+  occurredAt: string;
   actorEmail: string;
   action: string;
   entityType: string;
@@ -344,11 +344,11 @@ export async function getPayrollAuditHistory(limit = 50): Promise<PayrollAuditHi
         ],
       },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: { occurredAt: "desc" },
     take: limit,
     select: {
       id: true,
-      createdAt: true,
+      occurredAt: true,
       actorEmail: true,
       action: true,
       entityType: true,
@@ -360,7 +360,7 @@ export async function getPayrollAuditHistory(limit = 50): Promise<PayrollAuditHi
 
   return logs.map((l) => ({
     id: l.id,
-    createdAt: l.createdAt.toISOString(),
+    occurredAt: l.occurredAt.toISOString(),
     actorEmail: l.actorEmail || "Sistem",
     action: l.action,
     entityType: l.entityType,
