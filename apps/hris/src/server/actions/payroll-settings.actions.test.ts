@@ -360,6 +360,7 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
       type: "EARNING",
       calcType: "FIXED",
       defaultValue: 500_000,
+      isActive: true,
     });
     expect(compRes.ok).toBe(false);
     expect(mockSalaryComponentCreate).not.toHaveBeenCalled();
@@ -401,6 +402,7 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
       type: "EARNING",
       calcType: "FIXED",
       defaultValue: 500_000,
+      isActive: true,
     });
     expect(compRes.ok).toBe(true);
 
