@@ -71,8 +71,11 @@ export interface PayslipEmployeeInput {
   employeeNo: string;
   fullName: string;
   joinDate?: Date | null;
+  endDate?: Date | null;
   ptkpStatus: PtkpStatus;
   taxMethod: TaxMethod;
+  requireManualTaxCalc?: boolean;
+  manualTaxReason?: string | null;
   bankName: string | null;
   bankAccountEnc: string | null;
   departmentName: string;
@@ -87,6 +90,17 @@ export interface PayslipEmployeeInput {
   totalHours: number;
   hourlyPayOverride?: number;
   salaryComponents: EmployeeSalaryComponentInput[];
+}
+
+export function isEmployeeEndInPeriod(
+  endDate: Date | string | null | undefined,
+  year: number,
+  month: number,
+): boolean {
+  if (!endDate) return false;
+  const d = endDate instanceof Date ? endDate : new Date(endDate);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.getUTCFullYear() === year && d.getUTCMonth() + 1 === month;
 }
 
 export interface PayslipInstitutionSnapshotInput {
@@ -620,12 +634,26 @@ export function calculateEmployeePayslipPure(params: {
   let pph21 = 0;
   let terCategory: string | null = null;
   let terRate: number | null = null;
+  const isLastTaxPeriod = month === 12 || isEmployeeEndInPeriod(employee.endDate, year, month);
+  let taxReconciliation: Record<string, unknown> | null = null;
 
-  if (month <= 11) {
+  if (!isLastTaxPeriod) {
     const monthlyResult = calculateMonthlyPph21Ter(taxableGross, employee.ptkpStatus);
     pph21 = monthlyResult.pph21;
     terCategory = monthlyResult.terCategory;
     terRate = monthlyResult.terRate;
+  } else if (employee.requireManualTaxCalc) {
+    pph21 = 0;
+    terCategory = "MANUAL_REQUIRED";
+    terRate = null;
+    taxReconciliation = {
+      mode: "MANUAL_REQUIRED",
+      isLastTaxPeriod: true,
+      initialPtkpStatus: employee.ptkpStatus,
+      reason:
+        employee.manualTaxReason ||
+        "Kasus disetahunkan (wajib pajak subjektif mulai atau berhenti di tengah tahun) — hitung manual.",
+    };
   } else {
     let pastTaxableGross = 0;
     let pastPph21Paid = 0;
@@ -677,6 +705,21 @@ export function calculateEmployeePayslipPure(params: {
     pph21 = Math.max(0, annualResult.pph21December);
     terCategory = "PASAL_17";
     terRate = null;
+    taxReconciliation = {
+      mode: "PASAL_17",
+      isLastTaxPeriod: true,
+      initialPtkpStatus: employee.ptkpStatus,
+      monthsWorked,
+      annualTaxableGross: annualResult.annualTaxableGross,
+      annualBiayaJabatan: annualResult.annualBiayaJabatan,
+      annualPensionDeductions: annualResult.annualPensionDeductions,
+      annualNetIncome: annualResult.annualNetIncome,
+      ptkpAmount: annualResult.ptkpAmount,
+      pkp: annualResult.pkp,
+      annualPph21Payable: annualResult.annualPph21Payable,
+      previousPph21Paid: annualResult.previousPph21Paid,
+      pph21Difference: annualResult.pph21December,
+    };
   }
 
   // Terapkan PPh 21 sesuai taxMethod
@@ -684,10 +727,11 @@ export function calculateEmployeePayslipPure(params: {
   const pphMaster = masterComponents.find((c) => c.slotCode === "PPH21" || c.code === "DED_PPH21");
 
   if (pph21 > 0) {
-    const taxLabel =
-      month === 12
+    const taxLabel = isLastTaxPeriod
+      ? month === 12
         ? "PPh 21 (Pasal 17 Desember)"
-        : `PPh 21 (${(terCategory ?? "").replace("_", " ")} ${((terRate ?? 0) * 100).toFixed(2).replace(/\.00$/, "")}%)`;
+        : "PPh 21 (Pasal 17 Masa Akhir)"
+      : `PPh 21 (${(terCategory ?? "").replace("_", " ")} ${((terRate ?? 0) * 100).toFixed(2).replace(/\.00$/, "")}%)`;
 
     if (taxMethod === "GROSS") {
       lines.push({
@@ -767,7 +811,11 @@ export function calculateEmployeePayslipPure(params: {
       appliesBpjs: employee.appliesBpjs,
       jkkRiskClass,
       bpjsBaseWage,
+      isLastTaxPeriod,
+      initialPtkpStatus: employee.ptkpStatus,
+      requireManualTaxCalc: Boolean(employee.requireManualTaxCalc),
     },
+    ...(taxReconciliation ? { taxReconciliation } : {}),
   };
 
   return {

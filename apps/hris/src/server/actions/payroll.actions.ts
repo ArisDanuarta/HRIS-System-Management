@@ -175,6 +175,7 @@ export async function calculatePayrollAction(input: {
         totalDeduction: result.totalDeduction,
         totalNet: result.totalNet,
         skippedCount: result.skippedWithoutContract.length,
+        skippedManualTaxCount: result.skippedManualTax.length,
       },
       ip: actor.ip,
       userAgent: actor.userAgent,
@@ -183,9 +184,14 @@ export async function calculatePayrollAction(input: {
     revalidatePath("/payroll");
     revalidatePath(`/payroll/${input.periodId}`);
 
+    const manualTaxWarning =
+      result.skippedManualTax.length > 0
+        ? ` Peringatan: ${result.skippedManualTax.length} pegawai ditandai hitung manual (${result.skippedManualTax.join(", ")}).`
+        : "";
+
     return {
       ok: true as const,
-      message: `Kalkulasi payroll berhasil diproses untuk ${result.totalProcessed} pegawai. Total Netto: Rp ${result.totalNet.toLocaleString("id-ID")}.`,
+      message: `Kalkulasi payroll berhasil diproses untuk ${result.totalProcessed} pegawai. Total Netto: Rp ${result.totalNet.toLocaleString("id-ID")}.${manualTaxWarning}`,
       result,
     };
   } catch (err: unknown) {

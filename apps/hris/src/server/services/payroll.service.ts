@@ -1,6 +1,7 @@
-import { JkkRiskClass, PayrollStatus, Prisma, prisma, writeAudit } from "@pspk/db";
+import { JkkRiskClass, PayrollStatus, Prisma, PtkpStatus, prisma, writeAudit } from "@pspk/db";
 import { decryptField, sanitizeCsvField } from "@pspk/shared";
 import { getTimesheetValidationForPayroll } from "@/server/queries/timesheet.queries";
+import { isEmployeeEndInPeriod } from "@/lib/payroll/payslip-calculator-core";
 import {
   calculateEmployeePayslip,
   MasterSalaryComponentInput,
@@ -8,6 +9,20 @@ import {
   PayslipInstitutionSnapshotInput,
   StatutoryRateInput,
 } from "./payroll/payslip-calculator";
+
+function pickPeriodContract<
+  T extends { status?: string; startDate?: Date | string; endDate?: Date | string | null },
+>(contracts: T[], periodStart: Date, periodEnd: Date): T | undefined {
+  const active = contracts.find((c) => c.status === "ACTIVE");
+  if (active) return active;
+  const overlapping = contracts.find((c) => {
+    if (!c.startDate) return false;
+    const start = new Date(c.startDate);
+    const end = c.endDate ? new Date(c.endDate) : null;
+    return start <= periodEnd && (!end || end >= periodStart);
+  });
+  return overlapping ?? contracts[0];
+}
 
 const FINAL_PAYROLL_STATUSES: PayrollStatus[] = ["APPROVED", "PUBLISHED", "LOCKED"];
 
@@ -126,6 +141,7 @@ export interface CalculatePayrollResult {
   totalDeduction: number;
   totalNet: number;
   skippedWithoutContract: string[];
+  skippedManualTax: string[];
 }
 
 /**
@@ -147,9 +163,8 @@ export async function calculatePeriodPayroll(
     throw new Error("Periode penggajian telah dikunci (LOCKED) dan tidak dapat dihitung ulang.");
   }
 
-  if (period.month === 12) {
-    await assertPreviousPeriodsFinalized(period.year, period.month);
-  }
+  const periodStart = new Date(Date.UTC(period.year, period.month - 1, 1));
+  const periodEnd = new Date(Date.UTC(period.year, period.month, 0, 23, 59, 59, 999));
 
   // 1. Validasi Kelengkapan Timesheet Pegawai Per Jam (khusus Payroll Reguler)
   const periodKind = period.kind ?? "REGULAR";
@@ -176,17 +191,22 @@ export async function calculatePeriodPayroll(
     );
   }
 
-  // 2. Ambil seluruh pegawai aktif beserta kontrak dan komponen khususnya
+  // 2. Ambil seluruh pegawai yang berhak diproses pada periode ini (ACTIVE, PROBATION, ON_LEAVE, serta berhenti pada bulan periode)
   const activeEmployees = await prisma.employee.findMany({
     where: {
-      status: "ACTIVE",
       deletedAt: null,
+      OR: [
+        { status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] } },
+        {
+          status: { in: ["RESIGNED", "TERMINATED"] },
+          endDate: { gte: periodStart, lte: periodEnd },
+        },
+      ],
     },
     include: {
       contracts: {
-        where: { status: "ACTIVE" },
         orderBy: { startDate: "desc" },
-        take: 1,
+        take: 5,
         include: {
           employmentTypeMaster: {
             select: { name: true, appliesBpjs: true },
@@ -209,11 +229,20 @@ export async function calculatePeriodPayroll(
     },
   });
 
+  const hasLastTaxPeriodEmployees =
+    period.month === 12 ||
+    activeEmployees.some((emp) => isEmployeeEndInPeriod(emp.endDate, period.year, period.month));
+
+  if (hasLastTaxPeriodEmployees) {
+    await assertPreviousPeriodsFinalized(period.year, period.month);
+  }
+
   // 3. Ambil master komponen, tarif BPJS berversi, dan pengaturan lembaga
   const { masterComponents, statutoryRates, jkkRiskClass, institutionSnapshot } =
     await loadPayrollConfigContext();
 
   const skippedWithoutContract: string[] = [];
+  const skippedManualTax: string[] = [];
   let grandGross = 0;
   let grandDeduction = 0;
   let grandNet = 0;
@@ -267,16 +296,16 @@ export async function calculatePeriodPayroll(
       },
     });
 
-    // Peta slip gaji final Jan-Nov jika menghitung periode Desember (Masa 12)
+    // Peta slip gaji final bulan sebelumnya jika menghitung periode Desember atau ada pegawai berhenti pada bulan periode
     const pastPayslipsByEmp = new Map<string, PastPayslipInput[]>();
 
-    if (period.month === 12) {
+    if (hasLastTaxPeriodEmployees) {
       const pastPayslips = await tx.payslip.findMany({
         where: {
           status: { in: FINAL_PAYROLL_STATUSES },
           period: {
             year: period.year,
-            month: { lt: 12 },
+            month: { lt: period.month },
             status: { in: FINAL_PAYROLL_STATUSES },
           },
         },
@@ -317,8 +346,84 @@ export async function calculatePeriodPayroll(
       }
     }
 
+    // Ambil atau inisialisasi data pajak tahunan (PTKP awal tahun & penanda hitung manual)
+    const taxProfileMap = new Map<
+      string,
+      {
+        initialPtkpStatus: PtkpStatus;
+        requireManualTaxCalc: boolean;
+        manualTaxReason: string | null;
+      }
+    >();
+    const txWithTaxProfile = tx as typeof tx & {
+      employeeAnnualTaxProfile?: {
+        findMany?: (args: unknown) => Promise<
+          Array<{
+            employeeId: string;
+            initialPtkpStatus: PtkpStatus;
+            requireManualTaxCalc: boolean;
+            manualTaxReason: string | null;
+          }>
+        >;
+        upsert?: (args: unknown) => Promise<{
+          employeeId: string;
+          initialPtkpStatus: PtkpStatus;
+          requireManualTaxCalc: boolean;
+          manualTaxReason: string | null;
+        }>;
+      };
+    };
+
+    if (txWithTaxProfile.employeeAnnualTaxProfile?.findMany && activeEmployees.length > 0) {
+      const existingProfiles = await txWithTaxProfile.employeeAnnualTaxProfile.findMany({
+        where: {
+          year: period.year,
+          employeeId: { in: activeEmployees.map((e) => e.id) },
+        },
+        select: {
+          employeeId: true,
+          initialPtkpStatus: true,
+          requireManualTaxCalc: true,
+          manualTaxReason: true,
+        },
+      });
+      for (const prof of existingProfiles) {
+        taxProfileMap.set(prof.employeeId, prof);
+      }
+    }
+
     for (const emp of activeEmployees) {
-      const activeContract = emp.contracts[0];
+      let taxProfile = taxProfileMap.get(emp.id);
+      if (!taxProfile && txWithTaxProfile.employeeAnnualTaxProfile?.upsert) {
+        taxProfile = await txWithTaxProfile.employeeAnnualTaxProfile.upsert({
+          where: {
+            employeeId_year: {
+              employeeId: emp.id,
+              year: period.year,
+            },
+          },
+          update: {},
+          create: {
+            employeeId: emp.id,
+            year: period.year,
+            initialPtkpStatus: emp.ptkpStatus,
+            requireManualTaxCalc: false,
+          },
+        });
+        taxProfileMap.set(emp.id, taxProfile);
+      }
+
+      const effectivePtkpStatus = taxProfile?.initialPtkpStatus ?? emp.ptkpStatus;
+      const requireManualTaxCalc = Boolean(taxProfile?.requireManualTaxCalc);
+      const manualTaxReason = taxProfile?.manualTaxReason ?? null;
+      const empIsLastTaxPeriod =
+        period.month === 12 || isEmployeeEndInPeriod(emp.endDate, period.year, period.month);
+
+      if (empIsLastTaxPeriod && requireManualTaxCalc) {
+        skippedManualTax.push(`${emp.fullName} (${emp.employeeNo})`);
+      }
+
+      const activeContract = pickPeriodContract(emp.contracts, periodStart, periodEnd);
       const wageType = activeContract?.wageType || "MONTHLY";
       const baseSalary = activeContract?.baseSalary ? Number(activeContract.baseSalary) : 0;
       const contractHourlyRate = activeContract?.hourlyRate ? Number(activeContract.hourlyRate) : 0;
@@ -417,8 +522,11 @@ export async function calculatePeriodPayroll(
           employeeNo: emp.employeeNo,
           fullName: emp.fullName,
           joinDate: emp.joinDate,
-          ptkpStatus: emp.ptkpStatus,
+          endDate: emp.endDate,
+          ptkpStatus: effectivePtkpStatus,
           taxMethod: emp.taxMethod,
+          requireManualTaxCalc,
+          manualTaxReason,
           bankName: emp.bankName,
           bankAccountEnc: emp.bankAccountEnc,
           departmentName: emp.currentDepartment?.name || "Unit Riset / Staf",
@@ -500,6 +608,7 @@ export async function calculatePeriodPayroll(
     totalDeduction: grandDeduction,
     totalNet: grandNet,
     skippedWithoutContract,
+    skippedManualTax,
   };
 }
 
@@ -829,9 +938,8 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
       employee: {
         include: {
           contracts: {
-            where: { status: "ACTIVE" },
             orderBy: { startDate: "desc" },
-            take: 1,
+            take: 5,
             include: {
               employmentTypeMaster: {
                 select: { name: true, appliesBpjs: true },
@@ -920,7 +1028,9 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     hoursAdjusted = true;
   }
 
-  const activeContract = payslip.employee.contracts[0];
+  const periodStart = new Date(Date.UTC(payslip.period.year, payslip.period.month - 1, 1));
+  const periodEnd = new Date(Date.UTC(payslip.period.year, payslip.period.month, 0, 23, 59, 59, 999));
+  const activeContract = pickPeriodContract(payslip.employee.contracts, periodStart, periodEnd);
   const effectiveHourlyRate =
     input.hourlyRate && input.hourlyRate > 0
       ? input.hourlyRate
@@ -944,34 +1054,64 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
   const { masterComponents, statutoryRates, jkkRiskClass, institutionSnapshot } =
     await loadPayrollConfigContext();
 
-  if (payslip.period.month === 12) {
+  const isLastTaxPeriod =
+    payslip.period.month === 12 ||
+    isEmployeeEndInPeriod(payslip.employee.endDate, payslip.period.year, payslip.period.month);
+
+  if (isLastTaxPeriod) {
     await assertPreviousPeriodsFinalized(payslip.period.year, payslip.period.month);
   }
 
-  const rawPastSlipsForDec =
-    payslip.period.month === 12
-      ? await prisma.payslip.findMany({
-          where: {
-            employeeId: payslip.employeeId,
-            id: { not: payslip.id },
+  const rawPastSlipsForDec = isLastTaxPeriod
+    ? await prisma.payslip.findMany({
+        where: {
+          employeeId: payslip.employeeId,
+          id: { not: payslip.id },
+          status: { in: FINAL_PAYROLL_STATUSES },
+          period: {
+            year: payslip.period.year,
+            month: { lt: payslip.period.month },
             status: { in: FINAL_PAYROLL_STATUSES },
-            period: {
-              year: payslip.period.year,
-              month: { lt: 12 },
-              status: { in: FINAL_PAYROLL_STATUSES },
+          },
+        },
+        include: {
+          lines: true,
+          period: {
+            select: {
+              month: true,
+              kind: true,
             },
           },
-          include: {
-            lines: true,
-            period: {
-              select: {
-                month: true,
-                kind: true,
-              },
-            },
+        },
+      })
+    : [];
+
+  const prismaWithTaxProfile = prisma as typeof prisma & {
+    employeeAnnualTaxProfile?: {
+      upsert?: (args: unknown) => Promise<{
+        initialPtkpStatus: PtkpStatus;
+        requireManualTaxCalc: boolean;
+        manualTaxReason: string | null;
+      }>;
+    };
+  };
+  const taxProfile = prismaWithTaxProfile.employeeAnnualTaxProfile?.upsert
+    ? await prismaWithTaxProfile.employeeAnnualTaxProfile.upsert({
+        where: {
+          employeeId_year: {
+            employeeId: payslip.employeeId,
+            year: payslip.period.year,
           },
-        })
-      : [];
+        },
+        update: {},
+        create: {
+          employeeId: payslip.employeeId,
+          year: payslip.period.year,
+          initialPtkpStatus: payslip.employee.ptkpStatus,
+          requireManualTaxCalc: false,
+        },
+      })
+    : null;
 
   const pastSlipsForDec: PastPayslipInput[] = rawPastSlipsForDec.map((p) => ({
     month: p.period?.month ?? null,
@@ -1002,8 +1142,11 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
       employeeNo: payslip.employee.employeeNo,
       fullName: payslip.employee.fullName,
       joinDate: payslip.employee.joinDate,
-      ptkpStatus: payslip.employee.ptkpStatus,
+      endDate: payslip.employee.endDate,
+      ptkpStatus: taxProfile?.initialPtkpStatus ?? payslip.employee.ptkpStatus,
       taxMethod: payslip.employee.taxMethod,
+      requireManualTaxCalc: Boolean(taxProfile?.requireManualTaxCalc),
+      manualTaxReason: taxProfile?.manualTaxReason ?? null,
       bankName: payslip.employee.bankName,
       bankAccountEnc: payslip.employee.bankAccountEnc,
       departmentName: payslip.employee.currentDepartment?.name || "Unit Riset / Staf",
