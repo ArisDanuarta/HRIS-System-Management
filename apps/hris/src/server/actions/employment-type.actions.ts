@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getSession, getAuthContext } from "@pspk/auth";
+import { assertCan } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
 import {
   createEmploymentType,
@@ -26,12 +27,7 @@ async function getActorInfo() {
     throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
-  const isSuperAdmin = authCtx.roles.includes("super_admin");
-  const isAdminHr = authCtx.roles.includes("admin_hr");
-
-  if (!isSuperAdmin && !isAdminHr) {
-    throw new Error("Hanya Admin HR atau Super Admin yang berwenang mengelola data ikatan kerja.");
-  }
+  assertCan(authCtx, "hris.org.manage:all");
 
   const ip = extractClientIp(reqHeaders);
   const userAgent = reqHeaders.get("user-agent") || "unknown";

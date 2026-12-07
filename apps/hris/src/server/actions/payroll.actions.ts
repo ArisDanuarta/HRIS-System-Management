@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma, writeAudit } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
+import { assertCan } from "@pspk/rbac";
 import { getStorageProvider } from "@pspk/storage";
 import { extractClientIp } from "@pspk/shared";
 import {
@@ -30,9 +31,6 @@ async function getActorInfo() {
     throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
-  const isSuperAdmin = authCtx.roles.includes("super_admin");
-  const isAdminHr = authCtx.roles.includes("admin_hr");
-
   const ip = extractClientIp(reqHeaders);
   const userAgent = reqHeaders.get("user-agent") || "unknown";
 
@@ -40,8 +38,6 @@ async function getActorInfo() {
     userId: session.user.id,
     email: session.user.email,
     authCtx,
-    isSuperAdmin,
-    isAdminHr,
     ip,
     userAgent,
   };
@@ -59,12 +55,7 @@ export async function createPayrollPeriodAction(input: {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang membuat periode penggajian.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     if (input.month < 1 || input.month > 12) {
       return { ok: false as const, error: "Bulan tidak valid (1-12)." };
@@ -150,12 +141,7 @@ export async function calculatePayrollAction(input: {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang menjalankan kalkulasi penggajian.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     const result = await calculatePeriodPayroll(input.periodId, {
       allowUnapprovedTimesheet: input.allowUnapprovedTimesheet,
@@ -210,12 +196,7 @@ export async function approvePayrollAction(input: { periodId: string }) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang menyetujui penggajian.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     await approvePeriodPayroll(input.periodId);
 
@@ -253,12 +234,7 @@ export async function publishPayrollAction(input: { periodId: string }) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang mempublikasikan slip gaji.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     await publishPeriodPayroll(input.periodId);
 
@@ -324,12 +300,7 @@ export async function lockPayrollAction(input: { periodId: string }) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang mengunci periode penggajian.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     await lockPeriodPayroll(input.periodId);
 
@@ -367,13 +338,7 @@ export async function revertPayrollAction(input: { periodId: string }) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error:
-          "Hanya Admin HR atau Super Admin yang berwenang mengembalikan status periode penggajian.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     await revertPayrollPeriod(input.periodId);
 
@@ -431,12 +396,7 @@ export async function createOrUpdateSalaryComponentAction(input: {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang mengonfigurasi komponen gaji.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     const cleanCode = input.code.trim().toUpperCase();
     const category = input.category ?? "OTHER";
@@ -545,12 +505,7 @@ export async function deleteSalaryComponentAction(id: string) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang menghapus komponen gaji.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     if (!id || typeof id !== "string") {
       return {
@@ -641,12 +596,7 @@ export async function exportPayrollBankCsvAction(input: { periodId: string }) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang mengekspor data penggajian.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.read:all");
 
     const period = await prisma.payrollPeriod.findUnique({
       where: { id: input.periodId },
@@ -704,12 +654,7 @@ export async function exportPayrollExcelAction(input: { periodId: string }) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang mengekspor data penggajian.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.read:all");
 
     const period = await prisma.payrollPeriod.findUnique({
       where: { id: input.periodId },
@@ -767,12 +712,7 @@ export async function updatePayslipTimesheetAction(formData: FormData) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
-      return {
-        ok: false as const,
-        error: "Hanya Admin HR atau Super Admin yang berwenang memperbarui timesheet pegawai.",
-      };
-    }
+    assertCan(actor.authCtx, "hris.payroll.manage:all");
 
     const payslipId = formData.get("payslipId") as string;
     const totalHoursRaw = formData.get("totalHours") as string;
