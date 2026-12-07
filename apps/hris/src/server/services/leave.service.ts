@@ -197,12 +197,12 @@ export async function approveLeaveRequest(
   const endDate = request.endDate;
   const year = startDate.getFullYear();
 
-  // Fetch holidays to mark exact attendance business days
+  // Fetch holidays to mark exact attendance business days (supports cross-year leave ranges)
   const holidays = await prisma.holiday.findMany({
     where: {
       date: {
-        gte: new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0)),
-        lte: new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999)),
+        gte: startDate,
+        lte: endDate,
       },
     },
     select: { date: true },
