@@ -27,7 +27,31 @@ export const metadata: Metadata = {
     "Pusat konfigurasi terpadu struktur divisi, tipe ikatan kerja, regulasi jadwal kerja & cuti, komponen gaji, dan rekening bank resmi lembaga.",
 };
 
-export default async function TataKelolaPage() {
+export default async function TataKelolaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const sp = await searchParams;
+  const requestedTab = sp.tab;
+  if (requestedTab === "payroll-komponen" || requestedTab === "komponen") {
+    redirect("/tata-kelola/payroll?tab=komponen");
+  }
+  if (
+    requestedTab === "payroll-tarif" ||
+    requestedTab === "payroll-settings" ||
+    requestedTab === "tarif-bpjs"
+  ) {
+    redirect("/tata-kelola/payroll?tab=bpjs");
+  }
+  if (
+    requestedTab === "bank-pengirim" ||
+    requestedTab === "dokumen-bank" ||
+    requestedTab === "kop-dokumen"
+  ) {
+    redirect("/tata-kelola/payroll?tab=slip-bank");
+  }
+
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
 

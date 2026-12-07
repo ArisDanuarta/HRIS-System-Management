@@ -77,14 +77,14 @@ export default async function PayrollPage() {
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
           <Link
-            href="/tata-kelola?tab=payroll-komponen"
+            href="/tata-kelola/payroll?tab=komponen"
             className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg shadow-2xs transition-colors"
           >
             <Sliders className="w-3.5 h-3.5 text-slate-500" />
             <span>Master Komponen Gaji</span>
           </Link>
           <Link
-            href="/tata-kelola?tab=bank-pengirim"
+            href="/tata-kelola/payroll?tab=slip-bank"
             className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg shadow-2xs transition-colors"
           >
             <Settings className="w-3.5 h-3.5 text-slate-500" />

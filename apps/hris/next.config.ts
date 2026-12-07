@@ -43,12 +43,12 @@ const config: NextConfig = {
       },
       {
         source: "/payroll/komponen",
-        destination: "/tata-kelola?tab=payroll-komponen",
+        destination: "/tata-kelola/payroll?tab=komponen",
         permanent: false,
       },
       {
         source: "/payroll/pengaturan",
-        destination: "/tata-kelola?tab=bank-pengirim",
+        destination: "/tata-kelola/payroll?tab=slip-bank",
         permanent: false,
       },
     ];
