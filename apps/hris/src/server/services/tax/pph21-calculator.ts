@@ -201,3 +201,144 @@ export function calculateAnnualPph21Pasal17(
     pph21December,
   };
 }
+
+export interface GrossUpTerResult extends MonthlyPph21Result {
+  allowance: number;
+  iterations: number;
+}
+
+export interface CalculateGrossUpAnnualParams {
+  baseAnnualTaxableGross: number;
+  ptkp: PtkpStatus;
+  annualPensionDeductions?: number;
+  monthsWorked?: number;
+  previousPph21Paid?: number;
+}
+
+export interface GrossUpAnnualResult extends AnnualPph21Result {
+  decemberTaxAllowance: number;
+  iterations: number;
+}
+
+const GROSS_UP_MAX_ITERATIONS = 100;
+
+/**
+ * Menghitung PPh 21 & Tunjangan Pajak (ALW_TAX) Bulanan Metode GROSS_UP (TER PP 58/2023)
+ * secara iteratif hingga konvergen pada lapisan TER yang tepat.
+ */
+export function calculateGrossUpTer(
+  baseTaxableGross: number,
+  ptkp: PtkpStatus,
+): GrossUpTerResult {
+  const safeBase = Math.max(0, Math.round(baseTaxableGross));
+  const terCategory = getPtkpCategory(ptkp);
+
+  if (safeBase <= 0) {
+    return {
+      pph21: 0,
+      allowance: 0,
+      terCategory,
+      terRate: 0,
+      taxableGross: 0,
+      iterations: 0,
+    };
+  }
+
+  let allowance = 0;
+  let terRate = findTerRate(terCategory, safeBase);
+  let iterations = 0;
+
+  for (let i = 1; i <= GROSS_UP_MAX_ITERATIONS; i++) {
+    iterations = i;
+    const totalGross = safeBase + allowance;
+    terRate = findTerRate(terCategory, totalGross);
+    const nextAllowance = Math.round(totalGross * terRate);
+    if (nextAllowance === allowance) {
+      break;
+    }
+    allowance = nextAllowance;
+  }
+
+  const finalGross = safeBase + allowance;
+  const finalRate = findTerRate(terCategory, finalGross);
+  const pph21 = Math.round(finalGross * finalRate);
+
+  return {
+    pph21,
+    allowance: pph21,
+    terCategory,
+    terRate: finalRate,
+    taxableGross: safeBase + pph21,
+    iterations,
+  };
+}
+
+/**
+ * Menghitung PPh 21 & Tunjangan Pajak Masa Pajak Terakhir Metode GROSS_UP (Pasal 17 UU HPP)
+ * secara iteratif hingga ALW_TAX masa terakhir sama dengan kurang potong PPh 21 setahun.
+ */
+export function calculateGrossUpAnnualPasal17(
+  params: CalculateGrossUpAnnualParams,
+): GrossUpAnnualResult {
+  const {
+    baseAnnualTaxableGross,
+    ptkp,
+    annualPensionDeductions = 0,
+    monthsWorked = 12,
+    previousPph21Paid = 0,
+  } = params;
+
+  const safeBaseAnnual = Math.max(0, Math.round(baseAnnualTaxableGross));
+  const initial = calculateAnnualPph21Pasal17({
+    annualTaxableGross: safeBaseAnnual,
+    ptkp,
+    annualPensionDeductions,
+    monthsWorked,
+    previousPph21Paid,
+  });
+
+  if (initial.pph21December <= 0) {
+    return {
+      ...initial,
+      decemberTaxAllowance: 0,
+      iterations: 1,
+    };
+  }
+
+  let allowance = initial.pph21December;
+  let iterations = 1;
+  let latest = initial;
+
+  for (let i = 2; i <= GROSS_UP_MAX_ITERATIONS; i++) {
+    iterations = i;
+    latest = calculateAnnualPph21Pasal17({
+      annualTaxableGross: safeBaseAnnual + allowance,
+      ptkp,
+      annualPensionDeductions,
+      monthsWorked,
+      previousPph21Paid,
+    });
+    const nextAllowance = Math.max(0, latest.pph21December);
+    if (nextAllowance === allowance) {
+      break;
+    }
+    allowance = nextAllowance;
+  }
+
+  const finalResult =
+    latest.annualTaxableGross === safeBaseAnnual + allowance
+      ? latest
+      : calculateAnnualPph21Pasal17({
+          annualTaxableGross: safeBaseAnnual + allowance,
+          ptkp,
+          annualPensionDeductions,
+          monthsWorked,
+          previousPph21Paid,
+        });
+
+  return {
+    ...finalResult,
+    decemberTaxAllowance: Math.max(0, finalResult.pph21December),
+    iterations,
+  };
+}

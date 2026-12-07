@@ -12,7 +12,10 @@ import type {
   WageType,
 } from "@pspk/db";
 import {
+  type AnnualPph21Result,
   calculateAnnualPph21Pasal17,
+  calculateGrossUpAnnualPasal17,
+  calculateGrossUpTer,
   calculateMonthlyPph21Ter,
 } from "../../server/services/tax/pph21-calculator";
 
@@ -630,7 +633,8 @@ export function calculateEmployeePayslipPure(params: {
 
   // Hanya JKK, JKM, dan BPJS Kes Yayasan yang masuk DPP (JHT & JP Yayasan dikecualikan)
   const employerTaxableNatura = employerJkk + employerJkm + employerKes;
-  const taxableGross = taxableCashEarningsBeforeTax + employerTaxableNatura;
+  const baseTaxableGross = taxableCashEarningsBeforeTax + employerTaxableNatura;
+  let taxableGross = baseTaxableGross;
 
   // 5. Kalkulasi PPh 21
   const taxMethod = employee.taxMethod || "GROSS";
@@ -642,10 +646,18 @@ export function calculateEmployeePayslipPure(params: {
   let taxReconciliation: Record<string, unknown> | null = null;
 
   if (!isLastTaxPeriod) {
-    const monthlyResult = calculateMonthlyPph21Ter(taxableGross, employee.ptkpStatus);
-    pph21 = monthlyResult.pph21;
-    terCategory = monthlyResult.terCategory;
-    terRate = monthlyResult.terRate;
+    if (taxMethod === "GROSS_UP") {
+      const monthlyGrossUp = calculateGrossUpTer(baseTaxableGross, employee.ptkpStatus);
+      pph21 = monthlyGrossUp.pph21;
+      terCategory = monthlyGrossUp.terCategory;
+      terRate = monthlyGrossUp.terRate;
+      taxableGross = monthlyGrossUp.taxableGross;
+    } else {
+      const monthlyResult = calculateMonthlyPph21Ter(baseTaxableGross, employee.ptkpStatus);
+      pph21 = monthlyResult.pph21;
+      terCategory = monthlyResult.terCategory;
+      terRate = monthlyResult.terRate;
+    }
   } else if (employee.requireManualTaxCalc) {
     pph21 = 0;
     terCategory = "MANUAL_REQUIRED";
@@ -698,13 +710,26 @@ export function calculateEmployeePayslipPure(params: {
     }
     const monthsWorked = Math.min(12, uniqueMonths.size + legacySlipsWithoutMonth);
 
-    const annualResult = calculateAnnualPph21Pasal17({
-      annualTaxableGross: pastTaxableGross + taxableGross,
-      ptkp: employee.ptkpStatus,
-      annualPensionDeductions: pastPensionDeductions + currentPensionDeductions,
-      monthsWorked,
-      previousPph21Paid: pastPph21Paid,
-    });
+    let annualResult: AnnualPph21Result;
+    if (taxMethod === "GROSS_UP") {
+      const grossUpAnnual = calculateGrossUpAnnualPasal17({
+        baseAnnualTaxableGross: pastTaxableGross + baseTaxableGross,
+        ptkp: employee.ptkpStatus,
+        annualPensionDeductions: pastPensionDeductions + currentPensionDeductions,
+        monthsWorked,
+        previousPph21Paid: pastPph21Paid,
+      });
+      annualResult = grossUpAnnual;
+      taxableGross = baseTaxableGross + grossUpAnnual.decemberTaxAllowance;
+    } else {
+      annualResult = calculateAnnualPph21Pasal17({
+        annualTaxableGross: pastTaxableGross + baseTaxableGross,
+        ptkp: employee.ptkpStatus,
+        annualPensionDeductions: pastPensionDeductions + currentPensionDeductions,
+        monthsWorked,
+        previousPph21Paid: pastPph21Paid,
+      });
+    }
 
     const isOverpayment = annualResult.pph21December < 0;
     const isNettOverpayment = isOverpayment && taxMethod === "NETT";
