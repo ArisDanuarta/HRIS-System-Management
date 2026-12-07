@@ -284,4 +284,20 @@ describe("PayslipDocument - Snapshot & Skenario Lengkap (Bagian 5.8)", () => {
     expect(html).not.toContain("Disahkan Secara Elektronik");
     expect(html).toContain("Dokumen ini diterbitkan secara elektronik");
   });
+
+  it("11. Menampilkan baris TAX_REFUND tersendiri, bukan digabung ke Tunjangan Lainnya", () => {
+    const base = makeBaseInput();
+    const data = buildPayslipDocumentData({
+      ...base,
+      lines: [
+        { code: "BASE_SALARY", label: "Gaji Pokok", type: "EARNING", amount: 10_000_000 },
+        { code: "TAX_REFUND", label: "Pengembalian Lebih Potong PPh 21", type: "EARNING", amount: 784_050 },
+      ],
+    });
+
+    const refundRow = data.earningsRows.find((r) => r.code === "TAX_REFUND");
+    const alwOtherRow = data.earningsRows.find((r) => r.code === "ALW_OTHER");
+    expect(refundRow?.amount).toBe(784_050);
+    expect(alwOtherRow?.amount).toBeNull();
+  });
 });

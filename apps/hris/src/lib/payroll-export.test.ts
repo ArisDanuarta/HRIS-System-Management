@@ -240,4 +240,70 @@ describe("generatePayrollExcelExport", () => {
     vi.mocked(prisma.payrollPeriod.findUnique).mockResolvedValue(null);
     await expect(generatePayrollExcelExport("invalid-id")).rejects.toThrow("Periode penggajian tidak ditemukan.");
   });
+
+  it("harus memetakan baris TAX_REFUND ke kolom PPh 21 (negatif) dan tidak memasukkannya ke Tunjangan Lain-lain", async () => {
+    vi.mocked(prisma.payrollSetting.findFirst).mockResolvedValue({
+      institutionName: "PSPK",
+    } as never);
+    vi.mocked(prisma.timesheetSubmission.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.payrollPeriod.findUnique).mockResolvedValue({
+      id: "period-refund",
+      year: 2026,
+      month: 4,
+      kind: "REGULAR",
+      status: "APPROVED",
+      cutoffDate: null,
+      lockedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      payslips: [
+        {
+          id: "slip-refund",
+          periodId: "period-refund",
+          employeeId: "emp-r",
+          grossAmount: new Prisma.Decimal(10784050),
+          cashEarningsAmount: new Prisma.Decimal(10000000),
+          totalDeduction: new Prisma.Decimal(400000),
+          netAmount: new Prisma.Decimal(10384050),
+          pph21Amount: new Prisma.Decimal(0),
+          wageType: "MONTHLY",
+          totalHours: null,
+          hourlyRate: null,
+          timesheetKey: null,
+          status: "APPROVED",
+          publishedAt: null,
+          pdfKey: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          employee: {
+            id: "emp-r",
+            employeeNo: "PSPK-R1",
+            fullName: "Pegawai Lebih Potong",
+            bankName: "BCA",
+            bankAccountEnc: null,
+            bankAccountName: null,
+            ptkpStatus: "TK_0",
+            currentDepartment: { id: "d1", name: "Riset" },
+            currentPosition: { id: "p1", title: "Peneliti" },
+          },
+          lines: [
+            { id: "l1", code: "BASE_SALARY", label: "Gaji Pokok", type: "EARNING", amount: new Prisma.Decimal(10000000) },
+            { id: "l2", code: "TAX_REFUND", label: "Pengembalian Lebih Potong PPh 21", type: "EARNING", amount: new Prisma.Decimal(784050) },
+            { id: "l3", code: "EE_KES", label: "Premi BPJS Kes (Karyawan)", type: "DEDUCTION", amount: new Prisma.Decimal(100000) },
+            { id: "l4", code: "EE_JHT", label: "Premi JHT (Karyawan)", type: "DEDUCTION", amount: new Prisma.Decimal(200000) },
+            { id: "l5", code: "EE_JP", label: "Premi JP (Karyawan)", type: "DEDUCTION", amount: new Prisma.Decimal(100000) },
+          ],
+        },
+      ],
+    } as never);
+
+    const res = await generatePayrollExcelExport("period-refund");
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(res.base64, "base64") as unknown as ExcelJS.Buffer);
+
+    const wsLedger = wb.getWorksheet("Rincian Komponen Gaji")!;
+    const row7 = wsLedger.getRow(7);
+    expect(row7.getCell(12).value).toBe(0); // Tunj. Lain-lain tidak terisi TAX_REFUND
+    expect(row7.getCell(16).value).toBe(-784050); // Kolom PPh 21 (Pajak) bernilai pengembalian
+  });
 });

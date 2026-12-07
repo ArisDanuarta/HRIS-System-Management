@@ -143,6 +143,7 @@ export interface PayslipCalculationOutput {
   netAmount: number;
   taxableGross: number;
   pph21Amount: number;
+  taxRefundAmount: number;
   terCategory: string | null;
   terRate: number | null;
   bpjsBaseWage: number;
@@ -165,6 +166,7 @@ const STATUTORY_COMPONENT_CODES = new Set([
   "PPH21",
   "DED_PPH21",
   "ALW_TAX",
+  "TAX_REFUND",
   "DED_BPJS_KES",
   "DED_BPJS_TK",
   "POT_BPJS_KES",
@@ -631,7 +633,9 @@ export function calculateEmployeePayslipPure(params: {
   const taxableGross = taxableCashEarningsBeforeTax + employerTaxableNatura;
 
   // 5. Kalkulasi PPh 21
+  const taxMethod = employee.taxMethod || "GROSS";
   let pph21 = 0;
+  let taxRefundAmount = 0;
   let terCategory: string | null = null;
   let terRate: number | null = null;
   const isLastTaxPeriod = month === 12 || isEmployeeEndInPeriod(employee.endDate, year, month);
@@ -702,7 +706,18 @@ export function calculateEmployeePayslipPure(params: {
       previousPph21Paid: pastPph21Paid,
     });
 
-    pph21 = Math.max(0, annualResult.pph21December);
+    const isOverpayment = annualResult.pph21December < 0;
+    const isNettOverpayment = isOverpayment && taxMethod === "NETT";
+
+    if (annualResult.pph21December > 0) {
+      pph21 = annualResult.pph21December;
+    } else if (isOverpayment && !isNettOverpayment) {
+      pph21 = 0;
+      taxRefundAmount = Math.abs(annualResult.pph21December);
+    } else {
+      pph21 = 0;
+    }
+
     terCategory = "PASAL_17";
     terRate = null;
     taxReconciliation = {
@@ -719,12 +734,32 @@ export function calculateEmployeePayslipPure(params: {
       annualPph21Payable: annualResult.annualPph21Payable,
       previousPph21Paid: annualResult.previousPph21Paid,
       pph21Difference: annualResult.pph21December,
+      ...(isNettOverpayment
+        ? {
+            requiresManualTaxCheck: true,
+            manualTaxReason:
+              "Lebih potong PPh 21 pada metode NETT membutuhkan konfirmasi/perhitungan manual.",
+          }
+        : {}),
     };
   }
 
   // Terapkan PPh 21 sesuai taxMethod
-  const taxMethod = employee.taxMethod || "GROSS";
   const pphMaster = masterComponents.find((c) => c.slotCode === "PPH21" || c.code === "DED_PPH21");
+
+  if (taxRefundAmount > 0) {
+    lines.push({
+      componentId: null,
+      code: "TAX_REFUND",
+      label: "Pengembalian Lebih Potong PPh 21",
+      type: "EARNING",
+      section: "EARNING",
+      sortOrder: 59,
+      isPinned: true,
+      taxTreatment: "NON_TAXABLE",
+      amount: taxRefundAmount,
+    });
+  }
 
   if (pph21 > 0) {
     const taxLabel = isLastTaxPeriod
@@ -775,9 +810,9 @@ export function calculateEmployeePayslipPure(params: {
   // Urutkan baris sesuai sortOrder
   lines.sort((a, b) => a.sortOrder - b.sortOrder);
 
-  // 6. Total Akhir (konsisten Bagian 4.5)
+  // 6. Total Akhir (TAX_REFUND tidak masuk cashEarningsAmount, tetap menambah grossAmount dan netAmount)
   const cashEarningsAmount = lines
-    .filter((l) => l.type === "EARNING" && !l.code?.startsWith("ER_"))
+    .filter((l) => l.type === "EARNING" && !l.code?.startsWith("ER_") && l.code !== "TAX_REFUND")
     .reduce((sum, l) => sum + l.amount, 0);
 
   const grossAmount = lines
@@ -825,6 +860,7 @@ export function calculateEmployeePayslipPure(params: {
     netAmount,
     taxableGross,
     pph21Amount: pph21,
+    taxRefundAmount,
     terCategory,
     terRate,
     bpjsBaseWage,

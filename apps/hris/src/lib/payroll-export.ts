@@ -451,8 +451,11 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
     p.lines.forEach((line) => {
       const amt = Number(line.amount);
       const labelLower = line.label.toLowerCase();
+      const lineCode = (line as { code?: string | null }).code ?? null;
 
-      if (line.type === "EARNING") {
+      if (lineCode === "TAX_REFUND") {
+        pph21 -= amt;
+      } else if (line.type === "EARNING") {
         if (labelLower.includes("gaji pokok") || labelLower.includes("upah jam")) {
           baseSalaryAmount += amt;
         } else if (labelLower.includes("jabatan") || labelLower.includes("keahlian")) {
@@ -469,7 +472,7 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
           bpjsKes += amt;
         } else if (labelLower.includes("ketenagakerjaan") || labelLower.includes("bpjs tk")) {
           bpjsTk += amt;
-        } else if (labelLower.includes("pph") || labelLower.includes("pajak")) {
+        } else if (lineCode === "PPH21" || labelLower.includes("pph") || labelLower.includes("pajak")) {
           pph21 += amt;
         } else {
           potLain += amt;
@@ -650,9 +653,13 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
     p.lines.forEach((l) => {
       const amt = Number(l.amount);
       const lbl = l.label.toLowerCase();
-      if (lbl.includes("kesehatan") || lbl.includes("bpjs kes")) totalBpjsKes += amt;
+      const lCode = (l as { code?: string | null }).code ?? null;
+      if (lCode === "TAX_REFUND") {
+        totalPph21 -= amt;
+        foundPphInLines = true;
+      } else if (lbl.includes("kesehatan") || lbl.includes("bpjs kes")) totalBpjsKes += amt;
       else if (lbl.includes("ketenagakerjaan") || lbl.includes("bpjs tk")) totalBpjsTk += amt;
-      else if (lbl.includes("pph") || lbl.includes("pajak")) {
+      else if (lCode === "PPH21" || lbl.includes("pph") || lbl.includes("pajak")) {
         totalPph21 += amt;
         foundPphInLines = true;
       }

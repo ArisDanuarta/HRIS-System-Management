@@ -549,6 +549,12 @@ export async function calculatePeriodPayroll(
         institutionSnapshot,
       });
 
+      const taxRecon = (calculated.snapshot as { taxReconciliation?: { requiresManualTaxCheck?: boolean } })
+        .taxReconciliation;
+      if (taxRecon?.requiresManualTaxCheck && !(empIsLastTaxPeriod && requireManualTaxCalc)) {
+        skippedManualTax.push(`${emp.fullName} (${emp.employeeNo}) [Lebih potong NETT]`);
+      }
+
       grandGross += calculated.grossAmount;
       grandDeduction += calculated.totalDeduction;
       grandNet += calculated.netAmount;

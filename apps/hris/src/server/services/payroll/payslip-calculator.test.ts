@@ -272,7 +272,9 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
       .reduce((s, l) => s + l.amount, 0);
 
     expect(erEarnSum).toBe(erDedSum);
-    expect(res.netAmount).toBe(res.cashEarningsAmount - eeDedSum - res.pph21Amount);
+    expect(res.netAmount).toBe(
+      res.cashEarningsAmount - eeDedSum - res.pph21Amount + res.taxRefundAmount,
+    );
   });
 
   it("Invarian 3: Premi JHT & JP Yayasan tidak pernah masuk taxableGross", () => {
@@ -561,5 +563,214 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
       .taxReconciliation;
     expect(taxMeta?.mode).toBe("MANUAL_REQUIRED");
     expect(taxMeta?.reason).toContain("Ekspatriat");
+  });
+
+  it("Simulasi 12 bulan (Kasus 7.3a — Setahun penuh + THR Rp10 jt): kurang potong Desember tepat Rp322.840", () => {
+    const thrComp: MasterSalaryComponentInput = {
+      id: "c-thr",
+      code: "ALW_THR",
+      name: "Tunjangan Hari Raya",
+      type: "EARNING",
+      calcType: "MANUAL",
+      defaultValue: 0,
+      category: "ALLOWANCE_NONFIXED",
+      taxTreatment: "TAXABLE_CASH",
+      inBpjsBase: false,
+      isPinned: false,
+      slotCode: null,
+      sortOrder: 57,
+      isSystem: false,
+      isActive: true,
+    };
+
+    const empBase = makeEmployee({ baseSalary: 10_000_000, ptkpStatus: "TK_0" });
+    const pastSlips = [];
+
+    // Jalankan simulasi Jan–Nov (Nov dengan THR Rp10.000.000)
+    for (let m = 1; m <= 11; m++) {
+      const res = calculateEmployeePayslip({
+        year: 2026,
+        month: m,
+        employee:
+          m === 11
+            ? {
+                ...empBase,
+                salaryComponents: [
+                  {
+                    componentId: "c-thr",
+                    valueType: "AMOUNT",
+                    amount: 10_000_000,
+                    effectiveFrom: new Date("2026-11-01"),
+                    effectiveTo: new Date("2026-11-30"),
+                  },
+                ],
+              }
+            : empBase,
+        masterComponents: [...MASTER_COMPONENTS, thrComp],
+        statutoryRates: STANDARD_RATES,
+        jkkRiskClass: "VERY_LOW",
+      });
+      pastSlips.push({
+        month: m,
+        kind: "REGULAR" as const,
+        taxableGross: res.taxableGross,
+        grossAmount: res.grossAmount,
+        pph21Amount: res.pph21Amount,
+        lines: res.lines,
+      });
+    }
+
+    const decRes = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: empBase,
+      masterComponents: [...MASTER_COMPONENTS, thrComp],
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    expect(decRes.pph21Amount).toBe(322_840);
+    expect(decRes.taxRefundAmount).toBe(0);
+    expect(decRes.lines.some((l) => l.code === "TAX_REFUND")).toBe(false);
+    expect(decRes.lines.find((l) => l.code === "PPH21")?.amount).toBe(322_840);
+  });
+
+  it("Simulasi berhenti tengah tahun (Kasus 7.3b — Berhenti April tanpa THR): lebih potong Rp784.050 menjadi baris TAX_REFUND", () => {
+    const empBase = makeEmployee({
+      baseSalary: 10_000_000,
+      ptkpStatus: "TK_0",
+      endDate: new Date("2026-04-30"),
+    });
+    const pastSlips = [];
+    for (let m = 1; m <= 3; m++) {
+      const res = calculateEmployeePayslip({
+        year: 2026,
+        month: m,
+        employee: empBase,
+        masterComponents: MASTER_COMPONENTS,
+        statutoryRates: STANDARD_RATES,
+        jkkRiskClass: "VERY_LOW",
+      });
+      pastSlips.push({
+        month: m,
+        kind: "REGULAR" as const,
+        taxableGross: res.taxableGross,
+        grossAmount: res.grossAmount,
+        pph21Amount: res.pph21Amount,
+        lines: res.lines,
+      });
+    }
+
+    const aprRes = calculateEmployeePayslip({
+      year: 2026,
+      month: 4,
+      employee: empBase,
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    expect(aprRes.pph21Amount).toBe(0);
+    expect(aprRes.taxRefundAmount).toBe(784_050);
+    expect(aprRes.cashEarningsAmount).toBe(10_000_000);
+    const refundLine = aprRes.lines.find((l) => l.code === "TAX_REFUND");
+    expect(refundLine).toBeDefined();
+    expect(refundLine?.type).toBe("EARNING");
+    expect(refundLine?.taxTreatment).toBe("NON_TAXABLE");
+    expect(refundLine?.amount).toBe(784_050);
+
+    const eeDedSum = aprRes.lines
+      .filter((l) => l.type === "DEDUCTION" && l.code?.startsWith("EE_"))
+      .reduce((s, l) => s + l.amount, 0);
+    expect(aprRes.netAmount).toBe(
+      aprRes.cashEarningsAmount - eeDedSum - aprRes.pph21Amount + aprRes.taxRefundAmount,
+    );
+  });
+
+  it("Lebih potong pada metode NETT tidak membuat baris TAX_REFUND otomatis dan ditandai hitung manual", () => {
+    const pastSlips = [1, 2, 3].map((m) => ({
+      month: m,
+      kind: "REGULAR" as const,
+      taxableGross: 10_454_000,
+      grossAmount: 10_454_000,
+      pph21Amount: 261_350,
+      lines: [
+        { code: "EE_JHT", type: "DEDUCTION", label: "Premi JHT (Karyawan)", amount: 200_000 },
+        { code: "EE_JP", type: "DEDUCTION", label: "Premi JP (Karyawan)", amount: 100_000 },
+      ],
+    }));
+
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 4,
+      employee: makeEmployee({
+        baseSalary: 10_000_000,
+        ptkpStatus: "TK_0",
+        taxMethod: "NETT",
+        endDate: new Date("2026-04-30"),
+      }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    expect(res.taxRefundAmount).toBe(0);
+    expect(res.lines.some((l) => l.code === "TAX_REFUND")).toBe(false);
+    const taxMeta = (res.snapshot as { taxReconciliation?: Record<string, unknown> })
+      .taxReconciliation;
+    expect(taxMeta?.requiresManualTaxCheck).toBe(true);
+  });
+
+  it("Nihil pada Desember (PPh setahun == PPh Jan-Nov): tidak ada baris PPH21 maupun TAX_REFUND", () => {
+    const pastSlips = [1, 2, 3].map((m) => ({
+      month: m,
+      kind: "REGULAR" as const,
+      taxableGross: 5_000_000,
+      grossAmount: 5_000_000,
+      pph21Amount: 0,
+      lines: [],
+    }));
+
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: makeEmployee({ appliesBpjs: false, baseSalary: 5_000_000, ptkpStatus: "TK_0" }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    expect(res.pph21Amount).toBe(0);
+    expect(res.taxRefundAmount).toBe(0);
+    expect(res.lines.some((l) => l.code === "PPH21" || l.code === "TAX_REFUND")).toBe(false);
+  });
+
+  it("Masuk tengah tahun (Juli, 6 bulan kerja): batas Biaya Jabatan memakai 6 x Rp500.000 = Rp3.000.000", () => {
+    const pastSlips = [7, 8, 9, 10, 11].map((m) => ({
+      month: m,
+      kind: "REGULAR" as const,
+      taxableGross: 20_000_000,
+      grossAmount: 20_000_000,
+      pph21Amount: 0,
+      lines: [],
+    }));
+
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 12,
+      employee: makeEmployee({ appliesBpjs: false, baseSalary: 20_000_000, ptkpStatus: "TK_0" }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      pastPayslips: pastSlips,
+    });
+
+    // Bruto 6 x 20 jt = 120 jt; Biaya Jabatan = 6 x 500 rb = 3 jt; Neto = 117 jt; PKP = 63 jt
+    // PPh setahun = 60 jt x 5% + 3 jt x 15% = 3.000.000 + 450.000 = 3.450.000
+    expect(res.pph21Amount).toBe(3_450_000);
   });
 });

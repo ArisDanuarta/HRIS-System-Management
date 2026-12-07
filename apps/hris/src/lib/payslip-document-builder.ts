@@ -14,6 +14,7 @@ const PINNED_EARNING_CODES = new Set([
   "ALW_COMMUNICATION",
   "ALW_DAILY",
   "ALW_OTHER",
+  "TAX_REFUND",
   "ER_JKK_EARN",
   "ER_JKM_EARN",
   "ER_JHT_EARN",
@@ -242,6 +243,15 @@ export function buildPayslipDocumentData(input: PayslipBuilderInput): PayslipDoc
       label: "Tunjangan Lainnya",
       amount: totalAlwOther || null,
     },
+    ...(sumByCode(earningLines, "TAX_REFUND") > 0
+      ? [
+          {
+            code: "TAX_REFUND",
+            label: "Pengembalian Lebih Potong PPh 21",
+            amount: sumByCode(earningLines, "TAX_REFUND"),
+          },
+        ]
+      : []),
     ...visibleExtraEarnings,
     {
       code: "ER_JKK_EARN",
