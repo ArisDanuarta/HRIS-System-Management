@@ -272,67 +272,74 @@ function computeBpjsContribution(
 export function calculateEmployeePayslipPure(params: {
   year: number;
   month: number;
+  periodKind?: "REGULAR" | "THR" | string;
   employee: PayslipEmployeeInput;
   masterComponents: MasterSalaryComponentInput[];
   statutoryRates: StatutoryRateInput[];
   jkkRiskClass: JkkRiskClass;
   pastPayslips?: PastPayslipInput[];
+  sameMonthPayslips?: PastPayslipInput[];
   institutionSnapshot?: PayslipInstitutionSnapshotInput;
   bankAccountMasked?: string;
 }): PayslipCalculationOutput {
   const {
     year,
     month,
+    periodKind = "REGULAR",
     employee,
     masterComponents,
     statutoryRates,
     jkkRiskClass,
     pastPayslips = [],
+    sameMonthPayslips = [],
     institutionSnapshot,
     bankAccountMasked = "-",
   } = params;
 
+  const isThrPeriod = periodKind === "THR";
   const { periodStart, periodEnd } = getPeriodBounds(year, month);
   const lines: CalculatedPayslipLine[] = [];
 
-  // 1. Pendapatan Utama (Gaji Pokok / Upah Jam Kerja)
+  // 1. Pendapatan Utama (Gaji Pokok / Upah Jam Kerja — tidak diulang pada periode THR terpisah)
   let baseForCalculation = 0;
-  if (employee.wageType === "HOURLY") {
-    const hourlyPay =
-      employee.hourlyPayOverride !== undefined
-        ? employee.hourlyPayOverride
-        : Math.round(employee.totalHours * employee.hourlyRate);
-    baseForCalculation = hourlyPay;
-    if (hourlyPay > 0) {
-      lines.push({
-        componentId: null,
-        code: "WAGE_HOURLY",
-        label: `Upah Jam Kerja (${employee.totalHours} jam × Rp ${employee.hourlyRate.toLocaleString("id-ID")})`,
-        type: "EARNING",
-        section: "EARNING",
-        sortOrder: 10,
-        isPinned: true,
-        taxTreatment: "TAXABLE_CASH",
-        amount: hourlyPay,
-      });
-    }
-  } else {
-    baseForCalculation = Math.round(employee.baseSalary);
-    const baseComp = masterComponents.find(
-      (c) => c.code === "BASE_SALARY" || c.slotCode === "BASE_SALARY",
-    );
-    if (baseForCalculation > 0) {
-      lines.push({
-        componentId: baseComp?.id ?? null,
-        code: "BASE_SALARY",
-        label: "Gaji Pokok",
-        type: "EARNING",
-        section: "EARNING",
-        sortOrder: 10,
-        isPinned: true,
-        taxTreatment: "TAXABLE_CASH",
-        amount: baseForCalculation,
-      });
+  if (!isThrPeriod) {
+    if (employee.wageType === "HOURLY") {
+      const hourlyPay =
+        employee.hourlyPayOverride !== undefined
+          ? employee.hourlyPayOverride
+          : Math.round(employee.totalHours * employee.hourlyRate);
+      baseForCalculation = hourlyPay;
+      if (hourlyPay > 0) {
+        lines.push({
+          componentId: null,
+          code: "WAGE_HOURLY",
+          label: `Upah Jam Kerja (${employee.totalHours} jam × Rp ${employee.hourlyRate.toLocaleString("id-ID")})`,
+          type: "EARNING",
+          section: "EARNING",
+          sortOrder: 10,
+          isPinned: true,
+          taxTreatment: "TAXABLE_CASH",
+          amount: hourlyPay,
+        });
+      }
+    } else {
+      baseForCalculation = Math.round(employee.baseSalary);
+      const baseComp = masterComponents.find(
+        (c) => c.code === "BASE_SALARY" || c.slotCode === "BASE_SALARY",
+      );
+      if (baseForCalculation > 0) {
+        lines.push({
+          componentId: baseComp?.id ?? null,
+          code: "BASE_SALARY",
+          label: "Gaji Pokok",
+          type: "EARNING",
+          section: "EARNING",
+          sortOrder: 10,
+          isPinned: true,
+          taxTreatment: "TAXABLE_CASH",
+          amount: baseForCalculation,
+        });
+      }
     }
   }
 
@@ -355,6 +362,9 @@ export function calculateEmployeePayslipPure(params: {
       continue;
     }
     if (comp.category && AUTO_SYSTEM_COMPONENT_CATEGORIES.has(comp.category)) {
+      continue;
+    }
+    if (isThrPeriod && comp.code !== "ALW_THR" && !comp.code.includes("THR")) {
       continue;
     }
     if (employee.wageType === "HOURLY" && comp.calcType !== "MANUAL") {
@@ -422,7 +432,7 @@ export function calculateEmployeePayslipPure(params: {
     effectiveFrom: string;
   }> = [];
 
-  if (employee.appliesBpjs && bpjsBaseWage > 0) {
+  if (!isThrPeriod && employee.appliesBpjs && bpjsBaseWage > 0) {
     const compBySlot = new Map<string, MasterSalaryComponentInput>();
     for (const c of masterComponents) {
       if (c.slotCode) compBySlot.set(c.slotCode, c);
@@ -685,15 +695,33 @@ export function calculateEmployeePayslipPure(params: {
   let taxReconciliation: Record<string, unknown> | null = null;
 
   if (!isLastTaxPeriod) {
+    let sameMonthTaxableGross = 0;
+    let sameMonthPph21Paid = 0;
+    for (const sm of sameMonthPayslips) {
+      sameMonthTaxableGross += sm.taxableGross ? Number(sm.taxableGross) : Number(sm.grossAmount);
+      if (sm.pph21Amount !== null && sm.pph21Amount !== undefined) {
+        sameMonthPph21Paid += Number(sm.pph21Amount);
+      } else {
+        sameMonthPph21Paid += (sm.lines ?? [])
+          .filter((l) => (l.code ? l.code === "PPH21" : legacyIsPph21Line(l)))
+          .reduce((s, l) => s + Number(l.amount), 0);
+      }
+    }
+
+    const combinedBaseTaxableGross = sameMonthTaxableGross + baseTaxableGross;
+
     if (taxMethod === "GROSS_UP") {
-      const monthlyGrossUp = calculateGrossUpTer(baseTaxableGross, employee.ptkpStatus);
-      pph21 = monthlyGrossUp.pph21;
+      const monthlyGrossUp = calculateGrossUpTer(combinedBaseTaxableGross, employee.ptkpStatus);
+      pph21 = Math.max(0, monthlyGrossUp.pph21 - sameMonthPph21Paid);
       terCategory = monthlyGrossUp.terCategory;
       terRate = monthlyGrossUp.terRate;
-      taxableGross = monthlyGrossUp.taxableGross;
+      taxableGross = baseTaxableGross + pph21;
     } else {
-      const monthlyResult = calculateMonthlyPph21Ter(baseTaxableGross, employee.ptkpStatus);
-      pph21 = monthlyResult.pph21;
+      const monthlyResult = calculateMonthlyPph21Ter(
+        combinedBaseTaxableGross,
+        employee.ptkpStatus,
+      );
+      pph21 = Math.max(0, monthlyResult.pph21 - sameMonthPph21Paid);
       terCategory = monthlyResult.terCategory;
       terRate = monthlyResult.terRate;
     }
@@ -714,7 +742,7 @@ export function calculateEmployeePayslipPure(params: {
     let pastPph21Paid = 0;
     let pastPensionDeductions = 0;
 
-    for (const p of pastPayslips) {
+    for (const p of [...pastPayslips, ...sameMonthPayslips]) {
       pastTaxableGross += p.taxableGross ? Number(p.taxableGross) : Number(p.grossAmount);
       if (p.pph21Amount !== null && p.pph21Amount !== undefined) {
         pastPph21Paid += Number(p.pph21Amount);
@@ -740,7 +768,7 @@ export function calculateEmployeePayslipPure(params: {
     // Hitung jumlah bulan kerja unik agar slip THR pada bulan yang sama tidak menggandakan monthsWorked
     const uniqueMonths = new Set<number>([month]);
     let legacySlipsWithoutMonth = 0;
-    for (const p of pastPayslips) {
+    for (const p of [...pastPayslips, ...sameMonthPayslips]) {
       if (typeof p.month === "number" && p.month >= 1 && p.month <= 12) {
         uniqueMonths.add(p.month);
       } else {

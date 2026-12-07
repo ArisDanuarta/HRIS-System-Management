@@ -893,4 +893,203 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
     expect(snap.statutoryRatesUsed).toHaveLength(8);
     expect(snap.componentsUsed?.some((c) => c.code === "BASE_SALARY")).toBe(true);
   });
+
+  it("THR pada bulan yang sama dengan REGULAR: tidak mengulang gaji pokok/BPJS dan memakai TER gabungan", () => {
+    const thrComp: MasterSalaryComponentInput = {
+      id: "c-thr",
+      code: "ALW_THR",
+      name: "Tunjangan Hari Raya",
+      type: "EARNING",
+      calcType: "MANUAL",
+      defaultValue: 0,
+      category: "ALLOWANCE_NONFIXED",
+      taxTreatment: "TAXABLE_CASH",
+      inBpjsBase: false,
+      isPinned: false,
+      slotCode: null,
+      sortOrder: 57,
+      isSystem: false,
+      isActive: true,
+    };
+
+    const masterWithThr = [...MASTER_COMPONENTS, thrComp];
+
+    // 1. Hitung periode REGULAR Maret 2027 (Gaji Pokok 10 jt + BPJS)
+    const regRes = calculateEmployeePayslip({
+      year: 2027,
+      month: 3,
+      periodKind: "REGULAR",
+      employee: makeEmployee({ appliesBpjs: true, baseSalary: 10_000_000, ptkpStatus: "TK_0" }),
+      masterComponents: masterWithThr,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    // 2. Hitung periode THR Maret 2027 (THR Rp10.000.000) dengan sameMonthPayslips dari REGULAR
+    const thrRes = calculateEmployeePayslip({
+      year: 2027,
+      month: 3,
+      periodKind: "THR",
+      employee: makeEmployee({
+        appliesBpjs: true,
+        baseSalary: 10_000_000,
+        ptkpStatus: "TK_0",
+        salaryComponents: [
+          {
+            componentId: "c-thr",
+            valueType: "AMOUNT",
+            amount: 10_000_000,
+            effectiveFrom: new Date("2027-03-01"),
+            effectiveTo: null,
+          },
+        ],
+      }),
+      masterComponents: masterWithThr,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      sameMonthPayslips: [
+        {
+          month: 3,
+          kind: "REGULAR",
+          taxableGross: regRes.taxableGross,
+          grossAmount: regRes.grossAmount,
+          pph21Amount: regRes.pph21Amount,
+          lines: regRes.lines.map((l) => ({
+            code: l.code,
+            type: l.type,
+            label: l.label,
+            amount: l.amount,
+          })),
+        },
+      ],
+    });
+
+    // THR tidak boleh mengulang BASE_SALARY maupun premi BPJS
+    expect(thrRes.lines.some((l) => l.code === "BASE_SALARY")).toBe(false);
+    expect(thrRes.lines.some((l) => l.code?.startsWith("ER_") || l.code?.startsWith("EE_"))).toBe(
+      false,
+    );
+    expect(thrRes.cashEarningsAmount).toBe(10_000_000);
+    expect(thrRes.taxableGross).toBe(10_000_000);
+
+    // Bruto gabungan = 10.454.000 + 10.000.000 = 20.454.000 -> TER A 9% = 1.840.860
+    const combinedExpected = calculateEmployeePayslip({
+      year: 2027,
+      month: 3,
+      periodKind: "REGULAR",
+      employee: makeEmployee({
+        appliesBpjs: true,
+        baseSalary: 10_000_000,
+        ptkpStatus: "TK_0",
+        salaryComponents: [
+          {
+            componentId: "c-thr",
+            valueType: "AMOUNT",
+            amount: 10_000_000,
+            effectiveFrom: new Date("2027-03-01"),
+            effectiveTo: null,
+          },
+        ],
+      }),
+      masterComponents: masterWithThr,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(regRes.pph21Amount + thrRes.pph21Amount).toBe(combinedExpected.pph21Amount);
+  });
+
+  it("Urutan terbalik (THR terbit sebelum REGULAR pada bulan yang sama): total PPh 21 tetap sama dengan TER gabungan", () => {
+    const thrComp: MasterSalaryComponentInput = {
+      id: "c-thr",
+      code: "ALW_THR",
+      name: "Tunjangan Hari Raya",
+      type: "EARNING",
+      calcType: "MANUAL",
+      defaultValue: 0,
+      category: "ALLOWANCE_NONFIXED",
+      taxTreatment: "TAXABLE_CASH",
+      inBpjsBase: false,
+      isPinned: false,
+      slotCode: null,
+      sortOrder: 57,
+      isSystem: false,
+      isActive: true,
+    };
+
+    const masterWithThr = [...MASTER_COMPONENTS, thrComp];
+
+    const thrFirst = calculateEmployeePayslip({
+      year: 2027,
+      month: 3,
+      periodKind: "THR",
+      employee: makeEmployee({
+        appliesBpjs: true,
+        baseSalary: 10_000_000,
+        ptkpStatus: "TK_0",
+        salaryComponents: [
+          {
+            componentId: "c-thr",
+            valueType: "AMOUNT",
+            amount: 10_000_000,
+            effectiveFrom: new Date("2027-03-01"),
+            effectiveTo: null,
+          },
+        ],
+      }),
+      masterComponents: masterWithThr,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    const regAfter = calculateEmployeePayslip({
+      year: 2027,
+      month: 3,
+      periodKind: "REGULAR",
+      employee: makeEmployee({ appliesBpjs: true, baseSalary: 10_000_000, ptkpStatus: "TK_0" }),
+      masterComponents: masterWithThr,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+      sameMonthPayslips: [
+        {
+          month: 3,
+          kind: "THR",
+          taxableGross: thrFirst.taxableGross,
+          grossAmount: thrFirst.grossAmount,
+          pph21Amount: thrFirst.pph21Amount,
+          lines: thrFirst.lines.map((l) => ({
+            code: l.code,
+            type: l.type,
+            label: l.label,
+            amount: l.amount,
+          })),
+        },
+      ],
+    });
+
+    const combinedExpected = calculateEmployeePayslip({
+      year: 2027,
+      month: 3,
+      periodKind: "REGULAR",
+      employee: makeEmployee({
+        appliesBpjs: true,
+        baseSalary: 10_000_000,
+        ptkpStatus: "TK_0",
+        salaryComponents: [
+          {
+            componentId: "c-thr",
+            valueType: "AMOUNT",
+            amount: 10_000_000,
+            effectiveFrom: new Date("2027-03-01"),
+            effectiveTo: null,
+          },
+        ],
+      }),
+      masterComponents: masterWithThr,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    expect(thrFirst.pph21Amount + regAfter.pph21Amount).toBe(combinedExpected.pph21Amount);
+  });
 });

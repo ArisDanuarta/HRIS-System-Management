@@ -348,6 +348,58 @@ export async function calculatePeriodPayroll(
       }
     }
 
+    // Ambil slip gaji final lain pada bulan & tahun yang sama (mis. REGULAR + THR dalam satu masa pajak)
+    const sameMonthPayslipsByEmp = new Map<string, PastPayslipInput[]>();
+    if (tx.payslip?.findMany) {
+      const sameMonthRows =
+        (await tx.payslip.findMany({
+          where: {
+            periodId: { not: period.id },
+            status: { in: FINAL_PAYROLL_STATUSES },
+            period: {
+              year: period.year,
+              month: period.month,
+              status: { in: FINAL_PAYROLL_STATUSES },
+            },
+          },
+          select: {
+            employeeId: true,
+            taxableGross: true,
+            grossAmount: true,
+            pph21Amount: true,
+            period: {
+              select: {
+                month: true,
+                kind: true,
+              },
+            },
+            lines: {
+              select: {
+                code: true,
+                type: true,
+                label: true,
+                taxTreatment: true,
+                amount: true,
+              },
+            },
+          },
+        })) ?? [];
+
+      for (const p of sameMonthRows) {
+        if (!p.employeeId) continue;
+        const arr = sameMonthPayslipsByEmp.get(p.employeeId) ?? [];
+        arr.push({
+          month: p.period?.month ?? null,
+          kind: p.period?.kind ?? null,
+          taxableGross: p.taxableGross,
+          grossAmount: p.grossAmount,
+          pph21Amount: p.pph21Amount,
+          lines: p.lines,
+        });
+        sameMonthPayslipsByEmp.set(p.employeeId, arr);
+      }
+    }
+
     // Ambil atau inisialisasi data pajak tahunan (PTKP awal tahun & penanda hitung manual)
     const taxProfileMap = new Map<
       string,
@@ -519,6 +571,7 @@ export async function calculatePeriodPayroll(
       const calculated = calculateEmployeePayslip({
         year: period.year,
         month: period.month,
+        periodKind,
         employee: {
           id: emp.id,
           employeeNo: emp.employeeNo,
@@ -548,6 +601,7 @@ export async function calculatePeriodPayroll(
         statutoryRates,
         jkkRiskClass,
         pastPayslips: pastPayslipsByEmp.get(emp.id) ?? [],
+        sameMonthPayslips: sameMonthPayslipsByEmp.get(emp.id) ?? [],
         institutionSnapshot,
       });
 

@@ -41,11 +41,13 @@ function maskBankAccount(bankAccountEnc: string | null): string {
 export function calculateEmployeePayslip(params: {
   year: number;
   month: number;
+  periodKind?: "REGULAR" | "THR" | string;
   employee: PayslipEmployeeInput;
   masterComponents: MasterSalaryComponentInput[];
   statutoryRates: StatutoryRateInput[];
   jkkRiskClass: import("@pspk/db").JkkRiskClass;
   pastPayslips?: PastPayslipInput[];
+  sameMonthPayslips?: PastPayslipInput[];
   institutionSnapshot?: PayslipInstitutionSnapshotInput;
 }): PayslipCalculationOutput {
   return calculateEmployeePayslipPure({
