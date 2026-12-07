@@ -1,16 +1,31 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
-import { Plus, Edit2, Trash2, Award, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Plus, Edit2, Trash2, Award, AlertCircle, CheckCircle2, Sliders, X } from "lucide-react";
 import { formatRupiah } from "@pspk/shared";
 import { GradeItem } from "@/server/queries/grade.queries";
-import { createOrUpdateGradeAction, deleteGradeAction } from "@/server/actions/grade.actions";
+import {
+  createOrUpdateGradeAction,
+  deleteGradeAction,
+  upsertGradeAllowanceDefaultsAction,
+} from "@/server/actions/grade.actions";
+
+interface GradeComponentOption {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  calcType: string;
+  isSystem?: boolean;
+  isActive?: boolean;
+}
 
 interface GradeManagementProps {
   grades: GradeItem[];
+  salaryComponents?: GradeComponentOption[];
 }
 
-export function GradeManagement({ grades }: GradeManagementProps) {
+export function GradeManagement({ grades, salaryComponents = [] }: GradeManagementProps) {
   const [editing, setEditing] = useState<GradeItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [code, setCode] = useState("");
@@ -25,6 +40,48 @@ export function GradeManagement({ grades }: GradeManagementProps) {
     null,
   );
   const [isPending, startTransition] = useTransition();
+
+  const [defaultsGrade, setDefaultsGrade] = useState<GradeItem | null>(null);
+  const [defaultRows, setDefaultRows] = useState<
+    Array<{ salaryComponentId: string; valueType: "AMOUNT" | "PERCENT"; defaultAmount: string }>
+  >([]);
+
+  const assignableForGrade = salaryComponents.filter((c) => c.isActive !== false && !c.isSystem);
+
+  const openDefaultsModal = (g: GradeItem) => {
+    setDefaultsGrade(g);
+    setDefaultRows(
+      g.allowanceDefaults.map((ad) => ({
+        salaryComponentId: ad.salaryComponentId,
+        valueType: ad.valueType,
+        defaultAmount: String(ad.defaultAmount),
+      })),
+    );
+    setFeedback(null);
+  };
+
+  const handleSaveDefaults = () => {
+    if (!defaultsGrade) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await upsertGradeAllowanceDefaultsAction({
+        gradeId: defaultsGrade.id,
+        items: defaultRows
+          .filter((r) => r.salaryComponentId)
+          .map((r) => ({
+            salaryComponentId: r.salaryComponentId,
+            valueType: r.valueType,
+            defaultAmount: Math.max(0, Number(r.defaultAmount) || 0),
+          })),
+      });
+      if (res.ok) {
+        setFeedback({ type: "success", text: res.message });
+        setDefaultsGrade(null);
+      } else {
+        setFeedback({ type: "error", text: res.error });
+      }
+    });
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -182,7 +239,15 @@ export function GradeManagement({ grades }: GradeManagementProps) {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <div className="inline-flex items-center gap-1.5">
+                      <div className="inline-flex items-center gap-1.5 flex-wrap justify-center">
+                        <button
+                          type="button"
+                          onClick={() => openDefaultsModal(g)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50/60 text-[#102E50] hover:bg-blue-100/70 cursor-pointer"
+                        >
+                          <Sliders className="w-3 h-3" />
+                          <span>Default Tunjangan ({g.allowanceDefaults?.length ?? 0})</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEdit(g)}

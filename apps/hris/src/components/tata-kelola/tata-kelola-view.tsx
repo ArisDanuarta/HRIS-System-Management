@@ -478,7 +478,7 @@ export function TataKelolaView({
           {/* TAB 1b: MASTER GRADE */}
           {activeTab === "grade" && (
             <div className="space-y-6 animate-in fade-in duration-200">
-              <GradeManagement grades={grades} />
+              <GradeManagement grades={grades} salaryComponents={salaryComponents} />
             </div>
           )}
 

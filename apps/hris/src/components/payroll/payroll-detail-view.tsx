@@ -85,6 +85,12 @@ interface PeriodDetail {
       pendingReviewers: string[];
     }>;
   };
+  manualComponentOptions?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    type: "EARNING" | "DEDUCTION";
+  }>;
 }
 
 interface PayrollDetailViewProps {
@@ -1303,6 +1309,8 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
         periodYear={period.year}
         periodMonth={period.month}
         periodKind={period.kind}
+        periodStatus={period.status}
+        manualComponentOptions={period.manualComponentOptions}
         institutionSettings={period.institutionSettings}
         onClose={() => setSelectedPayslip(null)}
       />
