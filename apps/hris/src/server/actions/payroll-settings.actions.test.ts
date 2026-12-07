@@ -95,6 +95,7 @@ import {
 describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFindMany.mockResolvedValue([]);
     process.env.DATA_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64");
     mockGetSession.mockResolvedValue({
       user: { id: "user-hr-1", email: "hr@pspk.id" },
@@ -317,6 +318,7 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFindMany.mockResolvedValue([]);
     process.env.DATA_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64");
     mockGetSession.mockResolvedValue({
       user: { id: "user-1", email: "user@pspk.id" },
@@ -470,5 +472,49 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
     });
     expect(res.ok).toBe(true);
     expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("menolak effectiveFrom selain tanggal 1 dan menolak rentang tanggal tumpang tindih", async () => {
+    mockGetAuthContext.mockResolvedValue({
+      userId: "user-1",
+      employeeId: "emp-1",
+      roles: ["super_admin"],
+      permissions: new Set(["hris.payroll.regulation:manage"]),
+    });
+
+    const nonFirstRes = await createStatutoryRateAction({
+      program: "JP",
+      party: "EMPLOYEE",
+      ratePercent: 1,
+      wageCap: 11086300,
+      effectiveFrom: "2026-04-15",
+    });
+    expect(nonFirstRes.ok).toBe(false);
+    if (!nonFirstRes.ok) {
+      expect(nonFirstRes.error).toContain("tanggal 1");
+    }
+
+    mockFindFirst.mockResolvedValue(null);
+    mockFindMany.mockResolvedValue([
+      {
+        id: "existing-rate",
+        effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
+        effectiveTo: new Date("2026-06-30T00:00:00.000Z"),
+      },
+    ]);
+
+    const overlapRes = await createStatutoryRateAction({
+      program: "JP",
+      party: "EMPLOYEE",
+      ratePercent: 1,
+      wageCap: 11086300,
+      effectiveFrom: "2026-04-01",
+      effectiveTo: "2026-12-31",
+    });
+    expect(overlapRes.ok).toBe(false);
+    if (!overlapRes.ok) {
+      expect(overlapRes.error).toContain("tumpang tindih");
+    }
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 });

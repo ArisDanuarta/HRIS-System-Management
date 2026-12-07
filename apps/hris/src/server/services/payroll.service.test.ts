@@ -1142,13 +1142,26 @@ describe("payroll.service - Timesheet v2 & Override HR", () => {
       status: "CALCULATED",
     });
 
-    await revertPayrollPeriod("period-rev");
+    await revertPayrollPeriod("period-rev", "Koreksi komponen tunjangan");
 
     expect(mockPayslipDeleteMany).toHaveBeenCalledWith({ where: { periodId: "period-rev" } });
     expect(mockTimesheetSubmissionUpdateMany).toHaveBeenCalledWith({
       where: { payrollPeriodId: "period-rev" },
       data: { payrollPeriodId: null },
     });
+  });
+
+  it("menolak hitung ulang pada periode berstatus PUBLISHED", async () => {
+    mockPayrollPeriodFindUnique.mockResolvedValue({
+      id: "period-pub",
+      year: 2026,
+      month: 5,
+      status: "PUBLISHED",
+    });
+
+    await expect(calculatePeriodPayroll("period-pub")).rejects.toThrow(
+      "Periode penggajian berstatus PUBLISHED tidak dapat dihitung ulang",
+    );
   });
 
   it("Masa Desember: menolak kalkulasi jika ada periode bulan sebelumnya pada tahun yang sama yang belum final", async () => {

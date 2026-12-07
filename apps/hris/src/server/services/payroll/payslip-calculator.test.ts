@@ -862,4 +862,35 @@ describe("payslip-calculator - Spesifikasi Bagian 5.8 (Kasus A, Kasus B, & 6 Inv
       Number(taxMeta?.annualPph21Payable) - Number(taxMeta?.previousPph21Paid),
     ).toBe(decRes.pph21Amount);
   });
+
+  it("melempar error eksplisit jika tarif BPJS aktif tidak lengkap saat appliesBpjs = true", () => {
+    expect(() =>
+      calculateEmployeePayslip({
+        year: 2026,
+        month: 4,
+        employee: makeEmployee({ appliesBpjs: true, baseSalary: 10_000_000 }),
+        masterComponents: MASTER_COMPONENTS,
+        statutoryRates: STANDARD_RATES.filter((r) => r.program !== "JKM"),
+        jkkRiskClass: "VERY_LOW",
+      }),
+    ).toThrow("Tarif BPJS aktif tidak lengkap");
+  });
+
+  it("menyimpan statutoryRatesUsed dan componentsUsed pada Payslip.snapshot", () => {
+    const res = calculateEmployeePayslip({
+      year: 2026,
+      month: 4,
+      employee: makeEmployee({ appliesBpjs: true, baseSalary: 10_000_000 }),
+      masterComponents: MASTER_COMPONENTS,
+      statutoryRates: STANDARD_RATES,
+      jkkRiskClass: "VERY_LOW",
+    });
+
+    const snap = res.snapshot as {
+      statutoryRatesUsed?: Array<{ program: string }>;
+      componentsUsed?: Array<{ code: string | null }>;
+    };
+    expect(snap.statutoryRatesUsed).toHaveLength(8);
+    expect(snap.componentsUsed?.some((c) => c.code === "BASE_SALARY")).toBe(true);
+  });
 });

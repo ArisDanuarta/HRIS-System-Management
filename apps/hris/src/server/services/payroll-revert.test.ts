@@ -73,9 +73,13 @@ describe("payroll.service - revertPayrollPeriod", () => {
       status: "DRAFT",
     });
 
-    const result = await revertPayrollPeriod("period-nov-2026");
+    const result = await revertPayrollPeriod("period-nov-2026", "Koreksi tunjangan pegawai");
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({
+      ok: true,
+      previousStatus: "CALCULATED",
+      reason: "Koreksi tunjangan pegawai",
+    });
     expect(mockPayrollPeriodFindUnique).toHaveBeenCalledWith({
       where: { id: "period-nov-2026" },
     });
@@ -89,15 +93,22 @@ describe("payroll.service - revertPayrollPeriod", () => {
     });
   });
 
+  it("harus menolak jika alasan pembatalan kosong atau terlalu singkat", async () => {
+    await expect(revertPayrollPeriod("period-nov-2026", "abc")).rejects.toThrow(
+      "Alasan pembatalan status periode",
+    );
+    expect(mockPayslipDeleteMany).not.toHaveBeenCalled();
+  });
+
   it("harus menolak jika status periode sudah DRAFT", async () => {
     mockPayrollPeriodFindUnique.mockResolvedValue({
       id: "period-draft",
       status: "DRAFT",
     });
 
-    await expect(revertPayrollPeriod("period-draft")).rejects.toThrow(
-      "Periode sudah berada pada status Draf Awal.",
-    );
+    await expect(
+      revertPayrollPeriod("period-draft", "Koreksi tunjangan pegawai"),
+    ).rejects.toThrow("Periode sudah berada pada status Draf Awal.");
     expect(mockPayslipDeleteMany).not.toHaveBeenCalled();
   });
 
@@ -107,7 +118,9 @@ describe("payroll.service - revertPayrollPeriod", () => {
       status: "LOCKED",
     });
 
-    await expect(revertPayrollPeriod("period-locked")).rejects.toThrow(
+    await expect(
+      revertPayrollPeriod("period-locked", "Koreksi tunjangan pegawai"),
+    ).rejects.toThrow(
       "Periode yang telah dikunci permanen (LOCKED) tidak dapat dikembalikan ke Draf.",
     );
     expect(mockPayslipDeleteMany).not.toHaveBeenCalled();
@@ -116,8 +129,8 @@ describe("payroll.service - revertPayrollPeriod", () => {
   it("harus menolak jika periode tidak ditemukan", async () => {
     mockPayrollPeriodFindUnique.mockResolvedValue(null);
 
-    await expect(revertPayrollPeriod("period-non-existent")).rejects.toThrow(
-      "Periode penggajian tidak ditemukan.",
-    );
+    await expect(
+      revertPayrollPeriod("period-non-existent", "Koreksi tunjangan pegawai"),
+    ).rejects.toThrow("Periode penggajian tidak ditemukan.");
   });
 });

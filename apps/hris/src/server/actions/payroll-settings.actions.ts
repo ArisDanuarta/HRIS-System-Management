@@ -540,19 +540,20 @@ async function hasOverlappingStatutoryRate(params: {
   effectiveFrom: Date;
   effectiveTo: Date | null;
 }): Promise<boolean> {
-  const existingRows = await prisma.statutoryRate.findMany({
-    where: {
-      program: params.program,
-      party: params.party,
-      riskClass: params.riskClass,
-      ...(params.excludeId ? { id: { not: params.excludeId } } : {}),
-    },
-    select: {
-      id: true,
-      effectiveFrom: true,
-      effectiveTo: true,
-    },
-  });
+  const existingRows =
+    (await prisma.statutoryRate.findMany({
+      where: {
+        program: params.program,
+        party: params.party,
+        riskClass: params.riskClass,
+        ...(params.excludeId ? { id: { not: params.excludeId } } : {}),
+      },
+      select: {
+        id: true,
+        effectiveFrom: true,
+        effectiveTo: true,
+      },
+    })) ?? [];
 
   const newStart = params.effectiveFrom.getTime();
   const newEnd = params.effectiveTo ? params.effectiveTo.getTime() : Number.POSITIVE_INFINITY;
