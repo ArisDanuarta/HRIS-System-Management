@@ -1303,6 +1303,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
 
       {/* Modal Detail Slip */}
       <PayslipDetailModal
+        key={selectedPayslip?.id ?? "none"}
         payslip={selectedPayslip}
         periodTitle={periodTitle}
         periodId={period.id}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useTransition } from "react";
+import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatRupiah } from "@pspk/shared";
@@ -145,28 +145,23 @@ export function PayslipDetailModal({
   const [editFeedback, setEditFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
     null,
   );
-  const [workingDaysInput, setWorkingDaysInput] = useState<string>(
+  const [workingDaysInput, setWorkingDaysInput] = useState<string>(() =>
     String(payslip?.effectiveWorkingDays ?? 0),
   );
   const [workingDaysNote, setWorkingDaysNote] = useState<string>(
-    payslip?.workingDaysAdjustmentNote ?? "",
+    () => payslip?.workingDaysAdjustmentNote ?? "",
   );
-  const [manualAmounts, setManualAmounts] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    if (!payslip) return;
-    setEditFeedback(null);
-    setWorkingDaysInput(String(payslip.effectiveWorkingDays ?? 0));
-    setWorkingDaysNote(payslip.workingDaysAdjustmentNote ?? "");
+  const [manualAmounts, setManualAmounts] = useState<Record<string, string>>(() => {
     const initialMap: Record<string, string> = {};
+    if (!payslip) return initialMap;
     for (const opt of manualComponentOptions) {
       const existingLine = payslip.lines.find(
         (l) => l.componentId === opt.id || l.code === opt.code,
       );
       initialMap[opt.id] = existingLine ? String(existingLine.amount) : "0";
     }
-    setManualAmounts(initialMap);
-  }, [payslip, manualComponentOptions]);
+    return initialMap;
+  });
 
   if (!payslip) return null;
 
