@@ -74,10 +74,22 @@ async function checkDocumentAccess(
 
   // 1b. Berkas Pelamar / Rekrutmen / CV Vault: candidates/{candidateId}/...
   if (key.startsWith("candidates/")) {
-    return (
-      can(authCtx, "hris.talent_pool.read:all") ||
-      can(authCtx, "hris.recruitment.read:all")
-    );
+    if (can(authCtx, "hris.talent_pool.read:all") || can(authCtx, "hris.recruitment.read:all")) {
+      return true;
+    }
+    if (can(authCtx, "hris.recruitment.review:assigned") && effectiveActorEmployeeId) {
+      const candidateId = key.split("/")[1];
+      if (!candidateId) return false;
+      const assignedApp = await prisma.application.findFirst({
+        where: {
+          candidateId,
+          assignedReviewerId: effectiveActorEmployeeId,
+        },
+        select: { id: true },
+      });
+      return Boolean(assignedApp);
+    }
+    return false;
   }
 
   // 2. Lampiran Cuti / Surat Dokter: cuti/lampiran/{employeeId}_{timestamp}_{safeFileName}

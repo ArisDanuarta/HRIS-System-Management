@@ -62,6 +62,7 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
       "hris.recruitment.read:all",
       "hris.recruitment.manage:all",
       "hris.recruitment.publish:all",
+      "hris.recruitment.review:assigned",
       "hris.talent_pool.read:all",
       "hris.talent_pool.manage:all",
       "hris.talent_pool.contact:all",
@@ -115,6 +116,7 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
       "hris.timesheet.review:team",
       "hris.performance.read:team",
       "hris.performance.review:team",
+      "hris.recruitment.review:assigned",
       "sysmgmt.document.read:team",
       // Personal items
       "hris.employee.read:own",

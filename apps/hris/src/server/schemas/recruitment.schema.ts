@@ -127,6 +127,7 @@ export const APPLICATION_STAGE_ENUM = z.enum([
 export const applicationListFilterSchema = z.object({
   jobOpeningId: z.string().trim().optional().default("ALL"),
   stage: z.string().trim().optional().default("ALL"),
+  assignedReviewerId: z.string().trim().optional().default("ALL"),
   unreadOnly: z.boolean().optional().default(false),
   includeArchived: z.boolean().optional().default(false),
   q: z.string().trim().max(150).optional().default(""),
@@ -196,8 +197,25 @@ export const sendApplicationEmailSchema = z.object({
     .default("ORGANIZATION_HR"),
 });
 
+export const assignApplicationReviewerSchema = z.object({
+  applicationId: z.string().uuid("ID lamaran tidak valid."),
+  reviewerId: z.string().uuid("Pilih atasan peninjau yang valid.").nullable(),
+  moveToScreeningIfApplied: z.boolean().optional().default(true),
+});
+
+export const bulkAssignApplicationReviewerSchema = z.object({
+  applicationIds: z
+    .array(z.string().uuid("ID lamaran tidak valid."))
+    .min(1, "Pilih minimal satu lamaran.")
+    .max(100, "Maksimal 100 lamaran dalam satu penugasan massal."),
+  reviewerId: z.string().uuid("Pilih atasan peninjau yang valid.").nullable(),
+  moveToScreeningIfApplied: z.boolean().optional().default(true),
+});
+
 export type ChangeApplicationStageInput = z.infer<typeof changeApplicationStageSchema>;
 export type BulkChangeApplicationStageInput = z.infer<typeof bulkChangeApplicationStageSchema>;
 export type UpdateApplicationNotesInput = z.infer<typeof updateApplicationNotesSchema>;
 export type ScheduleInterviewInput = z.infer<typeof scheduleInterviewSchema>;
 export type SendApplicationEmailInput = z.input<typeof sendApplicationEmailSchema>;
+export type AssignApplicationReviewerInput = z.input<typeof assignApplicationReviewerSchema>;
+export type BulkAssignApplicationReviewerInput = z.input<typeof bulkAssignApplicationReviewerSchema>;

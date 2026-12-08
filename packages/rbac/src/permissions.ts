@@ -233,6 +233,12 @@ export const PERMISSIONS = [
     module: "hris",
     description: "Membuka dan menutup lowongan serta mengaktifkan link lamaran publik",
   },
+  {
+    key: "hris.recruitment.review:assigned",
+    module: "hris",
+    description:
+      "Melihat dan memproses seleksi pelamar yang ditugaskan oleh HR kepada atasan terkait",
+  },
 
   // --- HRIS: CV Vault (Gudang CV & Arsip Talenta) ---
   {

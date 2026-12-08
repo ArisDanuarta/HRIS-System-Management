@@ -536,6 +536,7 @@ model Employee {
   broadcastRecipients EmailBroadcastRecipient[]
   sourceCandidate     Candidate?                 @relation("CandidateToEmployee")
   annualTaxProfiles   EmployeeAnnualTaxProfile[]
+  assignedApplications Application[]             @relation("ApplicationAssignedReviewer")
 
   @@index([status])
   @@index([managerId])
@@ -1165,10 +1166,12 @@ model CandidateContactLog {
 }
 
 model Application {
-  id             String           @id @default(uuid())
-  jobOpeningId   String           @map("job_opening_id")
-  candidateId    String           @map("candidate_id")
-  stage          ApplicationStage @default(APPLIED)
+  id                 String           @id @default(uuid())
+  jobOpeningId       String           @map("job_opening_id")
+  candidateId        String           @map("candidate_id")
+  assignedReviewerId String?          @map("assigned_reviewer_id")
+  assignedReviewerAt DateTime?        @map("assigned_reviewer_at") @db.Timestamptz(6)
+  stage              ApplicationStage @default(APPLIED)
   stageChangedAt DateTime?        @map("stage_changed_at") @db.Timestamptz(6)
   answers        Json?
   formVersion    Int              @default(1) @map("form_version")
@@ -1182,14 +1185,16 @@ model Application {
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  jobOpening JobOpening          @relation(fields: [jobOpeningId], references: [id], onDelete: Cascade)
-  candidate  Candidate           @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  interviews Interview[]
-  documents  CandidateDocument[]
+  jobOpening       JobOpening          @relation(fields: [jobOpeningId], references: [id], onDelete: Cascade)
+  candidate        Candidate           @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  assignedReviewer Employee?           @relation("ApplicationAssignedReviewer", fields: [assignedReviewerId], references: [id], onDelete: SetNull)
+  interviews       Interview[]
+  documents        CandidateDocument[]
 
   @@unique([candidateId, jobOpeningId])
   @@index([jobOpeningId, stage, submittedAt(sort: Desc)])
   @@index([candidateId])
+  @@index([assignedReviewerId])
   @@map("applications")
   @@schema("hris")
 }
