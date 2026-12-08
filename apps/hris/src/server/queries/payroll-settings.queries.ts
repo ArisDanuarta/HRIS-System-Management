@@ -472,6 +472,7 @@ export async function getEmployeeSalaryMatrix(): Promise<{
         },
         salaryComponents: {
           where: {
+            effectiveFrom: { lte: now },
             OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }],
           },
           orderBy: { effectiveFrom: "desc" },

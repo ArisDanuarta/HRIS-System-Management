@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formatRupiah } from "@pspk/shared";
 import {
   Plus,
@@ -29,6 +30,7 @@ export function SalaryComponentsTable({
   components,
   isEmbedded = false,
 }: SalaryComponentsTableProps) {
+  const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedComponent, setSelectedComponent] = useState<SalaryComponentItem | null>(null);
   const [deletingComponent, setDeletingComponent] = useState<SalaryComponentItem | null>(null);
@@ -65,6 +67,7 @@ export function SalaryComponentsTable({
         setFeedback({ type: "success", text: res.message });
         setDeletedIds((prev) => new Set(prev).add(deletingComponent.id));
         setDeletingComponent(null);
+        router.refresh();
       } else {
         setFeedback({ type: "error", text: res.error });
         setDeletingComponent(null);
@@ -522,6 +525,7 @@ export function SalaryComponentsTable({
         isOpen={modalOpen}
         component={selectedComponent}
         onClose={() => setModalOpen(false)}
+        onSuccess={() => router.refresh()}
       />
 
       {/* Modal Konfirmasi Hapus Komponen Gaji */}

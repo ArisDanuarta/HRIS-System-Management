@@ -53,6 +53,7 @@ const mockSalaryComponentFindFirst = vi.fn();
 const mockSalaryComponentCreate = vi.fn();
 const mockPayrollPeriodFindUnique = vi.fn();
 const mockEmpSalaryCompFindFirst = vi.fn();
+const mockEmpSalaryCompFindMany = vi.fn();
 const mockEmpSalaryCompCreate = vi.fn();
 const mockEmpSalaryCompUpdate = vi.fn();
 const mockEmpSalaryCompDelete = vi.fn();
@@ -78,6 +79,7 @@ vi.mock("@pspk/db", async () => {
     },
     employeeSalaryComponent: {
       findFirst: (...args: unknown[]) => mockEmpSalaryCompFindFirst(...args),
+      findMany: (...args: unknown[]) => mockEmpSalaryCompFindMany(...args),
       create: (...args: unknown[]) => mockEmpSalaryCompCreate(...args),
       update: (...args: unknown[]) => mockEmpSalaryCompUpdate(...args),
       delete: (...args: unknown[]) => mockEmpSalaryCompDelete(...args),
@@ -559,15 +561,16 @@ describe("RBAC Otorisasi Pengaturan Payroll & Regulasi", () => {
       permissions: new Set(["hris.payroll.manage:all"]),
     });
 
-    mockEmpSalaryCompFindFirst
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
+    mockEmpSalaryCompFindFirst.mockResolvedValueOnce(null);
+    mockEmpSalaryCompFindMany.mockResolvedValueOnce([
+      {
         id: "esc-old",
         employeeId: "emp-2",
         componentId: "comp-1",
         valueType: "AMOUNT",
         amount: 500_000,
-      });
+      },
+    ]);
     mockEmpSalaryCompCreate.mockResolvedValue({
       id: "esc-new",
       employeeId: "emp-1",

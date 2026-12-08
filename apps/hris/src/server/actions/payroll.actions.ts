@@ -487,6 +487,7 @@ export async function createOrUpdateSalaryComponentAction(
       });
 
       revalidatePath("/tata-kelola");
+      revalidatePath("/tata-kelola/payroll");
       revalidatePath("/payroll/komponen");
 
       return {
@@ -556,6 +557,7 @@ export async function createOrUpdateSalaryComponentAction(
       });
 
       revalidatePath("/tata-kelola");
+      revalidatePath("/tata-kelola/payroll");
       revalidatePath("/payroll/komponen");
 
       return {
@@ -648,6 +650,7 @@ export async function deleteSalaryComponentAction(id: string) {
     });
 
     revalidatePath("/tata-kelola");
+    revalidatePath("/tata-kelola/payroll");
     revalidatePath("/payroll/komponen");
 
     return {
@@ -911,16 +914,14 @@ export async function batchUpsertEmployeeSalaryMatrixAction(
 
     await prisma.$transaction(async (tx) => {
       for (const item of parsed.data.items) {
-        const existing = await tx.employeeSalaryComponent.findFirst({
-          where: {
-            employeeId: item.employeeId,
-            componentId: item.componentId,
-          },
-          orderBy: { effectiveFrom: "desc" },
-        });
-
         if (item.mode === "RESET_TO_TEMPLATE") {
-          if (existing) {
+          const existingRows = await tx.employeeSalaryComponent.findMany({
+            where: {
+              employeeId: item.employeeId,
+              componentId: item.componentId,
+            },
+          });
+          for (const existing of existingRows) {
             await tx.employeeSalaryComponent.delete({ where: { id: existing.id } });
             await writeAudit({
               actorUserId: actor.userId,
@@ -941,6 +942,14 @@ export async function batchUpsertEmployeeSalaryMatrixAction(
           }
           continue;
         }
+
+        const existing = await tx.employeeSalaryComponent.findFirst({
+          where: {
+            employeeId: item.employeeId,
+            componentId: item.componentId,
+          },
+          orderBy: { effectiveFrom: "desc" },
+        });
 
         const effFrom = item.effectiveFrom
           ? new Date(`${item.effectiveFrom}T00:00:00.000Z`)
