@@ -372,3 +372,117 @@ export async function upsertGradeAllowanceDefaultsAction(
     };
   }
 }
+
+const batchGradeSalaryTemplateSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        gradeId: z.string().min(1, "ID grade wajib diisi"),
+        salaryComponentId: z.string().min(1, "Komponen gaji wajib dipilih"),
+        valueType: z.enum(["AMOUNT", "PERCENT"]).default("AMOUNT"),
+        defaultAmount: z.number().min(0, "Nominal tidak boleh negatif").nullable(),
+      }),
+    )
+    .min(1, "Minimal satu sel template harus dikirim"),
+});
+
+/**
+ * Menyimpan perubahan matriks Template Paket Gaji per Grade (Komponen × P1..P5) secara batch.
+ */
+export async function batchUpsertGradeSalaryTemplateAction(
+  input: z.infer<typeof batchGradeSalaryTemplateSchema>,
+) {
+  try {
+    const session = await assertPermission("hris.payroll.manage:all");
+    const parsed = batchGradeSalaryTemplateSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.errors[0]?.message || "Data matriks template grade tidak valid.",
+      };
+    }
+
+    const gradeIds = Array.from(new Set(parsed.data.items.map((i) => i.gradeId)));
+    const componentIds = Array.from(new Set(parsed.data.items.map((i) => i.salaryComponentId)));
+
+    const beforeDefaults = await prisma.gradeAllowanceDefault.findMany({
+      where: {
+        gradeId: { in: gradeIds },
+        salaryComponentId: { in: componentIds },
+      },
+      select: {
+        gradeId: true,
+        salaryComponentId: true,
+        valueType: true,
+        defaultAmount: true,
+      },
+    });
+
+    await prisma.$transaction(async (tx) => {
+      for (const item of parsed.data.items) {
+        if (item.defaultAmount === null) {
+          await tx.gradeAllowanceDefault.deleteMany({
+            where: {
+              gradeId: item.gradeId,
+              salaryComponentId: item.salaryComponentId,
+            },
+          });
+        } else {
+          await tx.gradeAllowanceDefault.upsert({
+            where: {
+              gradeId_salaryComponentId: {
+                gradeId: item.gradeId,
+                salaryComponentId: item.salaryComponentId,
+              },
+            },
+            update: {
+              valueType: item.valueType,
+              defaultAmount: item.defaultAmount,
+            },
+            create: {
+              gradeId: item.gradeId,
+              salaryComponentId: item.salaryComponentId,
+              valueType: item.valueType,
+              defaultAmount: item.defaultAmount,
+            },
+          });
+        }
+      }
+    });
+
+    await writeAudit({
+      actorUserId: session.user.id,
+      actorEmail: session.user.email,
+      app: "hris",
+      action: "BATCH_UPSERT",
+      entityType: "GradeAllowanceDefault",
+      entityId: gradeIds.join(","),
+      before: {
+        items: beforeDefaults.map((b) => ({
+          gradeId: b.gradeId,
+          salaryComponentId: b.salaryComponentId,
+          valueType: b.valueType,
+          defaultAmount: Number(b.defaultAmount),
+        })),
+      },
+      after: { items: parsed.data.items },
+    });
+
+    revalidatePath("/tata-kelola");
+    revalidatePath("/tata-kelola/payroll");
+    revalidatePath("/karyawan");
+    revalidatePath("/karyawan/baru");
+    revalidatePath("/payroll");
+
+    return {
+      ok: true as const,
+      message: `${parsed.data.items.length} sel template komponen gaji per grade berhasil disimpan.`,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error:
+        err instanceof Error ? err.message : "Gagal menyimpan matriks template komponen per grade.",
+    };
+  }
+}
