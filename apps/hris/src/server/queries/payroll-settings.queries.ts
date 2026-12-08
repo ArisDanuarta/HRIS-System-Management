@@ -399,6 +399,7 @@ export interface EmployeeSalaryMatrixRow {
   fullName: string;
   departmentName: string;
   positionTitle: string;
+  gradeCode: string | null;
   employmentTypeName: string;
   baseSalary: number;
   cells: Record<string, EmployeeSalaryMatrixCell>;
@@ -436,6 +437,7 @@ export async function getEmployeeSalaryMatrix(): Promise<{
             title: true,
             grade: {
               select: {
+                code: true,
                 allowanceDefaults: {
                   select: {
                     salaryComponentId: true,
@@ -450,6 +452,7 @@ export async function getEmployeeSalaryMatrix(): Promise<{
         gradeOverrideId: true,
         gradeOverride: {
           select: {
+            code: true,
             allowanceDefaults: {
               select: {
                 salaryComponentId: true,
@@ -553,6 +556,9 @@ export async function getEmployeeSalaryMatrix(): Promise<{
       fullName: emp.fullName,
       departmentName: emp.currentDepartment?.name || "-",
       positionTitle: emp.currentPosition?.title || "-",
+      gradeCode: emp.gradeOverrideId
+        ? (emp.gradeOverride?.code ?? null)
+        : (emp.currentPosition?.grade?.code ?? null),
       employmentTypeName:
         activeContract?.employmentTypeMaster?.name || activeContract?.type || "-",
       baseSalary,

@@ -231,6 +231,7 @@ export function SalaryMatrixPanel({
                     <div className="font-semibold text-slate-900">{row.fullName}</div>
                     <div className="text-[11px] text-slate-500">
                       {row.employeeNo} • {row.departmentName}
+                      {row.gradeCode ? ` • Grade ${row.gradeCode}` : ""}
                     </div>
                   </td>
                   <td className="py-3 px-3 text-right font-mono text-slate-700 align-top whitespace-nowrap">
@@ -253,7 +254,11 @@ export function SalaryMatrixPanel({
                                 : "bg-slate-100 text-slate-600"
                             }`}
                           >
-                            {isOverride ? "Penyesuaian Khusus" : "Mengikuti Template"}
+                            {isOverride
+                              ? "Penyesuaian Khusus"
+                              : row.gradeCode
+                                ? `Mengikuti Grade ${row.gradeCode}`
+                                : "Mengikuti Template"}
                           </span>
                           {canManagePayroll && (
                             <div className="flex items-center gap-1.5 pt-0.5">

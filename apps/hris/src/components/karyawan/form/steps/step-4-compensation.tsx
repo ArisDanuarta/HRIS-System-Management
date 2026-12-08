@@ -129,6 +129,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
     () => new Map(activeGradeDefaults.map((gd) => [gd.componentId, gd])),
     [activeGradeDefaults],
   );
+  const templateLabel = activeGrade ? `Grade ${activeGrade.code}` : "Template";
 
   const selectedEmploymentType = employmentTypesList.find(
     (t) => t.id === formData.employmentTypeId,
@@ -371,7 +372,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                               : "bg-slate-100 text-slate-600 border-slate-200"
                           }`}
                         >
-                          {hasOverride ? "Penyesuaian Khusus" : "Mengikuti Template"}
+                          {hasOverride ? "Penyesuaian Khusus" : `Mengikuti ${templateLabel}`}
                         </span>
                         {comp.inBpjsBase && (
                           <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
@@ -394,7 +395,9 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                           onChange={(e) => setPinnedComponentAmount(comp.id, e.target.value)}
                           placeholder={
                             templateAmount > 0
-                              ? `Template: ${formatRupiah(templateAmount)}`
+                              ? `${templateLabel}: ${formatRupiah(templateAmount)}${
+                                  comp.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""
+                                }`
                               : "0"
                           }
                           className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
@@ -405,14 +408,17 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                             onClick={() => resetPinnedComponentToTemplate(comp.id)}
                             className="text-[10.5px] font-semibold text-rose-600 hover:underline w-fit cursor-pointer"
                           >
-                            Kembalikan ke Template ({formatRupiah(templateAmount)})
+                            Kembalikan ke {templateLabel} ({formatRupiah(templateAmount)}
+                            {comp.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""})
                           </button>
                         ) : (
-                          templateAmount > 0 && (
-                            <span className="text-[10.5px] text-slate-500">
-                              Nilai bawaan template: <strong className="font-mono">{formatRupiah(templateAmount)}</strong>
-                            </span>
-                          )
+                          <span className="text-[10.5px] text-slate-600">
+                            Nominal aktif ({templateLabel}):{" "}
+                            <strong className="font-mono text-[#102E50]">
+                              {formatRupiah(templateAmount)}
+                              {comp.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""}
+                            </strong>
+                          </span>
                         )}
                       </>
                     )}
@@ -478,7 +484,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                             {formatRupiah(templateAmount)}
                             {component.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""}
                             <span className="ml-1.5 font-sans text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                              Mengikuti Template
+                              Mengikuti {templateLabel}
                             </span>
                           </div>
                         </div>
