@@ -562,3 +562,125 @@ export async function getEmployeeSalaryMatrix(): Promise<{
 
   return { templateComponents, rows };
 }
+
+export interface GradeMatrixColumn {
+  id: string;
+  code: string;
+  name: string;
+  level: number;
+  salaryMin: number | null;
+  salaryMid: number | null;
+  salaryMax: number | null;
+  activeEmployeesCount: number;
+}
+
+export interface GradeMatrixCell {
+  valueType: "AMOUNT" | "PERCENT";
+  defaultAmount: number | null;
+}
+
+export interface GradeMatrixRow {
+  componentId: string;
+  code: string;
+  name: string;
+  type: "EARNING" | "DEDUCTION";
+  calcType: "FIXED" | "PERCENT_OF_BASE" | "MANUAL" | "DAILY_ATTENDANCE";
+  defaultValue: number;
+  inBpjsBase: boolean;
+  isPinned: boolean;
+  cells: Record<string, GradeMatrixCell>;
+}
+
+/**
+ * Mengambil matriks Template Paket Gaji per Grade (Komponen × P1..P5) beserta jumlah pegawai aktif terdampak.
+ */
+export async function getGradeSalaryTemplateMatrix(): Promise<{
+  grades: GradeMatrixColumn[];
+  rows: GradeMatrixRow[];
+}> {
+  const [rawGrades, components, employees] = await Promise.all([
+    prisma.grade.findMany({
+      where: { isActive: true },
+      orderBy: [{ level: "asc" }, { code: "asc" }],
+      include: {
+        allowanceDefaults: true,
+      },
+    }),
+    prisma.salaryComponent.findMany({
+      where: {
+        isActive: true,
+        isSystem: false,
+        category: {
+          notIn: ["EMPLOYER_BENEFIT", "EMPLOYEE_CONTRIBUTION", "TAX"],
+        },
+      },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.employee.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] },
+      },
+      select: {
+        gradeOverrideId: true,
+        currentPosition: { select: { gradeId: true } },
+      },
+    }),
+  ]);
+
+  const countByGradeId = new Map<string, number>();
+  for (const emp of employees) {
+    const resolvedGradeId = emp.gradeOverrideId ?? emp.currentPosition?.gradeId ?? null;
+    if (resolvedGradeId) {
+      countByGradeId.set(resolvedGradeId, (countByGradeId.get(resolvedGradeId) ?? 0) + 1);
+    }
+  }
+
+  const defaultLookup = new Map<string, { valueType: "AMOUNT" | "PERCENT"; defaultAmount: number }>();
+  for (const g of rawGrades) {
+    for (const ad of g.allowanceDefaults) {
+      defaultLookup.set(`${g.id}:${ad.salaryComponentId}`, {
+        valueType: ad.valueType,
+        defaultAmount: Number(ad.defaultAmount),
+      });
+    }
+  }
+
+  const grades: GradeMatrixColumn[] = rawGrades.map((g) => ({
+    id: g.id,
+    code: g.code,
+    name: g.name,
+    level: g.level,
+    salaryMin: g.salaryMin ? Number(g.salaryMin) : null,
+    salaryMid: g.salaryMid ? Number(g.salaryMid) : null,
+    salaryMax: g.salaryMax ? Number(g.salaryMax) : null,
+    activeEmployeesCount: countByGradeId.get(g.id) ?? 0,
+  }));
+
+  const rows: GradeMatrixRow[] = components.map((comp) => {
+    const cells: Record<string, GradeMatrixCell> = {};
+    for (const g of rawGrades) {
+      const hit = defaultLookup.get(`${g.id}:${comp.id}`);
+      cells[g.id] = hit
+        ? { valueType: hit.valueType, defaultAmount: hit.defaultAmount }
+        : {
+            valueType: comp.calcType === "PERCENT_OF_BASE" ? "PERCENT" : "AMOUNT",
+            defaultAmount: null,
+          };
+    }
+
+    return {
+      componentId: comp.id,
+      code: comp.code,
+      name: comp.name,
+      type: comp.type,
+      calcType: comp.calcType,
+      defaultValue: comp.defaultValue ? Number(comp.defaultValue) : 0,
+      inBpjsBase: comp.inBpjsBase,
+      isPinned: comp.isPinned,
+      cells,
+    };
+  });
+
+  return { grades, rows };
+}
