@@ -216,7 +216,9 @@ export function SalaryMatrixPanel({
                         ? `${comp.defaultValue}%`
                         : comp.calcType === "FIXED"
                           ? formatRupiah(comp.defaultValue)
-                          : "Manual"}
+                          : comp.calcType === "DAILY_ATTENDANCE"
+                            ? `${formatRupiah(comp.defaultValue)}/hari`
+                            : "Manual"}
                     </div>
                   </th>
                 ))}
@@ -242,6 +244,7 @@ export function SalaryMatrixPanel({
                         <div className="flex flex-col gap-1">
                           <span className="font-mono font-semibold text-slate-900">
                             {formatRupiah(cell?.effectiveAmount ?? 0)}
+                            {comp.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""}
                           </span>
                           <span
                             className={`inline-flex w-fit px-1.5 py-0.5 rounded text-[10px] font-semibold ${

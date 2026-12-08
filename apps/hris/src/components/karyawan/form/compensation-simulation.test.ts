@@ -208,6 +208,15 @@ describe("compensation-simulation (sinkron dengan engine slip gaji)", () => {
       }),
     ).toBe(0);
 
+    expect(
+      resolveComponentTemplateAmount({
+        calcType: "DAILY_ATTENDANCE",
+        defaultValue: 50000,
+        baseSalary: 8000000,
+        wageType: "MONTHLY",
+      }),
+    ).toBe(50000);
+
     const res = buildFormCompensationPreview({
       year: 2026,
       month: 10,

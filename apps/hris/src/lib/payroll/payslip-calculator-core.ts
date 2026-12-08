@@ -96,7 +96,7 @@ export function resolveComponentTemplateAmount(params: {
       ? Math.round((params.baseSalary * val) / 100)
       : Math.round(val);
   }
-  if (params.calcType === "FIXED") {
+  if (params.calcType === "FIXED" || params.calcType === "DAILY_ATTENDANCE") {
     return Math.round(Number(params.defaultValue || 0));
   }
   if (params.calcType === "PERCENT_OF_BASE") {

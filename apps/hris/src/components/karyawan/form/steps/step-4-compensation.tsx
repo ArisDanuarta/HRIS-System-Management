@@ -361,7 +361,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                   <div key={comp.id} className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-1 flex-wrap">
                       <label htmlFor={`comp-${comp.id}`} className="font-bold text-slate-700 truncate">
-                        {comp.name} (Rp)
+                        {comp.name} ({comp.calcType === "DAILY_ATTENDANCE" ? "Rp/hari" : "Rp"})
                       </label>
                       <div className="flex items-center gap-1 shrink-0">
                         <span
@@ -474,7 +474,9 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                             {component.name}
                           </div>
                           <div className="text-[10.5px] text-slate-500 font-mono">
-                            {component.type === "DEDUCTION" ? "-" : "+"} {formatRupiah(templateAmount)}
+                            {component.type === "DEDUCTION" ? "-" : "+"}{" "}
+                            {formatRupiah(templateAmount)}
+                            {component.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""}
                             <span className="ml-1.5 font-sans text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
                               Mengikuti Template
                             </span>
