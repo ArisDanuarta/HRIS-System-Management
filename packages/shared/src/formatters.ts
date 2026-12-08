@@ -20,6 +20,34 @@ export function formatRupiah(amount: number | string | bigint | null | undefined
   }).format(numericValue);
 }
 
+/**
+ * Formats an integer numeric value or digit string using Indonesian thousands separator (dot),
+ * preserving empty string and "0" cleanly for controlled currency inputs.
+ */
+export function formatThousandsId(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === "") {
+    return "";
+  }
+  const raw =
+    typeof value === "number"
+      ? Number.isFinite(value)
+        ? String(Math.max(0, Math.round(value)))
+        : ""
+      : value;
+  const digits = parseThousandsId(raw);
+  if (!digits) return "";
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/**
+ * Strips non-digit characters (e.g. "Rp 2.500.000" -> "2500000") and normalizes leading zeros.
+ */
+export function parseThousandsId(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.replace(/^0+(?=\d)/, "");
+}
+
 export function formatDate(
   date: Date | string | number | null | undefined,
   options?: Intl.DateTimeFormatOptions,

@@ -3,7 +3,8 @@
 import React, { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Award, CheckCircle2, AlertCircle, Save, RotateCcw, X } from "lucide-react";
-import { formatRupiah } from "@pspk/shared";
+import { formatRupiah, formatThousandsId } from "@pspk/shared";
+import { CurrencyInput } from "@pspk/ui";
 import type { GradeMatrixColumn, GradeMatrixRow } from "@/server/queries/payroll-settings.queries";
 import { batchUpsertGradeSalaryTemplateAction } from "@/server/actions/grade.actions";
 
@@ -16,12 +17,6 @@ interface GradeTemplateMatrixPanelProps {
 interface DraftCellState {
   valueType: "AMOUNT" | "PERCENT";
   amountStr: string;
-}
-
-function formatThousandsId(rawDigits: string): string {
-  const digits = rawDigits.replace(/\D/g, "");
-  if (!digits) return "";
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
 function buildInitialDrafts(
@@ -318,43 +313,52 @@ export function GradeTemplateMatrixPanel({
                   return (
                     <td key={g.id} className="py-2.5 px-3 align-top">
                       <div className="flex items-center gap-1">
-                        <input
-                          type="text"
-                          inputMode={cell.valueType === "PERCENT" ? "decimal" : "numeric"}
-                          disabled={!canManagePayroll || isPending}
-                          aria-label={`${row.name} untuk Grade ${g.code}`}
-                          value={
-                            cell.valueType === "PERCENT"
-                              ? cell.amountStr
-                              : formatThousandsId(cell.amountStr)
-                          }
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            if (cell.valueType === "PERCENT") {
-                              const cleaned = raw
+                        {cell.valueType === "PERCENT" ? (
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            disabled={!canManagePayroll || isPending}
+                            aria-label={`${row.name} untuk Grade ${g.code}`}
+                            value={cell.amountStr}
+                            onChange={(e) => {
+                              const cleaned = e.target.value
                                 .replace(/[^0-9.]/g, "")
                                 .replace(/(\..*)\./g, "$1");
                               updateCell(row.componentId, g.id, { amountStr: cleaned });
-                            } else {
-                              const digitsOnly = raw.replace(/\D/g, "");
-                              updateCell(row.componentId, g.id, { amountStr: digitsOnly });
+                            }}
+                            placeholder={
+                              row.defaultValue > 0 ? `Global: ${row.defaultValue}%` : "Kosong"
                             }
-                          }}
-                          placeholder={
-                            row.defaultValue > 0
-                              ? row.calcType === "PERCENT_OF_BASE"
-                                ? `Global: ${row.defaultValue}%`
-                                : `Global: ${formatThousandsId(String(Math.round(row.defaultValue)))}`
-                              : "Kosong"
-                          }
-                          className={`w-full h-8 px-2 rounded-lg border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 disabled:bg-slate-100 ${
-                            isDirty
-                              ? "border-amber-400 bg-amber-50/50"
-                              : hasGradeValue
-                                ? "border-slate-300 bg-white font-semibold text-slate-900"
-                                : "border-slate-200 bg-slate-50/60 text-slate-600"
-                          }`}
-                        />
+                            className={`w-full h-8 px-2 rounded-lg border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 disabled:bg-slate-100 ${
+                              isDirty
+                                ? "border-amber-400 bg-amber-50/50"
+                                : hasGradeValue
+                                  ? "border-slate-300 bg-white font-semibold text-slate-900"
+                                  : "border-slate-200 bg-slate-50/60 text-slate-600"
+                            }`}
+                          />
+                        ) : (
+                          <CurrencyInput
+                            disabled={!canManagePayroll || isPending}
+                            aria-label={`${row.name} untuk Grade ${g.code}`}
+                            value={cell.amountStr}
+                            onValueChange={(digits) =>
+                              updateCell(row.componentId, g.id, { amountStr: digits })
+                            }
+                            placeholder={
+                              row.defaultValue > 0
+                                ? `Global: ${formatThousandsId(String(Math.round(row.defaultValue)))}`
+                                : "Kosong"
+                            }
+                            className={`w-full h-8 px-2 rounded-lg border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 disabled:bg-slate-100 ${
+                              isDirty
+                                ? "border-amber-400 bg-amber-50/50"
+                                : hasGradeValue
+                                  ? "border-slate-300 bg-white font-semibold text-slate-900"
+                                  : "border-slate-200 bg-slate-50/60 text-slate-600"
+                            }`}
+                          />
+                        )}
                         {row.calcType === "PERCENT_OF_BASE" ? (
                           <span className="text-[10px] font-semibold text-slate-500 shrink-0">
                             %

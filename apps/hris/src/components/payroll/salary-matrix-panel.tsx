@@ -12,6 +12,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { formatRupiah } from "@pspk/shared";
+import { CurrencyInput } from "@pspk/ui";
 import type {
   EmployeeSalaryMatrixRow,
   MatrixTemplateComponent,
@@ -368,14 +369,24 @@ export function SalaryMatrixPanel({
                 <label className="block font-semibold text-slate-700 mb-1">
                   {editValueType === "PERCENT" ? "Persentase (%)" : "Nominal (Rp)"}
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={editAmount}
-                  onChange={(e) => setEditAmount(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
-                />
+                {editValueType === "PERCENT" ? (
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={editAmount}
+                    onChange={(e) => setEditAmount(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                  />
+                ) : (
+                  <CurrencyInput
+                    showPrefix
+                    value={editAmount}
+                    onValueChange={setEditAmount}
+                    placeholder="0"
+                    className="w-full rounded-lg border border-slate-200 pr-3 py-2 font-mono"
+                  />
+                )}
               </div>
 
               <div>

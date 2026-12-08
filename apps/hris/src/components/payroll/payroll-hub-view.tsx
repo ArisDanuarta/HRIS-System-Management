@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { JkkRiskClass, PtkpStatus, TaxMethod } from "@pspk/db";
 import { formatRupiah } from "@pspk/shared";
+import { CurrencyInput } from "@pspk/ui";
 import {
   BIAYA_JABATAN_RATE,
   MAX_BIAYA_JABATAN_ANNUAL,
@@ -601,26 +602,24 @@ export function PayrollHubView({
             <div className="space-y-3">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Gaji Pokok (Rp)</label>
-                <input
-                  type="number"
-                  min={0}
+                <CurrencyInput
+                  showPrefix
                   value={simBaseSalaryInput}
-                  onChange={(e) => setSimBaseSalaryInput(e.target.value)}
-                  placeholder="10000000"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                  onValueChange={setSimBaseSalaryInput}
+                  placeholder="10.000.000"
+                  className="w-full rounded-lg border border-slate-200 pr-3 py-2 font-mono"
                 />
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
                   Tunjangan Kena Pajak Tambahan (Rp)
                 </label>
-                <input
-                  type="number"
-                  min={0}
+                <CurrencyInput
+                  showPrefix
                   value={simAllowanceInput}
-                  onChange={(e) => setSimAllowanceInput(e.target.value)}
+                  onValueChange={setSimAllowanceInput}
                   placeholder="0"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 pr-3 py-2 font-mono"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">

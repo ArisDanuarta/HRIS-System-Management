@@ -4,6 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatRupiah } from "@pspk/shared";
+import { CurrencyInput } from "@pspk/ui";
 import {
   FileText,
   Clock,
@@ -460,14 +461,14 @@ export function PayslipDetailModal({
                           <label className="block text-[10.5px] font-medium text-slate-600 truncate">
                             {opt.name} ({opt.type === "EARNING" ? "+" : "-"})
                           </label>
-                          <input
-                            type="number"
-                            min={0}
+                          <CurrencyInput
+                            showPrefix
                             value={manualAmounts[opt.id] ?? "0"}
-                            onChange={(e) =>
-                              setManualAmounts((prev) => ({ ...prev, [opt.id]: e.target.value }))
+                            onValueChange={(digits) =>
+                              setManualAmounts((prev) => ({ ...prev, [opt.id]: digits }))
                             }
-                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs"
+                            placeholder="0"
+                            className="w-full rounded-lg border border-slate-200 bg-white pr-2.5 py-1 font-mono text-xs"
                           />
                         </div>
                       ))}

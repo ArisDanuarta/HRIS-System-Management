@@ -4,6 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { Plus, Edit2, Trash2, Award, AlertCircle, CheckCircle2, X, ExternalLink } from "lucide-react";
 import { formatRupiah } from "@pspk/shared";
+import { CurrencyInput } from "@pspk/ui";
 import { GradeItem } from "@/server/queries/grade.queries";
 import {
   createOrUpdateGradeAction,
@@ -295,30 +296,27 @@ export function GradeManagement({
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">Gaji Min</label>
-                  <input
-                    type="number"
+                  <CurrencyInput
                     value={salaryMin}
-                    onChange={(e) => setSalaryMin(e.target.value)}
+                    onValueChange={setSalaryMin}
                     placeholder="Opsional"
                     className="w-full font-mono border border-slate-200 rounded-lg px-2.5 py-2"
                   />
                 </div>
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">Gaji Tengah</label>
-                  <input
-                    type="number"
+                  <CurrencyInput
                     value={salaryMid}
-                    onChange={(e) => setSalaryMid(e.target.value)}
+                    onValueChange={setSalaryMid}
                     placeholder="Opsional"
                     className="w-full font-mono border border-slate-200 rounded-lg px-2.5 py-2"
                   />
                 </div>
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">Gaji Maks</label>
-                  <input
-                    type="number"
+                  <CurrencyInput
                     value={salaryMax}
-                    onChange={(e) => setSalaryMax(e.target.value)}
+                    onValueChange={setSalaryMax}
                     placeholder="Opsional"
                     className="w-full font-mono border border-slate-200 rounded-lg px-2.5 py-2"
                   />
