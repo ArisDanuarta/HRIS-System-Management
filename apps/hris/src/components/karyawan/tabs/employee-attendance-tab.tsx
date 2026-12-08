@@ -320,7 +320,9 @@ export function EmployeeAttendanceTab({
           </div>
         </div>
 
-        {/* Header Nama Hari */}
+        {/* Header Nama Hari + Grid Sel Kalender */}
+        <div className="w-full overflow-x-auto [overscroll-behavior-x:contain]">
+          <div className="min-w-[540px] md:min-w-0 space-y-2">
         <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-bold text-slate-400 uppercase tracking-wider pb-1">
           {DAY_NAMES_ID.map((day, idx) => (
             <div
@@ -432,6 +434,8 @@ export function EmployeeAttendanceTab({
               </div>
             );
           })}
+        </div>
+          </div>
         </div>
       </div>
 

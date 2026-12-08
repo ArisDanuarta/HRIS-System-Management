@@ -706,7 +706,7 @@ export function WorkCalendarView({
 
             {/* Grid Container */}
             <div className="p-4 md:p-6 w-full min-w-0 max-w-full overflow-x-auto [overscroll-behavior-x:contain] scrollbar-none">
-              <div className="min-w-[680px] sm:min-w-0">
+              <div className="min-w-[680px] lg:min-w-0">
                 {/* Header hari */}
                 <div className="grid grid-cols-7 gap-1.5 mb-2 text-center text-[11px] font-bold uppercase tracking-wider text-[#5b6675]">
                   <span className="text-[#a8281c]">Min</span>

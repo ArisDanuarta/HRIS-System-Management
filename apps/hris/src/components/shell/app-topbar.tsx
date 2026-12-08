@@ -110,9 +110,9 @@ export function AppTopbar({
         </div>
       </div>
 
-      {/* Center: Super Admin Perspective Switcher (ONLY for Super Admin - disembunyikan di layar mobile) */}
+      {/* Center: Super Admin Perspective Switcher (disembunyikan di layar < lg agar tablet 768px tetap lega) */}
       {isSuperAdmin && onRoleChange && (
-        <div className="hidden md:flex items-center gap-1.5 bg-amber-50/90 border border-amber-300/80 px-2.5 py-1 rounded-lg shadow-xs">
+        <div className="hidden lg:flex items-center gap-1.5 bg-amber-50/90 border border-amber-300/80 px-2.5 py-1 rounded-lg shadow-xs">
           <div className="flex items-center gap-1 text-[11px] font-bold text-amber-900 mr-1 hidden lg:flex">
             <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
             <span>Mode Pratinjau:</span>

@@ -142,22 +142,22 @@ export function PayslipListView({
       )}
 
       {/* 3 Hero Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Metric 1: Slip Gaji Terakhir */}
-        <div className="bg-white rounded-2xl border border-[#dee9fc] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white rounded-2xl border border-[#dee9fc] p-4 sm:p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow min-w-0 overflow-hidden">
+          <div className="min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
                 Slip Gaji Terakhir
               </span>
-              <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#102E50] flex items-center justify-center border border-blue-100">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#102E50] flex items-center justify-center border border-blue-100 shrink-0">
                 <Receipt className="w-4 h-4" />
               </div>
             </div>
-            <div className="mt-3">
+            <div className="mt-3 min-w-0">
               {summary.latestPayslip ? (
                 <>
-                  <span className="text-2xl sm:text-3xl font-extrabold text-[#102E50] font-mono block leading-none">
+                  <span className="text-xl sm:text-2xl xl:text-[26px] font-extrabold text-[#102E50] font-mono tabular-nums break-words block leading-tight">
                     {formatRupiah(summary.latestPayslip.netAmount)}
                   </span>
                   <span className="text-xs text-slate-600 font-medium mt-1.5 block">
@@ -202,18 +202,18 @@ export function PayslipListView({
         </div>
 
         {/* Metric 2: Akumulasi Bersih YTD */}
-        <div className="bg-white rounded-2xl border border-[#dee9fc] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white rounded-2xl border border-[#dee9fc] p-4 sm:p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow min-w-0 overflow-hidden">
+          <div className="min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
                 Total Bersih {currentYear} (YTD)
               </span>
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100 shrink-0">
                 <TrendingUp className="w-4 h-4" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-extrabold text-[#102E50] font-mono block leading-none">
+            <div className="mt-3 min-w-0">
+              <span className="text-xl sm:text-2xl xl:text-[26px] font-extrabold text-[#102E50] font-mono tabular-nums break-words block leading-tight">
                 {formatRupiah(summary.ytdTotalNet)}
               </span>
               <span className="text-xs text-slate-600 font-medium mt-1.5 block">
@@ -228,18 +228,18 @@ export function PayslipListView({
         </div>
 
         {/* Metric 3: Total Arsip Slip */}
-        <div className="bg-white rounded-2xl border border-[#dee9fc] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="bg-white rounded-2xl border border-[#dee9fc] p-4 sm:p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow min-w-0 overflow-hidden md:col-span-2 lg:col-span-1">
+          <div className="min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
                 Dokumen Tersedia
               </span>
-              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-100">
+              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-100 shrink-0">
                 <FileText className="w-4 h-4" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-extrabold text-[#102E50] font-mono block leading-none">
+            <div className="mt-3 min-w-0">
+              <span className="text-xl sm:text-2xl xl:text-[26px] font-extrabold text-[#102E50] font-mono tabular-nums block leading-tight">
                 {summary.totalCount}{" "}
                 <span className="text-base font-normal font-sans text-slate-500">Dokumen</span>
               </span>
@@ -317,8 +317,8 @@ export function PayslipListView({
 
         {filteredPayslips.length > 0 ? (
           <>
-            {/* Mobile Card View (< sm) */}
-            <div className="sm:hidden divide-y divide-slate-100">
+            {/* Mobile & Mini-Tablet Card View (< md) */}
+            <div className="md:hidden divide-y divide-slate-100">
               {filteredPayslips.map((p) => {
                 const monthName = MONTH_NAMES[p.month] || `Bulan ${p.month}`;
                 const isLoading = loadingPayslipId === p.id;
@@ -419,8 +419,8 @@ export function PayslipListView({
               })}
             </div>
 
-            {/* Desktop Table View (>= sm) */}
-            <div className="hidden sm:block overflow-x-auto">
+            {/* Desktop & Tablet Table View (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px] tracking-wider">
                 <tr>

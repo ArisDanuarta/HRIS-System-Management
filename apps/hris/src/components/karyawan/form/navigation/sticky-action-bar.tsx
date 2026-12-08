@@ -19,7 +19,7 @@ export function StickyActionBar() {
   } = useEmployeeForm();
 
   return (
-    <div className="sticky bottom-0 z-30 w-full bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg py-3 px-4 sm:px-6 mt-6 rounded-b-2xl">
+    <div className="sticky bottom-[4.75rem] md:bottom-0 z-30 w-full bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg py-3 px-4 sm:px-6 mt-6 rounded-b-2xl">
       <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 max-w-full">
         {/* Left Side: Back / Cancel / Navigation */}
         <div className="flex items-center gap-2">
