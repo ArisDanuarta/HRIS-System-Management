@@ -388,6 +388,10 @@ describe("recruitment.service (Tahap 4 — Seleksi Pelamar)", () => {
       candidateId: "cand-1",
       candidate: { availabilityStatus: "AVAILABLE", linkedEmployeeId: null },
     });
+    mockAppUpdate.mockResolvedValueOnce({
+      id: APP_UUID,
+      stage: "INTERVIEW",
+    });
 
     const okRes = await changeApplicationStageService(reviewerCtx, ACTOR, {
       applicationId: APP_UUID,
