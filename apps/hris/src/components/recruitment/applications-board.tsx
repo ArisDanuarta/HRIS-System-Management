@@ -22,17 +22,22 @@ import { getEducationLevelLabel } from "@/lib/enum-labels";
 import type {
   ApplicationBoardItem,
   ApplicationsBoardData,
+  InterviewerOption,
 } from "@/server/queries/recruitment.queries";
 import {
   fetchApplicationsBoardAction,
   changeApplicationStageAction,
   bulkChangeApplicationStageAction,
+  bulkAssignApplicationReviewerAction,
 } from "@/server/actions/recruitment.actions";
 import { RECRUITMENT_COPY } from "./copy";
 
 interface ApplicationsBoardProps {
   initialBoard: ApplicationsBoardData;
+  canReadAll: boolean;
   canManage: boolean;
+  canReviewAssigned: boolean;
+  interviewerOptions: InterviewerOption[];
   onSelectApplication: (applicationId: string) => void;
   onBoardMutated?: () => void;
   onNotify: (type: "success" | "error", msg: string) => void;
@@ -50,16 +55,21 @@ function formatDateShort(dateInput: Date | string): string {
 
 export function ApplicationsBoard({
   initialBoard,
+  canReadAll,
   canManage,
+  canReviewAssigned,
+  interviewerOptions,
   onSelectApplication,
   onBoardMutated,
   onNotify,
 }: ApplicationsBoardProps) {
+  const canOperateBoard = canManage || canReviewAssigned;
   const [board, setBoard] = useState<ApplicationsBoardData>(initialBoard);
   const [prevInitialBoard, setPrevInitialBoard] = useState(initialBoard);
 
   const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
   const [jobFilter, setJobFilter] = useState("ALL");
+  const [reviewerFilter, setReviewerFilter] = useState("ALL");
   const [mobileStage, setMobileStage] = useState<string>("APPLIED");
   const [listStageFilter, setListStageFilter] = useState("ALL");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -68,11 +78,16 @@ export function ApplicationsBoard({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkReviewerId, setBulkReviewerId] = useState<string>("");
   const requestSeqRef = useRef(0);
   const hasMountedRef = useRef(false);
 
   const hasActiveBoardFilter =
-    jobFilter !== "ALL" || unreadOnly || includeArchived || debouncedQuery.trim() !== "";
+    jobFilter !== "ALL" ||
+    reviewerFilter !== "ALL" ||
+    unreadOnly ||
+    includeArchived ||
+    debouncedQuery.trim() !== "";
 
   if (initialBoard !== prevInitialBoard) {
     setPrevInitialBoard(initialBoard);
@@ -97,6 +112,7 @@ export function ApplicationsBoard({
       overrides?: {
         jobOpeningId?: string;
         stage?: string;
+        assignedReviewerId?: string;
         unreadOnly?: boolean;
         includeArchived?: boolean;
         q?: string;
@@ -109,6 +125,7 @@ export function ApplicationsBoard({
       const nextFilter = {
         jobOpeningId: overrides?.jobOpeningId ?? jobFilter,
         stage: overrides?.stage ?? "ALL",
+        assignedReviewerId: overrides?.assignedReviewerId ?? reviewerFilter,
         unreadOnly: overrides?.unreadOnly ?? unreadOnly,
         includeArchived: overrides?.includeArchived ?? includeArchived,
         q: overrides?.q ?? debouncedQuery,
@@ -139,7 +156,7 @@ export function ApplicationsBoard({
         }
       });
     },
-    [jobFilter, unreadOnly, includeArchived, debouncedQuery, onNotify],
+    [jobFilter, reviewerFilter, unreadOnly, includeArchived, debouncedQuery, onNotify],
   );
 
   // Debounce pencarian teks 350ms agar tidak memicu race condition per ketukan
@@ -196,6 +213,30 @@ export function ApplicationsBoard({
       onNotify(
         "success",
         `${app.candidateName} dipindahkan ke tahap ${APPLICATION_STAGE_LABELS[nextStage] || nextStage}.`,
+      );
+      reloadBoard({ page: 1 });
+      onBoardMutated?.();
+    });
+  };
+
+  const handleBulkAssignReviewer = () => {
+    if (selectedIds.length === 0) return;
+    startTransition(async () => {
+      const res = await bulkAssignApplicationReviewerAction({
+        applicationIds: selectedIds,
+        reviewerId: bulkReviewerId || null,
+        moveToScreeningIfApplied: true,
+      });
+      if (!res.ok) {
+        onNotify("error", res.error);
+        return;
+      }
+      setSelectedIds([]);
+      onNotify(
+        "success",
+        res.data.assignedReviewerName
+          ? `${res.data.updatedCount} lamaran ditugaskan ke ${res.data.assignedReviewerName}.`
+          : `Penugasan atasan untuk ${res.data.updatedCount} lamaran dilepas.`,
       );
       reloadBoard({ page: 1 });
       onBoardMutated?.();
@@ -324,6 +365,27 @@ export function ApplicationsBoard({
             ))}
           </select>
 
+          {canReadAll && (
+            <select
+              aria-label="Filter atasan peninjau"
+              value={reviewerFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setReviewerFilter(val);
+                reloadBoard({ assignedReviewerId: val, page: 1 });
+              }}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-base sm:text-xs font-medium text-slate-700"
+            >
+              <option value="ALL">Semua Penugasan Atasan</option>
+              <option value="UNASSIGNED">Belum Ditugaskan</option>
+              {interviewerOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  Atasan: {opt.fullName}
+                </option>
+              ))}
+            </select>
+          )}
+
           <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer shrink-0">
             <input
               type="checkbox"
@@ -388,13 +450,38 @@ export function ApplicationsBoard({
       </div>
 
       {/* Bulk Action Bar (List mode) */}
-      {canManage && selectedIds.length > 0 && (
+      {canOperateBoard && selectedIds.length > 0 && (
         <div className="rounded-2xl border border-[#102E50]/20 bg-[#102E50]/5 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#102E50]">
             <CheckCircle2 className="w-4 h-4" />
             <span>{selectedIds.length} lamaran dipilih</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {canManage && (
+              <>
+                <select
+                  aria-label="Pilih atasan peninjau massal"
+                  value={bulkReviewerId}
+                  onChange={(e) => setBulkReviewerId(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+                >
+                  <option value="">Lepas Penugasan Atasan</option>
+                  {interviewerOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      Tugaskan: {opt.fullName}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={handleBulkAssignReviewer}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#102E50] bg-white text-[#102E50] text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Tugaskan Atasan
+                </button>
+              </>
+            )}
             <select
               value={bulkTargetStage}
               onChange={(e) => setBulkTargetStage(e.target.value)}
@@ -599,7 +686,13 @@ export function ApplicationsBoard({
                           <span className="ml-auto">{formatDateShort(app.submittedAt)}</span>
                         </div>
 
-                        {canManage && (
+                        {app.assignedReviewerName && (
+                          <div className="text-[10.5px] font-medium text-[#102E50] bg-slate-100 rounded-md px-2 py-1 truncate">
+                            Atasan: {app.assignedReviewerName}
+                          </div>
+                        )}
+
+                        {canOperateBoard && (
                           <select
                             aria-label={`Ubah tahap ${app.candidateName}`}
                             value={app.stage}
@@ -662,7 +755,7 @@ export function ApplicationsBoard({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {canManage && (
+                      {canOperateBoard && (
                         <th className="py-3 px-4 w-10">
                           <input
                             type="checkbox"
@@ -687,7 +780,7 @@ export function ApplicationsBoard({
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {visibleListItems.map((app) => (
                       <tr key={app.id} className="hover:bg-slate-50/60">
-                        {canManage && (
+                        {canOperateBoard && (
                           <td className="py-3 px-4">
                             <input
                               type="checkbox"
