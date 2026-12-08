@@ -2,6 +2,7 @@ import type { JkkRiskClass, PtkpStatus, TaxMethod, WageType } from "@pspk/db";
 import {
   AUTO_SYSTEM_COMPONENT_CATEGORIES,
   calculateEmployeePayslipPure,
+  type GradeAllowanceDefaultInput,
   type MasterSalaryComponentInput,
   type StatutoryRateInput,
 } from "../../../lib/payroll/payslip-calculator-core";
@@ -82,6 +83,7 @@ export function buildFormCompensationPreview(params: {
   masterSalaryComponents: MasterSalaryComponentOption[];
   statutoryRates: StatutoryRateOption[];
   jkkRiskClass: JkkRiskClass;
+  gradeDefaults?: GradeAllowanceDefaultInput[];
 }): FormCompensationPreviewResult {
   const now = new Date();
   const year = params.year ?? now.getFullYear();
@@ -137,6 +139,7 @@ export function buildFormCompensationPreview(params: {
         hourlyRate: Math.max(0, Number(params.hourlyRate) || 0),
         totalHours: params.wageType === "HOURLY" ? (params.simulatedHours ?? 0) : 0,
         effectiveWorkingDays: 20,
+        gradeDefaults: params.gradeDefaults,
         salaryComponents: empComponents,
       },
       masterComponents: masterInputs,

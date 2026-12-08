@@ -23,6 +23,7 @@ import {
   buildFormCompensationPreview,
   filterEmployeeAssignableComponents,
 } from "../compensation-simulation";
+import { resolveComponentTemplateAmount } from "@/lib/payroll/payslip-calculator-core";
 
 interface Step4CompensationProps {
   /** Menampilkan seluruh bagian (wizard tambah) atau bagian spesifik di form edit. */
@@ -109,9 +110,25 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
   const selectedDept = departments.find((d) => d.id === formData.currentDepartmentId);
   const selectedPosition = selectedDept?.positions.find((p) => p.id === formData.currentPositionId);
   const positionGrade = selectedPosition?.grade ?? null;
-  const activeGrade = formData.gradeOverrideId
-    ? grades.find((g) => g.id === formData.gradeOverrideId) || positionGrade
-    : positionGrade;
+  const resolvedGradeId = formData.gradeOverrideId || positionGrade?.id || "";
+  const activeGradeFromCatalog = resolvedGradeId
+    ? grades.find((g) => g.id === resolvedGradeId) ?? null
+    : null;
+  const activeGrade = activeGradeFromCatalog || positionGrade;
+
+  const activeGradeDefaults = useMemo(
+    () =>
+      (activeGradeFromCatalog?.allowanceDefaults ?? []).map((ad) => ({
+        componentId: ad.salaryComponentId,
+        valueType: ad.valueType,
+        defaultAmount: ad.defaultAmount,
+      })),
+    [activeGradeFromCatalog],
+  );
+  const gradeDefaultByCompId = useMemo(
+    () => new Map(activeGradeDefaults.map((gd) => [gd.componentId, gd])),
+    [activeGradeDefaults],
+  );
 
   const selectedEmploymentType = employmentTypesList.find(
     (t) => t.id === formData.employmentTypeId,
@@ -137,6 +154,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
         masterSalaryComponents,
         statutoryRates,
         jkkRiskClass,
+        gradeDefaults: activeGradeDefaults,
       }),
     [
       formData.wageType,
@@ -150,6 +168,7 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
       masterSalaryComponents,
       statutoryRates,
       jkkRiskClass,
+      activeGradeDefaults,
     ],
   );
 
@@ -306,14 +325,13 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                   Boolean(firstRow?.effectiveTo);
                 const hasOverride = Boolean(firstRow && firstRow.amount !== "");
                 const baseNum = Number(formData.baseSalary) || 0;
-                const templateAmount =
-                  formData.wageType === "HOURLY"
-                    ? 0
-                    : comp.calcType === "PERCENT_OF_BASE"
-                      ? Math.round((baseNum * comp.defaultValue) / 100)
-                      : comp.calcType === "FIXED"
-                        ? Math.round(comp.defaultValue)
-                        : 0;
+                const templateAmount = resolveComponentTemplateAmount({
+                  calcType: comp.calcType,
+                  defaultValue: comp.defaultValue,
+                  baseSalary: baseNum,
+                  wageType: formData.wageType,
+                  gradeDefault: gradeDefaultByCompId.get(comp.id) ?? null,
+                });
 
                 return (
                   <div key={comp.id} className="flex flex-col gap-1.5">

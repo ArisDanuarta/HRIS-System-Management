@@ -159,7 +159,7 @@ export default async function EmployeeDetailPage({
           where: { id },
           select: {
             gradeOverrideId: true,
-            currentPosition: { select: { grade: { select: { code: true, name: true } } } },
+            currentPosition: { select: { grade: { select: { id: true, code: true, name: true } } } },
           },
         })
       : Promise.resolve(null),
@@ -597,6 +597,17 @@ export default async function EmployeeDetailPage({
                         ? activeContract.type !== "PART_TIME_PROJECT"
                         : true;
 
+                    const activeGradeId =
+                      empGradeMeta?.gradeOverrideId ?? empGradeMeta?.currentPosition?.grade?.id ?? null;
+                    const activeGradeItem = activeGradeId
+                      ? gradesList.find((g) => g.id === activeGradeId) ?? null
+                      : null;
+                    const activeGradeDefaults = (activeGradeItem?.allowanceDefaults ?? []).map((ad) => ({
+                      componentId: ad.salaryComponentId,
+                      valueType: ad.valueType,
+                      defaultAmount: ad.defaultAmount,
+                    }));
+
                     let simResult: ReturnType<typeof calculateEmployeePayslipPure> | null = null;
                     let simError: string | null = null;
                     try {
@@ -614,8 +625,10 @@ export default async function EmployeeDetailPage({
                           bankAccountEnc: null,
                           departmentName: employee.currentDepartment?.name || "-",
                           positionTitle: employee.currentPosition?.title || "-",
-                          gradeCode: empGradeMeta?.currentPosition?.grade?.code || null,
-                          gradeName: empGradeMeta?.currentPosition?.grade?.name || null,
+                          gradeCode:
+                            activeGradeItem?.code || empGradeMeta?.currentPosition?.grade?.code || null,
+                          gradeName:
+                            activeGradeItem?.name || empGradeMeta?.currentPosition?.grade?.name || null,
                           employmentTypeName:
                             activeContract?.employmentTypeMaster?.name || activeContract?.type || "-",
                           appliesBpjs,
@@ -623,6 +636,7 @@ export default async function EmployeeDetailPage({
                           baseSalary,
                           hourlyRate: hourlyRate ?? 0,
                           totalHours: 0,
+                          gradeDefaults: activeGradeDefaults,
                           salaryComponents: allowances.map((a) => ({
                             componentId: a.componentId,
                             valueType: a.valueType || "AMOUNT",

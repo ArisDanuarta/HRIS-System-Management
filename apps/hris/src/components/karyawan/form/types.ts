@@ -70,6 +70,17 @@ export interface MasterSalaryComponentOption {
   isActive: boolean;
 }
 
+export interface GradeAllowanceDefaultOption {
+  id: string;
+  salaryComponentId: string;
+  componentCode: string;
+  componentName: string;
+  componentType: "EARNING" | "DEDUCTION";
+  calcType: string;
+  valueType: "AMOUNT" | "PERCENT";
+  defaultAmount: number;
+}
+
 export interface GradeOption {
   id: string;
   code: string;
@@ -79,6 +90,7 @@ export interface GradeOption {
   salaryMid: number | null;
   salaryMax: number | null;
   isActive: boolean;
+  allowanceDefaults?: GradeAllowanceDefaultOption[];
 }
 
 export interface StatutoryRateOption {

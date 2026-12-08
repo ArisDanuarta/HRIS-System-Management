@@ -62,9 +62,16 @@ export function Step5ReviewConfirm() {
 
   const appliesBpjs =
     selectedEmpType?.appliesBpjs ?? formData.employmentType !== "PART_TIME_PROJECT";
-  const resolvedGrade = formData.gradeOverrideId
-    ? grades.find((g) => g.id === formData.gradeOverrideId) || selectedPos?.grade || null
-    : selectedPos?.grade || null;
+  const resolvedGradeId = formData.gradeOverrideId || selectedPos?.grade?.id || "";
+  const resolvedGradeFromCatalog = resolvedGradeId
+    ? grades.find((g) => g.id === resolvedGradeId) ?? null
+    : null;
+  const resolvedGrade = resolvedGradeFromCatalog || selectedPos?.grade || null;
+  const gradeDefaults = (resolvedGradeFromCatalog?.allowanceDefaults ?? []).map((ad) => ({
+    componentId: ad.salaryComponentId,
+    valueType: ad.valueType,
+    defaultAmount: ad.defaultAmount,
+  }));
 
   const baseSalaryNum =
     formData.wageType === "HOURLY" ? 0 : Number(formData.baseSalary) || 0;
@@ -80,6 +87,7 @@ export function Step5ReviewConfirm() {
     masterSalaryComponents,
     statutoryRates,
     jkkRiskClass,
+    gradeDefaults,
   });
 
   const compNameById = new Map(masterSalaryComponents.map((c) => [c.id, c]));

@@ -76,6 +76,35 @@ export interface GradeAllowanceDefaultInput {
   defaultAmount: unknown;
 }
 
+/**
+ * Menghitung nominal template bawaan komponen untuk pegawai (memprioritaskan GradeAllowanceDefault
+ * di atas defaultValue global pada SalaryComponent).
+ */
+export function resolveComponentTemplateAmount(params: {
+  calcType: SalaryCalcType | string;
+  defaultValue: number;
+  baseSalary: number;
+  wageType?: WageType | string;
+  gradeDefault?: { valueType?: SalaryValueType | string | null; defaultAmount: unknown } | null;
+}): number {
+  if (params.wageType === "HOURLY") {
+    return 0;
+  }
+  if (params.gradeDefault) {
+    const val = Number(params.gradeDefault.defaultAmount || 0);
+    return params.gradeDefault.valueType === "PERCENT"
+      ? Math.round((params.baseSalary * val) / 100)
+      : Math.round(val);
+  }
+  if (params.calcType === "FIXED") {
+    return Math.round(Number(params.defaultValue || 0));
+  }
+  if (params.calcType === "PERCENT_OF_BASE") {
+    return Math.round((params.baseSalary * Number(params.defaultValue || 0)) / 100);
+  }
+  return 0;
+}
+
 export interface PayslipEmployeeInput {
   id: string;
   employeeNo: string;

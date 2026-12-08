@@ -1,5 +1,6 @@
 import { prisma } from "@pspk/db";
 import { decryptField } from "@pspk/shared";
+import { resolveComponentTemplateAmount } from "@/lib/payroll/payslip-calculator-core";
 
 export interface PayrollSettingsData {
   id: string;
@@ -430,13 +431,41 @@ export async function getEmployeeSalaryMatrix(): Promise<{
         employeeNo: true,
         fullName: true,
         currentDepartment: { select: { name: true } },
-        currentPosition: { select: { title: true } },
+        currentPosition: {
+          select: {
+            title: true,
+            grade: {
+              select: {
+                allowanceDefaults: {
+                  select: {
+                    salaryComponentId: true,
+                    valueType: true,
+                    defaultAmount: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        gradeOverrideId: true,
+        gradeOverride: {
+          select: {
+            allowanceDefaults: {
+              select: {
+                salaryComponentId: true,
+                valueType: true,
+                defaultAmount: true,
+              },
+            },
+          },
+        },
         contracts: {
           where: { status: "ACTIVE" },
           orderBy: { startDate: "desc" },
           take: 1,
           select: {
             baseSalary: true,
+            wageType: true,
             employmentTypeMaster: { select: { name: true } },
             type: true,
           },
@@ -464,16 +493,25 @@ export async function getEmployeeSalaryMatrix(): Promise<{
   const rows: EmployeeSalaryMatrixRow[] = employees.map((emp) => {
     const activeContract = emp.contracts[0];
     const baseSalary = activeContract?.baseSalary ? Number(activeContract.baseSalary) : 0;
+    const wageType = activeContract?.wageType ?? "MONTHLY";
+    const rawGradeDefaults = emp.gradeOverrideId
+      ? emp.gradeOverride?.allowanceDefaults
+      : emp.currentPosition?.grade?.allowanceDefaults;
+    const gradeDefaultMap = new Map(
+      (rawGradeDefaults ?? []).map((gd) => [gd.salaryComponentId, gd]),
+    );
     const cells: Record<string, EmployeeSalaryMatrixCell> = {};
 
     for (const comp of templateComponents) {
       const override = emp.salaryComponents.find((sc) => sc.componentId === comp.id);
-      const templateAmount =
-        comp.calcType === "PERCENT_OF_BASE"
-          ? Math.round((baseSalary * comp.defaultValue) / 100)
-          : comp.calcType === "FIXED"
-            ? Math.round(comp.defaultValue)
-            : 0;
+      const gradeDefault = gradeDefaultMap.get(comp.id) ?? null;
+      const templateAmount = resolveComponentTemplateAmount({
+        calcType: comp.calcType,
+        defaultValue: comp.defaultValue,
+        baseSalary,
+        wageType,
+        gradeDefault,
+      });
 
       if (override) {
         const rawOverrideAmt = Number(override.amount);
