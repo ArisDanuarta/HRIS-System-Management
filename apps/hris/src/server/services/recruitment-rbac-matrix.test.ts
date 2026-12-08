@@ -93,4 +93,10 @@ describe("Matriks Izin Akses Rekrutmen & CV Vault (9 Skenario)", () => {
     expect(can(timOpsRecruitment, "hris.talent_pool.purge:all")).toBe(false);
     expect(can(adminHr, "hris.talent_pool.purge:all")).toBe(true);
   });
+
+  it("10. manager default memiliki izin hris.recruitment.review:assigned untuk pelamar yang ditugaskan HR", () => {
+    expect(can(manager, "hris.recruitment.review:assigned")).toBe(true);
+    expect(can(manager, "hris.recruitment.read:all")).toBe(false);
+    expect(can(manager, "hris.recruitment.manage:all")).toBe(false);
+  });
 });

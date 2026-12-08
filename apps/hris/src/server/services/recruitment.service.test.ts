@@ -14,6 +14,7 @@ const {
   mockCandidateUpdate,
   mockCandidateContactLogCreate,
   mockInterviewCreate,
+  mockEmployeeFindFirst,
   mockTransaction,
   mockSendEmail,
 } = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ const {
   mockCandidateUpdate: vi.fn(),
   mockCandidateContactLogCreate: vi.fn(),
   mockInterviewCreate: vi.fn(),
+  mockEmployeeFindFirst: vi.fn(),
   mockTransaction: vi.fn(),
   mockSendEmail: vi.fn(async () => ({ success: true, simulated: true, message: "ok" })),
 }));
@@ -44,6 +46,9 @@ vi.mock("@pspk/db", () => ({
       findUnique: mockAppFindUnique,
       findMany: mockAppFindMany,
       update: mockAppUpdate,
+    },
+    employee: {
+      findFirst: mockEmployeeFindFirst,
     },
     $transaction: mockTransaction,
   },
@@ -63,6 +68,7 @@ import {
   bulkChangeApplicationStageService,
   scheduleInterviewService,
   sendApplicationTemplateEmailService,
+  assignApplicationReviewerService,
 } from "./recruitment.service";
 
 const manageOnlyCtx: AuthContext = {
@@ -318,5 +324,75 @@ describe("recruitment.service (Tahap 4 — Seleksi Pelamar)", () => {
     expect(sent.success).toBe(true);
     expect(mockSendEmail).toHaveBeenCalledTimes(1);
     expect(mockCandidateContactLogCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("assignApplicationReviewerService menugaskan atasan & otomatis memindahkan APPLIED ke SCREENING", async () => {
+    mockAppFindUnique.mockResolvedValue({
+      id: APP_UUID,
+      stage: "APPLIED",
+      readAt: null,
+      assignedReviewerId: null,
+    });
+    mockEmployeeFindFirst.mockResolvedValue({
+      id: INTERVIEWER_UUID,
+      fullName: "Budi Santoso",
+    });
+
+    const res = await assignApplicationReviewerService(manageOnlyCtx, ACTOR, {
+      applicationId: APP_UUID,
+      reviewerId: INTERVIEWER_UUID,
+      moveToScreeningIfApplied: true,
+    });
+
+    expect(res.assignedReviewerName).toBe("Budi Santoso");
+    expect(mockAppUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: APP_UUID },
+        data: expect.objectContaining({
+          assignedReviewerId: INTERVIEWER_UUID,
+          stage: "SCREENING",
+        }),
+      }),
+    );
+  });
+
+  it("atasan peninjau hanya dapat memproses lamaran yang ditugaskan kepadanya", async () => {
+    const reviewerCtx: AuthContext = {
+      userId: "user-mgr",
+      employeeId: INTERVIEWER_UUID,
+      roles: ["manager"],
+      permissions: new Set(["hris.recruitment.review:assigned"]),
+    };
+
+    mockAppFindUnique.mockResolvedValueOnce({
+      id: APP_UUID,
+      stage: "SCREENING",
+      readAt: new Date(),
+      assignedReviewerId: "00000000-0000-4000-8000-000000000999",
+      candidateId: "cand-1",
+      candidate: { availabilityStatus: "AVAILABLE", linkedEmployeeId: null },
+    });
+
+    await expect(
+      changeApplicationStageService(reviewerCtx, ACTOR, {
+        applicationId: APP_UUID,
+        stage: "INTERVIEW",
+      }),
+    ).rejects.toThrow(ForbiddenError);
+
+    mockAppFindUnique.mockResolvedValueOnce({
+      id: APP_UUID,
+      stage: "SCREENING",
+      readAt: new Date(),
+      assignedReviewerId: INTERVIEWER_UUID,
+      candidateId: "cand-1",
+      candidate: { availabilityStatus: "AVAILABLE", linkedEmployeeId: null },
+    });
+
+    const okRes = await changeApplicationStageService(reviewerCtx, ACTOR, {
+      applicationId: APP_UUID,
+      stage: "INTERVIEW",
+    });
+    expect(okRes.stage).toBe("INTERVIEW");
   });
 });
