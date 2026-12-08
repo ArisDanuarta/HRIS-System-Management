@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, ShieldCheck, Menu } from "lucide-react";
 import { AppSwitcher } from "@pspk/ui";
@@ -65,6 +66,8 @@ export function AppTopbar({
       return "Persetujuan Timesheet";
     }
     if (pathname.startsWith("/timesheet")) return "Timesheet Saya";
+    if (pathname.startsWith("/tata-kelola/payroll")) return "Pengaturan Payroll & Pajak";
+    if (pathname.startsWith("/tata-kelola")) return "Tata Kelola HR";
     if (pathname.startsWith("/payroll")) return "Penggajian";
     if (pathname.startsWith("/slip-gaji")) return "Slip Gaji";
     if (pathname.startsWith("/kinerja")) {
@@ -104,6 +107,17 @@ export function AppTopbar({
             Portal HRIS
           </span>
           <ChevronRight className="w-3.5 h-3.5 text-[#c4c6cf] hidden sm:inline shrink-0" />
+          {pathname.startsWith("/tata-kelola/payroll") && (
+            <>
+              <Link
+                href="/tata-kelola"
+                className="text-[#5b6675]/80 hover:text-[#102e50] transition-colors hidden sm:inline shrink-0"
+              >
+                Tata Kelola HR
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5 text-[#c4c6cf] hidden sm:inline shrink-0" />
+            </>
+          )}
           <span className="text-[#102e50] font-bold text-xs sm:text-sm truncate">
             {getPageTitle()}
           </span>

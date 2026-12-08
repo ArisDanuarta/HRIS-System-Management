@@ -18,6 +18,7 @@ import {
   Lock,
   BookOpen,
   Award,
+  Users,
 } from "lucide-react";
 import type { JkkRiskClass, PtkpStatus, TaxMethod } from "@pspk/db";
 import { formatRupiah } from "@pspk/shared";
@@ -55,6 +56,7 @@ export type PayrollHubTab =
   | "ringkasan"
   | "grade"
   | "komponen"
+  | "matriks-pegawai"
   | "bpjs"
   | "pajak"
   | "simulasi"
@@ -65,6 +67,7 @@ const VALID_TABS: PayrollHubTab[] = [
   "ringkasan",
   "grade",
   "komponen",
+  "matriks-pegawai",
   "bpjs",
   "pajak",
   "simulasi",
@@ -76,6 +79,7 @@ function resolveTab(raw: string | null): PayrollHubTab {
   if (!raw) return "ringkasan";
   if (raw === "grade" || raw === "grade-template" || raw === "matriks-grade") return "grade";
   if (raw === "payroll-komponen" || raw === "komponen") return "komponen";
+  if (raw === "matriks-pegawai" || raw === "matriks") return "matriks-pegawai";
   if (raw === "payroll-tarif" || raw === "tarif-bpjs" || raw === "bpjs") return "bpjs";
   if (raw === "bank-pengirim" || raw === "dokumen-bank" || raw === "kop-dokumen" || raw === "slip-bank") {
     return "slip-bank";
@@ -107,6 +111,7 @@ const TABS: Array<{ id: PayrollHubTab; label: string; icon: React.ComponentType<
   { id: "ringkasan", label: "Ringkasan", icon: LayoutGrid },
   { id: "grade", label: "Grade & Template Gaji", icon: Award },
   { id: "komponen", label: "Komponen Gaji", icon: Receipt },
+  { id: "matriks-pegawai", label: "Matriks Pegawai", icon: Users },
   { id: "bpjs", label: "Tarif BPJS & JKK", icon: ShieldCheck },
   { id: "pajak", label: "Pajak PPh 21", icon: Calculator },
   { id: "simulasi", label: "Simulasi", icon: PlayCircle },
@@ -436,14 +441,7 @@ export function PayrollHubView({
 
           <GradeManagement
             grades={grades}
-            salaryComponents={salaryComponents}
             hideMatrixLink={true}
-          />
-
-          <SalaryMatrixPanel
-            templateComponents={matrixData.templateComponents}
-            rows={matrixData.rows}
-            canManagePayroll={canManagePayroll}
           />
         </div>
       )}
@@ -489,7 +487,24 @@ export function PayrollHubView({
         </div>
       )}
 
-      {/* TAB 3: TARIF BPJS & JKK */}
+      {/* TAB 4: MATRIKS PEGAWAI */}
+      {activeTab === "matriks-pegawai" && (
+        <div className="space-y-6">
+          {!canManagePayroll && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Mode baca-saja: Anda memiliki izin melihat konfigurasi payroll, namun penyesuaian khusus pegawai membutuhkan izin pengelolaan payroll.
+            </div>
+          )}
+
+          <SalaryMatrixPanel
+            templateComponents={matrixData.templateComponents}
+            rows={matrixData.rows}
+            canManagePayroll={canManagePayroll}
+          />
+        </div>
+      )}
+
+      {/* TAB 5: TARIF BPJS & JKK */}
       {activeTab === "bpjs" && (
         <PayrollSettingsView
           initialSettings={payrollSettings}
@@ -510,7 +525,7 @@ export function PayrollHubView({
                 Parameter Aktif PPh 21 (PP 58/2023 & PMK 168/2023)
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Seluruh angka bersumber langsung dari tabel regulasi sistem (`ter-tables.ts`).
+                Seluruh angka bersumber langsung dari tabel regulasi sistem.
               </p>
             </div>
             <Link

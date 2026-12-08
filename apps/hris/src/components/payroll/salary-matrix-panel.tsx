@@ -203,7 +203,9 @@ export function SalaryMatrixPanel({
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                <th className="py-2.5 px-4 font-semibold min-w-[200px]">Pegawai</th>
+                <th className="sticky left-0 z-10 bg-slate-50 py-2.5 px-4 font-semibold min-w-[210px] border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)]">
+                  Pegawai
+                </th>
                 <th className="py-2.5 px-3 font-semibold text-right whitespace-nowrap">
                   Gaji Pokok
                 </th>
@@ -226,8 +228,8 @@ export function SalaryMatrixPanel({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredRows.map((row) => (
-                <tr key={row.employeeId} className="hover:bg-slate-50/70">
-                  <td className="py-3 px-4 align-top">
+                <tr key={row.employeeId} className="group/row hover:bg-slate-50/70">
+                  <td className="sticky left-0 z-10 bg-white group-hover/row:bg-slate-50 py-3 px-4 align-top border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)]">
                     <div className="font-semibold text-slate-900">{row.fullName}</div>
                     <div className="text-[11px] text-slate-500">
                       {row.employeeNo} • {row.departmentName}
@@ -240,45 +242,78 @@ export function SalaryMatrixPanel({
                   {templateComponents.map((comp) => {
                     const cell = row.cells[comp.id];
                     const isOverride = cell?.status === "PENYESUAIAN_KHUSUS";
+                    const effectiveVal = cell?.effectiveAmount ?? 0;
                     return (
-                      <td key={comp.id} className="py-3 px-3 align-top">
+                      <td
+                        key={comp.id}
+                        className={`group py-2.5 px-3 align-top transition-colors ${
+                          isOverride ? "bg-amber-50/60" : ""
+                        }`}
+                      >
                         <div className="flex flex-col gap-1">
-                          <span className="font-mono font-semibold text-slate-900">
-                            {formatRupiah(cell?.effectiveAmount ?? 0)}
-                            {comp.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""}
-                          </span>
-                          <span
-                            className={`inline-flex w-fit px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                              isOverride
-                                ? "bg-amber-50 text-amber-800 border border-amber-200"
-                                : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {isOverride
-                              ? "Penyesuaian Khusus"
-                              : row.gradeCode
-                                ? `Mengikuti Grade ${row.gradeCode}`
-                                : "Mengikuti Template"}
-                          </span>
-                          {canManagePayroll && (
-                            <div className="flex items-center gap-1.5 pt-0.5">
+                          <div className="flex items-center justify-between gap-1.5">
+                            {canManagePayroll ? (
                               <button
                                 type="button"
                                 onClick={() => openEditor(row, comp)}
                                 disabled={isPending}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#102E50] hover:underline cursor-pointer"
+                                title={
+                                  isOverride
+                                    ? "Ubah penyesuaian khusus"
+                                    : "Klik untuk menyesuaikan nominal khusus"
+                                }
+                                className={`text-left font-mono cursor-pointer hover:underline ${
+                                  isOverride
+                                    ? "font-bold text-slate-900"
+                                    : effectiveVal === 0
+                                      ? "font-medium text-slate-400"
+                                      : "font-semibold text-slate-700"
+                                }`}
+                              >
+                                {formatRupiah(effectiveVal)}
+                                {comp.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""}
+                              </button>
+                            ) : (
+                              <span
+                                className={`font-mono ${
+                                  isOverride
+                                    ? "font-bold text-slate-900"
+                                    : effectiveVal === 0
+                                      ? "font-medium text-slate-400"
+                                      : "font-semibold text-slate-700"
+                                }`}
+                              >
+                                {formatRupiah(effectiveVal)}
+                                {comp.calcType === "DAILY_ATTENDANCE" ? "/hari" : ""}
+                              </span>
+                            )}
+
+                            {canManagePayroll && (
+                              <button
+                                type="button"
+                                onClick={() => openEditor(row, comp)}
+                                disabled={isPending}
+                                title="Sesuaikan nominal"
+                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#102E50] hover:underline cursor-pointer transition-opacity shrink-0"
                               >
                                 <Pencil className="w-3 h-3" />
-                                <span>Sesuaikan</span>
                               </button>
-                              {isOverride && (
+                            )}
+                          </div>
+
+                          {isOverride && (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="inline-flex w-fit px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100/80 text-amber-900 border border-amber-200">
+                                Penyesuaian Khusus
+                              </span>
+                              {canManagePayroll && (
                                 <button
                                   type="button"
                                   onClick={() => handleResetToTemplate(row.employeeId, comp.id)}
                                   disabled={isPending}
-                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-600 hover:underline cursor-pointer"
                                 >
-                                  <RotateCcw className="w-3 h-3" />
+                                  <RotateCcw className="w-2.5 h-2.5" />
                                   <span>Reset</span>
                                 </button>
                               )}
