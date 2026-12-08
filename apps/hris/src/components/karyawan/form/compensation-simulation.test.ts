@@ -3,6 +3,7 @@ import {
   buildFormCompensationPreview,
   filterEmployeeAssignableComponents,
 } from "./compensation-simulation";
+import { resolveComponentTemplateAmount } from "../../../lib/payroll/payslip-calculator-core";
 import type { MasterSalaryComponentOption, StatutoryRateOption } from "./types";
 
 const MASTER_COMPONENTS: MasterSalaryComponentOption[] = [
@@ -174,5 +175,62 @@ describe("compensation-simulation (sinkron dengan engine slip gaji)", () => {
     expect(res.employerBpjsTotal).toBe(0);
     expect(res.otherDeductionsTotal).toBe(250000);
     expect(res.estimatedTakeHomePay).toBe(6000000 - 250000 - res.pph21Deducted);
+  });
+
+  it("memprioritaskan gradeDefaults di atas defaultValue global pada simulasi dan helper template", () => {
+    expect(
+      resolveComponentTemplateAmount({
+        calcType: "FIXED",
+        defaultValue: 200000,
+        baseSalary: 8000000,
+        wageType: "MONTHLY",
+        gradeDefault: { valueType: "AMOUNT", defaultAmount: 750000 },
+      }),
+    ).toBe(750000);
+
+    expect(
+      resolveComponentTemplateAmount({
+        calcType: "FIXED",
+        defaultValue: 200000,
+        baseSalary: 8000000,
+        wageType: "MONTHLY",
+        gradeDefault: { valueType: "PERCENT", defaultAmount: 10 },
+      }),
+    ).toBe(800000);
+
+    expect(
+      resolveComponentTemplateAmount({
+        calcType: "FIXED",
+        defaultValue: 200000,
+        baseSalary: 8000000,
+        wageType: "HOURLY",
+        gradeDefault: { valueType: "AMOUNT", defaultAmount: 750000 },
+      }),
+    ).toBe(0);
+
+    const res = buildFormCompensationPreview({
+      year: 2026,
+      month: 10,
+      wageType: "MONTHLY",
+      baseSalary: 8000000,
+      hourlyRate: 0,
+      appliesBpjs: true,
+      ptkpStatus: "TK_0",
+      taxMethod: "GROSS",
+      dynamicSalaryComponents: [],
+      masterSalaryComponents: MASTER_COMPONENTS,
+      statutoryRates: STATUTORY_RATES,
+      jkkRiskClass: "VERY_LOW",
+      gradeDefaults: [
+        {
+          componentId: "pos",
+          valueType: "AMOUNT",
+          defaultAmount: 1500000,
+        },
+      ],
+    });
+
+    expect(res.allowancesAndExtras).toBe(1500000);
+    expect(res.cashEarnings).toBe(9500000);
   });
 });
