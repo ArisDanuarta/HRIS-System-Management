@@ -35,6 +35,8 @@ import {
 } from "@/lib/payroll/payslip-calculator-core";
 import type {
   EmployeeSalaryMatrixRow,
+  GradeMatrixColumn,
+  GradeMatrixRow,
   MatrixTemplateComponent,
   PayrollAuditHistoryItem,
   PayrollHubSummaryData,
@@ -44,6 +46,7 @@ import { SalaryComponentsTable } from "./salary-components-table";
 import type { SalaryComponentItem } from "./salary-component-modal";
 import { PayrollSettingsView, type StatutoryRateItem } from "./payroll-settings-view";
 import { SalaryMatrixPanel } from "./salary-matrix-panel";
+import { GradeTemplateMatrixPanel } from "./grade-template-matrix-panel";
 
 export type PayrollHubTab =
   | "ringkasan"
@@ -85,6 +88,10 @@ interface PayrollHubViewProps {
     templateComponents: MatrixTemplateComponent[];
     rows: EmployeeSalaryMatrixRow[];
   };
+  gradeMatrixData: {
+    grades: GradeMatrixColumn[];
+    rows: GradeMatrixRow[];
+  };
   canManagePayroll: boolean;
   canManageRegulations: boolean;
 }
@@ -106,6 +113,7 @@ export function PayrollHubView({
   statutoryRates,
   auditHistory,
   matrixData,
+  gradeMatrixData,
   canManagePayroll,
   canManageRegulations,
 }: PayrollHubViewProps) {
@@ -440,6 +448,12 @@ export function PayrollHubView({
           </div>
 
           <SalaryComponentsTable components={foundationComponents} isEmbedded={true} />
+
+          <GradeTemplateMatrixPanel
+            grades={gradeMatrixData.grades}
+            rows={gradeMatrixData.rows}
+            canManagePayroll={canManagePayroll}
+          />
 
           <SalaryMatrixPanel
             templateComponents={matrixData.templateComponents}

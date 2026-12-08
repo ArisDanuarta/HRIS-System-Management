@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
-import { Plus, Edit2, Trash2, Award, AlertCircle, CheckCircle2, Sliders, X } from "lucide-react";
+import Link from "next/link";
+import { Plus, Edit2, Trash2, Award, AlertCircle, CheckCircle2, Sliders, X, ExternalLink } from "lucide-react";
 import { formatRupiah } from "@pspk/shared";
 import { GradeItem } from "@/server/queries/grade.queries";
 import {
@@ -164,14 +165,23 @@ export function GradeManagement({ grades, salaryComponents = [] }: GradeManageme
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#102E50] text-white text-xs font-semibold hover:bg-[#0c233d] transition-colors cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4 text-[#F2AF3E]" />
-          <span>Tambah Grade</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            href="/tata-kelola/payroll?tab=komponen"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-[#102E50] text-xs font-semibold hover:bg-slate-50 transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Matriks Template Gaji</span>
+          </Link>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#102E50] text-white text-xs font-semibold hover:bg-[#0c233d] transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-[#F2AF3E]" />
+            <span>Tambah Grade</span>
+          </button>
+        </div>
       </div>
 
       {feedback && (

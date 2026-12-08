@@ -8,6 +8,7 @@ import { can } from "@pspk/rbac";
 import { getSalaryComponents, getStatutoryRates } from "@/server/queries/payroll.queries";
 import {
   getEmployeeSalaryMatrix,
+  getGradeSalaryTemplateMatrix,
   getPayrollAuditHistory,
   getPayrollHubSummary,
   getPayrollSettings,
@@ -54,15 +55,23 @@ export default async function PayrollHubPage() {
     );
   }
 
-  const [summary, rawSalaryComponents, payrollSettings, statutoryRates, auditHistory, matrixData] =
-    await Promise.all([
-      getPayrollHubSummary(),
-      getSalaryComponents(),
-      getPayrollSettings(),
-      getStatutoryRates(),
-      getPayrollAuditHistory(50),
-      getEmployeeSalaryMatrix(),
-    ]);
+  const [
+    summary,
+    rawSalaryComponents,
+    payrollSettings,
+    statutoryRates,
+    auditHistory,
+    matrixData,
+    gradeMatrixData,
+  ] = await Promise.all([
+    getPayrollHubSummary(),
+    getSalaryComponents(),
+    getPayrollSettings(),
+    getStatutoryRates(),
+    getPayrollAuditHistory(50),
+    getEmployeeSalaryMatrix(),
+    getGradeSalaryTemplateMatrix(),
+  ]);
 
   const salaryComponents = rawSalaryComponents.map((c) => ({
     ...c,
@@ -80,6 +89,7 @@ export default async function PayrollHubPage() {
       statutoryRates={statutoryRates}
       auditHistory={auditHistory}
       matrixData={matrixData}
+      gradeMatrixData={gradeMatrixData}
       canManagePayroll={canManagePayroll}
       canManageRegulations={canManageRegulations}
     />
