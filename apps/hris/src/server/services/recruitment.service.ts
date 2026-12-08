@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { prisma, writeAudit, Prisma } from "@pspk/db";
-import { assertCan, AuthContext } from "@pspk/rbac";
+import { assertCan, can, ForbiddenError, AuthContext } from "@pspk/rbac";
 import {
   DEFAULT_JOB_FORM_SCHEMA,
   DEFAULT_RECRUITMENT_CONTACT_EMAIL,
@@ -16,6 +16,8 @@ import {
   UpdateApplicationNotesInput,
   ScheduleInterviewInput,
   SendApplicationEmailInput,
+  AssignApplicationReviewerInput,
+  BulkAssignApplicationReviewerInput,
   createJobOpeningSchema,
   updateJobOpeningSchema,
   changeJobStatusSchema,
@@ -25,6 +27,8 @@ import {
   updateApplicationNotesSchema,
   scheduleInterviewSchema,
   sendApplicationEmailSchema,
+  assignApplicationReviewerSchema,
+  bulkAssignApplicationReviewerSchema,
 } from "../schemas/recruitment.schema";
 import { sendTalentOutreachEmail } from "./email.service";
 
@@ -352,17 +356,32 @@ export async function updateRecruitmentSettingsService(
   return { consentVersion: nextVersion };
 }
 
+function assertCanOperateApplication(
+  authCtx: AuthContext,
+  assignedReviewerId: string | null,
+): void {
+  if (can(authCtx, "hris.recruitment.manage:all")) return;
+  assertCan(authCtx, "hris.recruitment.review:assigned");
+  if (!authCtx.employeeId || assignedReviewerId !== authCtx.employeeId) {
+    throw new ForbiddenError(
+      "Anda hanya dapat memproses lamaran yang ditugaskan kepada Anda.",
+    );
+  }
+}
+
 export async function markApplicationReadService(
   authCtx: AuthContext,
   applicationId: string,
 ) {
-  assertCan(authCtx, "hris.recruitment.read:all");
-
   const existing = await prisma.application.findUnique({
     where: { id: applicationId },
-    select: { id: true, readAt: true },
+    select: { id: true, readAt: true, assignedReviewerId: true },
   });
-  if (!existing || existing.readAt) return existing;
+  if (!existing) return null;
+  if (!can(authCtx, "hris.recruitment.read:all")) {
+    assertCanOperateApplication(authCtx, existing.assignedReviewerId);
+  }
+  if (existing.readAt) return existing;
 
   return prisma.application.update({
     where: { id: existing.id },
@@ -376,7 +395,9 @@ export async function changeApplicationStageService(
   actor: RecruitmentActorInfo,
   rawInput: ChangeApplicationStageInput,
 ) {
-  assertCan(authCtx, "hris.recruitment.manage:all");
+  if (!can(authCtx, "hris.recruitment.manage:all")) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
   const input = changeApplicationStageSchema.parse(rawInput);
 
   const existing = await prisma.application.findUnique({
@@ -385,6 +406,7 @@ export async function changeApplicationStageService(
       id: true,
       stage: true,
       readAt: true,
+      assignedReviewerId: true,
       candidateId: true,
       candidate: { select: { availabilityStatus: true, linkedEmployeeId: true } },
     },
@@ -392,6 +414,7 @@ export async function changeApplicationStageService(
   if (!existing) {
     throw new Error("Lamaran tidak ditemukan.");
   }
+  assertCanOperateApplication(authCtx, existing.assignedReviewerId);
 
   const now = new Date();
   const nextOutcomeReason =
@@ -454,16 +477,29 @@ export async function bulkChangeApplicationStageService(
   actor: RecruitmentActorInfo,
   rawInput: BulkChangeApplicationStageInput,
 ) {
-  assertCan(authCtx, "hris.recruitment.manage:all");
+  const isHrManager = can(authCtx, "hris.recruitment.manage:all");
+  if (!isHrManager) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
   const input = bulkChangeApplicationStageSchema.parse(rawInput);
 
   const existingRows = await prisma.application.findMany({
     where: { id: { in: input.applicationIds } },
-    select: { id: true, candidateId: true, stage: true, readAt: true },
+    select: { id: true, candidateId: true, stage: true, readAt: true, assignedReviewerId: true },
   });
 
   if (existingRows.length === 0) {
     throw new Error("Tidak ada lamaran yang dipilih.");
+  }
+  if (!isHrManager) {
+    const hasUnauthorized = existingRows.some(
+      (r) => !authCtx.employeeId || r.assignedReviewerId !== authCtx.employeeId,
+    );
+    if (hasUnauthorized) {
+      throw new ForbiddenError(
+        "Sebagian lamaran yang dipilih tidak ditugaskan kepada Anda.",
+      );
+    }
   }
 
   const now = new Date();
@@ -521,16 +557,19 @@ export async function updateApplicationNotesService(
   actor: RecruitmentActorInfo,
   rawInput: UpdateApplicationNotesInput,
 ) {
-  assertCan(authCtx, "hris.recruitment.manage:all");
+  if (!can(authCtx, "hris.recruitment.manage:all")) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
   const input = updateApplicationNotesSchema.parse(rawInput);
 
   const existing = await prisma.application.findUnique({
     where: { id: input.applicationId },
-    select: { id: true, internalNotes: true },
+    select: { id: true, internalNotes: true, assignedReviewerId: true },
   });
   if (!existing) {
     throw new Error("Lamaran tidak ditemukan.");
   }
+  assertCanOperateApplication(authCtx, existing.assignedReviewerId);
 
   const updated = await prisma.application.update({
     where: { id: existing.id },
@@ -556,7 +595,9 @@ export async function scheduleInterviewService(
   actor: RecruitmentActorInfo,
   rawInput: ScheduleInterviewInput,
 ) {
-  assertCan(authCtx, "hris.recruitment.manage:all");
+  if (!can(authCtx, "hris.recruitment.manage:all")) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
   const input = scheduleInterviewSchema.parse(rawInput);
 
   const scheduledDate = new Date(input.scheduledAt);
@@ -566,11 +607,12 @@ export async function scheduleInterviewService(
 
   const existing = await prisma.application.findUnique({
     where: { id: input.applicationId },
-    select: { id: true, stage: true, readAt: true },
+    select: { id: true, stage: true, readAt: true, assignedReviewerId: true },
   });
   if (!existing) {
     throw new Error("Lamaran tidak ditemukan.");
   }
+  assertCanOperateApplication(authCtx, existing.assignedReviewerId);
 
   const now = new Date();
   const created = await prisma.$transaction(async (tx) => {
@@ -724,4 +766,172 @@ export async function sendApplicationTemplateEmailService(
   });
 
   return emailRes;
+}
+
+export async function assignApplicationReviewerService(
+  authCtx: AuthContext,
+  actor: RecruitmentActorInfo,
+  rawInput: AssignApplicationReviewerInput,
+) {
+  assertCan(authCtx, "hris.recruitment.manage:all");
+  const input = assignApplicationReviewerSchema.parse(rawInput);
+
+  const [existing, reviewer] = await Promise.all([
+    prisma.application.findUnique({
+      where: { id: input.applicationId },
+      select: {
+        id: true,
+        stage: true,
+        readAt: true,
+        assignedReviewerId: true,
+      },
+    }),
+    input.reviewerId
+      ? prisma.employee.findFirst({
+          where: { id: input.reviewerId, deletedAt: null, status: "ACTIVE" },
+          select: { id: true, fullName: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (!existing) {
+    throw new Error("Lamaran tidak ditemukan.");
+  }
+  if (input.reviewerId && !reviewer) {
+    throw new Error("Atasan peninjau tidak ditemukan atau tidak aktif.");
+  }
+
+  const now = new Date();
+  const shouldMoveToScreening = Boolean(
+    input.moveToScreeningIfApplied && reviewer && existing.stage === "APPLIED",
+  );
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.application.update({
+      where: { id: existing.id },
+      data: {
+        assignedReviewerId: reviewer ? reviewer.id : null,
+        assignedReviewerAt: reviewer ? now : null,
+        ...(shouldMoveToScreening
+          ? {
+              stage: "SCREENING",
+              stageChangedAt: now,
+              readAt: existing.readAt ?? now,
+            }
+          : {}),
+      },
+    });
+
+    await writeAudit(
+      {
+        actorUserId: actor.userId,
+        actorEmail: actor.userEmail,
+        app: "hris",
+        action: "ASSIGN_APPLICATION_REVIEWER",
+        entityType: "Application",
+        entityId: existing.id,
+        before: {
+          assignedReviewerId: existing.assignedReviewerId,
+          stage: existing.stage,
+        },
+        after: {
+          assignedReviewerId: row.assignedReviewerId,
+          assignedReviewerName: reviewer?.fullName ?? null,
+          stage: row.stage,
+        },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+
+    return row;
+  });
+
+  return {
+    ...updated,
+    assignedReviewerName: reviewer?.fullName ?? null,
+  };
+}
+
+export async function bulkAssignApplicationReviewerService(
+  authCtx: AuthContext,
+  actor: RecruitmentActorInfo,
+  rawInput: BulkAssignApplicationReviewerInput,
+) {
+  assertCan(authCtx, "hris.recruitment.manage:all");
+  const input = bulkAssignApplicationReviewerSchema.parse(rawInput);
+
+  const [existingRows, reviewer] = await Promise.all([
+    prisma.application.findMany({
+      where: { id: { in: input.applicationIds } },
+      select: { id: true, stage: true, readAt: true, assignedReviewerId: true },
+    }),
+    input.reviewerId
+      ? prisma.employee.findFirst({
+          where: { id: input.reviewerId, deletedAt: null, status: "ACTIVE" },
+          select: { id: true, fullName: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  if (existingRows.length === 0) {
+    throw new Error("Tidak ada lamaran yang dipilih.");
+  }
+  if (input.reviewerId && !reviewer) {
+    throw new Error("Atasan peninjau tidak ditemukan atau tidak aktif.");
+  }
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    for (const row of existingRows) {
+      const shouldMoveToScreening = Boolean(
+        input.moveToScreeningIfApplied && reviewer && row.stage === "APPLIED",
+      );
+      const nextStage = shouldMoveToScreening ? "SCREENING" : row.stage;
+
+      await tx.application.update({
+        where: { id: row.id },
+        data: {
+          assignedReviewerId: reviewer ? reviewer.id : null,
+          assignedReviewerAt: reviewer ? now : null,
+          ...(shouldMoveToScreening
+            ? {
+                stage: "SCREENING",
+                stageChangedAt: now,
+                readAt: row.readAt ?? now,
+              }
+            : {}),
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.userEmail,
+          app: "hris",
+          action: "BULK_ASSIGN_APPLICATION_REVIEWER",
+          entityType: "Application",
+          entityId: row.id,
+          before: {
+            assignedReviewerId: row.assignedReviewerId,
+            stage: row.stage,
+          },
+          after: {
+            assignedReviewerId: reviewer?.id ?? null,
+            assignedReviewerName: reviewer?.fullName ?? null,
+            stage: nextStage,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    }
+  });
+
+  return {
+    updatedCount: existingRows.length,
+    assignedReviewerName: reviewer?.fullName ?? null,
+  };
 }
