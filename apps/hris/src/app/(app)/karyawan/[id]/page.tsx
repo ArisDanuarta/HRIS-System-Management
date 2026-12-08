@@ -682,6 +682,47 @@ export default async function EmployeeDetailPage({
                       )
                       .reduce((s, l) => s + l.amount, 0);
 
+                    const overrideCompIdSet = new Set(allowances.map((a) => a.componentId));
+                    const systemLineCodes = new Set([
+                      "BASE_SALARY",
+                      "WAGE_HOURLY",
+                      "PPH21",
+                      "TAX_REFUND",
+                      "EE_KES",
+                      "EE_JHT",
+                      "EE_JP",
+                    ]);
+                    const effectiveComponentRows = [
+                      ...simResult.lines
+                        .filter(
+                          (l) =>
+                            l.componentId &&
+                            !l.code?.startsWith("ER_") &&
+                            !systemLineCodes.has(l.code || ""),
+                        )
+                        .map((l) => ({
+                          key: l.componentId || l.code || l.label,
+                          name: l.label,
+                          code: l.code || "-",
+                          type: l.type,
+                          amount: l.amount,
+                          isOverride: Boolean(l.componentId && overrideCompIdSet.has(l.componentId)),
+                        })),
+                      ...allowances
+                        .filter((a) => Number(a.amount) === 0)
+                        .map((a) => ({
+                          key: a.id,
+                          name: a.name,
+                          code: a.code,
+                          type: a.type,
+                          amount: 0,
+                          isOverride: true,
+                        })),
+                    ];
+                    const defaultSourceLabel = activeGradeItem
+                      ? `Mengikuti Grade ${activeGradeItem.code}`
+                      : "Mengikuti Template";
+
                     return (
                       <div className="flex flex-col gap-4">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -698,7 +739,7 @@ export default async function EmployeeDetailPage({
                           <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col gap-1">
                             <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Total Tunjangan Aktif</span>
                             <span className="text-base font-bold font-mono text-emerald-700">+ {formatRupiah(totalAllowances)}</span>
-                            <span className="text-[10px] text-emerald-600">{allowances.length} komponen terdaftar</span>
+                            <span className="text-[10px] text-emerald-600">{effectiveComponentRows.length} komponen aktif</span>
                           </div>
                           <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 flex flex-col gap-1">
                             <span className="text-[10px] font-bold text-sky-700 uppercase tracking-wider">Penghasilan Tunai</span>
@@ -709,27 +750,37 @@ export default async function EmployeeDetailPage({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                           <div className="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-2">
                             <span className="font-bold text-[#102E50] text-xs pb-1.5 border-b border-slate-100 flex items-center justify-between">
-                              <span>Rincian Komponen Pegawai</span>
-                              <span className="text-[11px] font-normal text-slate-400">{allowances.length} item</span>
+                              <span>Rincian Komponen Aktif Pegawai</span>
+                              <span className="text-[11px] font-normal text-slate-400">{effectiveComponentRows.length} item</span>
                             </span>
-                            {allowances.length === 0 ? (
-                              <div className="py-3 text-center text-slate-400 italic">Tidak ada tunjangan atau potongan khusus</div>
+                            {effectiveComponentRows.length === 0 ? (
+                              <div className="py-3 text-center text-slate-400 italic">Tidak ada tunjangan atau potongan aktif</div>
                             ) : (
                               <div className="divide-y divide-slate-100">
-                                {allowances.map((item) => (
-                                  <div key={item.id} className="py-2 flex items-center justify-between">
-                                    <div>
-                                      <span className="font-semibold text-slate-800 block">{item.name}</span>
-                                      <span className="text-[10px] text-slate-400 font-mono">{item.code}</span>
+                                {effectiveComponentRows.map((item) => (
+                                  <div key={item.key} className="py-2 flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <span className="font-semibold text-slate-800 block truncate">{item.name}</span>
+                                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                        <span className="text-[10px] text-slate-400 font-mono">{item.code}</span>
+                                        <span
+                                          className={`text-[9.5px] font-semibold px-1.5 py-0.5 rounded border ${
+                                            item.isOverride
+                                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                                              : "bg-slate-100 text-slate-600 border-slate-200"
+                                          }`}
+                                        >
+                                          {item.isOverride ? "Penyesuaian Khusus" : defaultSourceLabel}
+                                        </span>
+                                      </div>
                                     </div>
                                     <span
-                                      className={`font-mono font-bold ${
+                                      className={`font-mono font-bold shrink-0 ${
                                         item.type === "DEDUCTION" ? "text-rose-700" : "text-emerald-700"
                                       }`}
                                     >
-                                      {item.valueType === "PERCENT"
-                                        ? `${item.amount}%`
-                                        : formatRupiah(item.amount)}
+                                      {item.type === "DEDUCTION" ? "- " : ""}
+                                      {formatRupiah(item.amount)}
                                     </span>
                                   </div>
                                 ))}
