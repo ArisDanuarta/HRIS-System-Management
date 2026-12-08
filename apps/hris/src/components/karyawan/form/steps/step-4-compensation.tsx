@@ -139,6 +139,30 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
   const baseSalaryNum =
     formData.wageType === "HOURLY" ? 0 : Number(formData.baseSalary) || 0;
 
+  const activeNonPinnedTemplates = useMemo(() => {
+    const overriddenIds = new Set(dynamicSalaryComponents.map((r) => r.componentId));
+    return nonPinnedAssignable
+      .filter((c) => !overriddenIds.has(c.id))
+      .map((c) => {
+        const gradeDefault = gradeDefaultByCompId.get(c.id) ?? null;
+        const templateAmount = resolveComponentTemplateAmount({
+          calcType: c.calcType,
+          defaultValue: c.defaultValue,
+          baseSalary: baseSalaryNum,
+          wageType: formData.wageType,
+          gradeDefault,
+        });
+        return { component: c, gradeDefault, templateAmount };
+      })
+      .filter((item) => item.templateAmount > 0);
+  }, [
+    nonPinnedAssignable,
+    dynamicSalaryComponents,
+    gradeDefaultByCompId,
+    baseSalaryNum,
+    formData.wageType,
+  ]);
+
   // Simulasi sinkron dengan engine kalkulasi slip gaji
   const preview = useMemo(
     () =>
@@ -428,6 +452,63 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                   </button>
                 </div>
               </div>
+
+              {activeNonPinnedTemplates.length > 0 && (
+                <div className="rounded-lg border border-sky-200/80 bg-sky-50/70 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#102E50]">
+                      Komponen Template Aktif Lainnya (Otomatis Berlaku)
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      Klik &ldquo;Sesuaikan&rdquo; untuk mengubah nominal atau menyetel Rp 0
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {activeNonPinnedTemplates.map(({ component, gradeDefault, templateAmount }) => (
+                      <div
+                        key={component.id}
+                        className="bg-white border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-800 truncate">
+                            {component.name}
+                          </div>
+                          <div className="text-[10.5px] text-slate-500 font-mono">
+                            {component.type === "DEDUCTION" ? "-" : "+"} {formatRupiah(templateAmount)}
+                            <span className="ml-1.5 font-sans text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                              Mengikuti Template
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            addDynamicSalaryComponentRow({
+                              componentId: component.id,
+                              valueType:
+                                gradeDefault?.valueType === "PERCENT" ||
+                                (!gradeDefault && component.calcType === "PERCENT_OF_BASE")
+                                  ? "PERCENT"
+                                  : "AMOUNT",
+                              amount: gradeDefault
+                                ? Number(gradeDefault.defaultAmount)
+                                : component.calcType === "PERCENT_OF_BASE"
+                                  ? component.defaultValue
+                                  : templateAmount,
+                              effectiveFrom: formData.contractStartDate || toDateString(new Date()),
+                              effectiveTo: "",
+                              note: "",
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-[#102E50] shrink-0 cursor-pointer"
+                        >
+                          Sesuaikan
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {extraRowEntries.length === 0 ? (
                 <p className="text-[11px] text-slate-400 italic py-1">
