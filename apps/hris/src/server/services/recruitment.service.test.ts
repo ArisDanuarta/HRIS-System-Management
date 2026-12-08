@@ -399,4 +399,64 @@ describe("recruitment.service (Tahap 4 — Seleksi Pelamar)", () => {
     });
     expect(okRes.stage).toBe("INTERVIEW");
   });
+
+  it("atasan peninjau dapat mengirim email undangan wawancara hanya untuk pelamar yang ditugaskan kepadanya", async () => {
+    const reviewerCtx: AuthContext = {
+      userId: "user-mgr",
+      employeeId: INTERVIEWER_UUID,
+      roles: ["manager"],
+      permissions: new Set(["hris.recruitment.review:assigned"]),
+    };
+
+    // Ditolak jika bukan template interview
+    await expect(
+      sendApplicationTemplateEmailService(reviewerCtx, ACTOR, {
+        applicationId: APP_UUID,
+        templateKey: "rejected",
+        subject: "Kabar lamaran",
+        body: "Halo Nadia, mohon maaf belum dapat melanjutkan.",
+      }),
+    ).rejects.toThrow(ForbiddenError);
+
+    // Ditolak jika lamaran ditugaskan ke atasan lain
+    mockAppFindUnique.mockResolvedValueOnce({
+      id: APP_UUID,
+      assignedReviewerId: "00000000-0000-4000-8000-000000000999",
+      jobOpening: { title: "Peneliti" },
+      candidate: {
+        id: "cand-1",
+        fullName: "Nadia",
+        email: "nadia@example.com",
+        doNotContact: false,
+      },
+    });
+    await expect(
+      sendApplicationTemplateEmailService(reviewerCtx, ACTOR, {
+        applicationId: APP_UUID,
+        templateKey: "interview",
+        subject: "Undangan Wawancara",
+        body: "Halo Nadia, kami mengundang Anda wawancara pada hari Senin.",
+      }),
+    ).rejects.toThrow(ForbiddenError);
+
+    // Berhasil jika template interview dan ditugaskan ke atasan ini
+    mockAppFindUnique.mockResolvedValueOnce({
+      id: APP_UUID,
+      assignedReviewerId: INTERVIEWER_UUID,
+      jobOpening: { title: "Peneliti" },
+      candidate: {
+        id: "cand-1",
+        fullName: "Nadia",
+        email: "nadia@example.com",
+        doNotContact: false,
+      },
+    });
+    const sent = await sendApplicationTemplateEmailService(reviewerCtx, ACTOR, {
+      applicationId: APP_UUID,
+      templateKey: "interview",
+      subject: "Undangan Wawancara",
+      body: "Halo Nadia, kami mengundang Anda wawancara pada hari Senin.",
+    });
+    expect(sent.success).toBe(true);
+  });
 });

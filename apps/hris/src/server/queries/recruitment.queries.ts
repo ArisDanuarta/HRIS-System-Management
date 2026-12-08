@@ -254,7 +254,9 @@ export async function getJobOpenings(
 export async function getRecruitmentSettings(
   authCtx: AuthContext,
 ): Promise<RecruitmentSettingsData> {
-  assertCan(authCtx, "hris.recruitment.read:all");
+  if (!can(authCtx, "hris.recruitment.read:all")) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
 
   const rows = await prisma.systemSetting.findMany({
     where: {

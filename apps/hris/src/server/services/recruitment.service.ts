@@ -670,8 +670,17 @@ export async function sendApplicationTemplateEmailService(
   actor: RecruitmentActorInfo,
   rawInput: SendApplicationEmailInput,
 ) {
-  assertCan(authCtx, "hris.recruitment.manage:all");
+  const isHrManager = can(authCtx, "hris.recruitment.manage:all");
+  if (!isHrManager) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
   const input = sendApplicationEmailSchema.parse(rawInput);
+
+  if (!isHrManager && input.templateKey !== "interview") {
+    throw new ForbiddenError(
+      "Atasan peninjau hanya dapat mengirim email undangan wawancara.",
+    );
+  }
 
   const app = await prisma.application.findUnique({
     where: { id: input.applicationId },
@@ -691,6 +700,8 @@ export async function sendApplicationTemplateEmailService(
   if (!app) {
     throw new Error("Lamaran tidak ditemukan.");
   }
+
+  assertCanOperateApplication(authCtx, app.assignedReviewerId);
 
   if (app.candidate.doNotContact) {
     throw new Error(

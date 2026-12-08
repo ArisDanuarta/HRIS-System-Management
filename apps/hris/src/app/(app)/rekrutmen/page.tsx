@@ -125,7 +125,7 @@ export default async function RekrutmenPage({ searchParams }: RekrutmenPageProps
           applicationsBySource: [],
         }),
     canReadAll ? getJobOpenings(authCtx, "WITH_ARCHIVED") : Promise.resolve([]),
-    canReadAll ? getRecruitmentSettings(authCtx) : Promise.resolve(null),
+    getRecruitmentSettings(authCtx),
     getApplicationsBoardData(authCtx, {}),
     getActiveInterviewerOptions(authCtx),
     canReadAll ? getOrgStructureData() : Promise.resolve([]),
