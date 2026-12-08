@@ -97,6 +97,7 @@ export function TataKelolaView({
   employeeBalances,
   defaultLeaveType,
   grades = [],
+  canManage,
 }: TataKelolaViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -215,7 +216,7 @@ export function TataKelolaView({
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-3xl leading-relaxed">
             Pusat pengaturan data pokok HR: struktur organisasi divisi, status kepegawaian, jam kerja
-            operasional, regulasi cuti tahunan, komponen gaji, serta rekening resmi penggajian.
+            operasional, regulasi cuti tahunan, serta tautan ke Pusat Payroll &amp; Pajak.
           </p>
         </div>
       </div>
@@ -278,16 +279,16 @@ export function TataKelolaView({
           className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200/90 hover:border-[#102E50]/40 shadow-2xs flex items-center gap-3 transition-colors"
         >
           <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
-            <Receipt className="w-5 h-5 text-purple-700" />
+            <Landmark className="w-5 h-5 text-purple-700" />
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
-              Pusat Payroll & Pajak
+              Pusat Payroll &amp; Pajak
             </span>
             <span className="text-sm sm:text-base font-bold text-slate-900 truncate block">
-              {salaryComponents.length} Komponen
+              {grades.length} Grade &amp; Pajak
             </span>
-            <span className="text-[11px] text-[#102E50] font-semibold truncate block" title={payrollSettings.senderBankName}>
+            <span className="text-[11px] text-[#102E50] font-semibold truncate block">
               Buka Pengaturan Terpadu →
             </span>
           </div>
