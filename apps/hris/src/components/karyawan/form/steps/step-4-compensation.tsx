@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ExternalLink,
 } from "lucide-react";
+import { CurrencyInput } from "@pspk/ui";
 import { useEmployeeForm } from "../employee-form.context";
 import { FormSection } from "../../components/FormSection";
 import { DocumentUploadCard } from "../../components/DocumentUploadCard";
@@ -298,13 +299,13 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                     <label htmlFor="hourlyRate" className="font-bold text-slate-700">
                       Tarif Upah Per Jam (Rp) <span className="text-[#A8281C]">*</span>
                     </label>
-                    <input
+                    <CurrencyInput
                       id="hourlyRate"
-                      type="number"
+                      showPrefix
                       value={formData.hourlyRate}
-                      onChange={(e) => updateField("hourlyRate", e.target.value)}
-                      placeholder="30000"
-                      className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                      onValueChange={(digits) => updateField("hourlyRate", digits)}
+                      placeholder="30.000"
+                      className="w-full h-10 pr-3 rounded-lg border border-slate-200 bg-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
@@ -326,14 +327,13 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                   <label htmlFor="baseSalary" className="font-bold text-slate-700">
                     Gaji Pokok Bulanan (Rp) <span className="text-[#A8281C]">*</span>
                   </label>
-                  <input
+                  <CurrencyInput
                     id="baseSalary"
-                    type="number"
-                    min={0}
+                    showPrefix
                     value={formData.baseSalary}
-                    onChange={(e) => updateField("baseSalary", e.target.value)}
-                    placeholder="8000000"
-                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                    onValueChange={(digits) => updateField("baseSalary", digits)}
+                    placeholder="8.000.000"
+                    className="w-full h-10 pr-3 rounded-lg border border-slate-200 bg-white font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
                   />
                 </div>
               )}
@@ -387,12 +387,10 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                       </div>
                     ) : (
                       <>
-                        <input
+                        <CurrencyInput
                           id={`comp-${comp.id}`}
-                          type="number"
-                          min={0}
                           value={firstRow?.amount ?? ""}
-                          onChange={(e) => setPinnedComponentAmount(comp.id, e.target.value)}
+                          onValueChange={(digits) => setPinnedComponentAmount(comp.id, digits)}
                           placeholder={
                             templateAmount > 0
                               ? `${templateLabel}: ${formatRupiah(templateAmount)}${
@@ -565,19 +563,34 @@ export function Step4Compensation({ section = "all" }: Step4CompensationProps) {
                           </select>
                         </div>
                         <div className="sm:col-span-2">
-                          <input
-                            type="number"
-                            min={0}
-                            aria-label="Nominal atau persen komponen"
-                            value={row.amount}
-                            onChange={(e) =>
-                              updateDynamicSalaryComponentRow(index, {
-                                amount: e.target.value === "" ? "" : Number(e.target.value),
-                              })
-                            }
-                            placeholder={row.valueType === "PERCENT" ? "Persen" : "Nominal Rp"}
-                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 font-mono"
-                          />
+                          {row.valueType === "PERCENT" ? (
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              aria-label="Persentase komponen"
+                              value={row.amount}
+                              onChange={(e) =>
+                                updateDynamicSalaryComponentRow(index, {
+                                  amount: e.target.value === "" ? "" : Number(e.target.value),
+                                })
+                              }
+                              placeholder="Persen"
+                              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 font-mono"
+                            />
+                          ) : (
+                            <CurrencyInput
+                              aria-label="Nominal komponen"
+                              value={row.amount}
+                              onValueChange={(digits) =>
+                                updateDynamicSalaryComponentRow(index, {
+                                  amount: digits === "" ? "" : Number(digits),
+                                })
+                              }
+                              placeholder="Nominal Rp"
+                              className="w-full h-9 px-2.5 rounded-lg border border-slate-200 font-mono"
+                            />
+                          )}
                         </div>
                         <div className="sm:col-span-2">
                           <input

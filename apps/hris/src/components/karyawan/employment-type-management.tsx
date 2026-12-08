@@ -13,6 +13,7 @@ import {
   Loader2,
   Clock,
 } from "lucide-react";
+import { CurrencyInput } from "@pspk/ui";
 import { formatRupiah } from "@pspk/shared";
 import {
   createEmploymentTypeAction,
@@ -656,16 +657,13 @@ export function EmploymentTypeManagement({ initialTypes }: EmploymentTypeManagem
                     Tarif Acuan Per Jam Bawaan (Rp) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
-                    <input
-                      type="number"
+                    <CurrencyInput
                       required
-                      min="1000"
-                      step="1000"
                       value={modalState.defaultHourlyRate}
-                      onChange={(e) =>
-                        setModalState((prev) => ({ ...prev, defaultHourlyRate: e.target.value }))
+                      onValueChange={(digits) =>
+                        setModalState((prev) => ({ ...prev, defaultHourlyRate: digits }))
                       }
-                      placeholder="30000"
+                      placeholder="30.000"
                       className="w-full pl-3 pr-12 py-2 text-xs font-mono border border-amber-300 bg-white rounded-lg focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-amber-700 font-medium">

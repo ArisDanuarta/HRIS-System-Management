@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { X, Briefcase, Upload, Loader2, AlertCircle, ArrowRight } from "lucide-react";
 import { transferEmployeePositionAction } from "@/server/actions/organization.actions";
 import { toDateString } from "@pspk/shared";
+import { CurrencyInput } from "@pspk/ui";
 import { DEPT_TYPE_LABEL, DepartmentType } from "@/server/schemas/organization.schema";
 
 interface TransferPositionModalProps {
@@ -463,14 +464,12 @@ export function TransferPositionModal({
                   <label className="block font-semibold text-slate-700 mb-1">
                     Penyesuaian Gaji Pokok (Opsional)
                   </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1000"
+                  <CurrencyInput
+                    showPrefix
                     value={newBaseSalary}
-                    onChange={(e) => setNewBaseSalary(e.target.value)}
-                    placeholder="Contoh: 8500000"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]"
+                    onValueChange={setNewBaseSalary}
+                    placeholder="Contoh: 8.500.000"
+                    className="w-full pr-3 py-2 bg-white border border-slate-200 rounded-lg font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]"
                   />
                   <span className="text-[10px] text-slate-400 mt-0.5 block">
                     Isi jika ada kenaikan/penyesuaian kompensasi
@@ -484,14 +483,12 @@ export function TransferPositionModal({
                 <label className="block font-semibold text-slate-700 mb-1">
                   Penyesuaian Gaji Pokok (Opsional)
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1000"
+                <CurrencyInput
+                  showPrefix
                   value={newBaseSalary}
-                  onChange={(e) => setNewBaseSalary(e.target.value)}
-                  placeholder="Contoh: 8500000"
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]"
+                  onValueChange={setNewBaseSalary}
+                  placeholder="Contoh: 8.500.000"
+                  className="w-full pr-3 py-2 bg-white border border-slate-200 rounded-lg font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#102E50]"
                 />
               </div>
             )}

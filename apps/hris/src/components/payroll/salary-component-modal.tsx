@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import { RefreshCw, AlertCircle, CheckCircle2, Sliders } from "lucide-react";
+import { CurrencyInput } from "@pspk/ui";
 import { createOrUpdateSalaryComponentAction } from "@/server/actions/payroll.actions";
 
 export interface SalaryComponentItem {
@@ -250,13 +251,23 @@ function SalaryComponentForm({
                 ? "Persentase Bawaan (%)"
                 : "Nilai Bawaan (Rp)"}
             </label>
-            <input
-              type="number"
-              step={calcType === "PERCENT_OF_BASE" ? "0.1" : "1"}
-              value={defaultValue}
-              onChange={(e) => setDefaultValue(e.target.value)}
-              className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 font-mono focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
-            />
+            {calcType === "PERCENT_OF_BASE" ? (
+              <input
+                type="number"
+                step="0.1"
+                value={defaultValue}
+                onChange={(e) => setDefaultValue(e.target.value)}
+                className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 font-mono focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+              />
+            ) : (
+              <CurrencyInput
+                showPrefix
+                value={defaultValue}
+                onValueChange={setDefaultValue}
+                placeholder="0"
+                className="w-full text-xs border border-slate-200 rounded-lg pr-3 py-2 font-mono focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+              />
+            )}
           </div>
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">

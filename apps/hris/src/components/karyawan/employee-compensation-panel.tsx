@@ -3,6 +3,7 @@
 import React, { useState, useTransition } from "react";
 import { Plus, Trash2, Award, Calendar, AlertCircle, CheckCircle2 } from "lucide-react";
 import { formatRupiah } from "@pspk/shared";
+import { CurrencyInput } from "@pspk/ui";
 import { GradeItem } from "@/server/queries/grade.queries";
 import {
   upsertEmployeeSalaryComponentAction,
@@ -218,14 +219,25 @@ export function EmployeeCompensationPanel({
             <option value="AMOUNT">Nominal (Rp)</option>
             <option value="PERCENT">Persen (%)</option>
           </select>
-          <input
-            type="number"
-            required
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder={valueType === "PERCENT" ? "Persen" : "Nominal Rp"}
-            className="border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono"
-          />
+          {valueType === "PERCENT" ? (
+            <input
+              type="number"
+              required
+              step="any"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Persen"
+              className="border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono"
+            />
+          ) : (
+            <CurrencyInput
+              required
+              value={amount}
+              onValueChange={setAmount}
+              placeholder="Nominal Rp"
+              className="border border-slate-200 rounded-lg px-2.5 py-1.5 font-mono"
+            />
+          )}
           <input
             type="date"
             required

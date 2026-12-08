@@ -5,6 +5,7 @@ import { X, Plus, Loader2, AlertCircle } from "lucide-react";
 import { useEmployeeForm } from "./employee-form.context";
 import { createEmploymentTypeAction } from "@/server/actions/employment-type.actions";
 import { EmploymentType } from "@pspk/db";
+import { CurrencyInput } from "@pspk/ui";
 
 export function QuickCreateEmploymentTypeModal() {
   const {
@@ -192,11 +193,12 @@ export function QuickCreateEmploymentTypeModal() {
           {form.wageType === "HOURLY" && (
             <div className="flex flex-col gap-1.5">
               <label className="font-bold text-slate-700">Tarif Default Per Jam (Rp)</label>
-              <input
-                type="number"
+              <CurrencyInput
+                showPrefix
                 value={form.defaultHourlyRate}
-                onChange={(e) => setForm({ ...form, defaultHourlyRate: e.target.value })}
-                className="h-10 px-3 rounded-lg border border-slate-200 font-mono"
+                onValueChange={(digits) => setForm({ ...form, defaultHourlyRate: digits })}
+                placeholder="30.000"
+                className="w-full h-10 pr-3 rounded-lg border border-slate-200 font-mono"
               />
             </div>
           )}
