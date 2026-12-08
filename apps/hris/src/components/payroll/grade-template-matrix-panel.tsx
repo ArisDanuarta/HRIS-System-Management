@@ -18,6 +18,12 @@ interface DraftCellState {
   amountStr: string;
 }
 
+function formatThousandsId(rawDigits: string): string {
+  const digits = rawDigits.replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
 function buildInitialDrafts(
   grades: GradeMatrixColumn[],
   rows: GradeMatrixRow[],
@@ -174,7 +180,7 @@ export function GradeTemplateMatrixPanel({
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
             Atur nominal bawaan tiap variabel gaji untuk setiap Grade (P1–P5) dalam satu tabel.
-            Kosongkan sel jika ingin mengikuti nilai cadangan global komponen.
+            Kosongkan jika tidak ada standar nominal untuk Grade ini (akan diisi manual per pegawai).
           </p>
         </div>
 
@@ -313,17 +319,32 @@ export function GradeTemplateMatrixPanel({
                     <td key={g.id} className="py-2.5 px-3 align-top">
                       <div className="flex items-center gap-1">
                         <input
-                          type="number"
-                          min={0}
+                          type="text"
+                          inputMode={cell.valueType === "PERCENT" ? "decimal" : "numeric"}
                           disabled={!canManagePayroll || isPending}
                           aria-label={`${row.name} untuk Grade ${g.code}`}
-                          value={cell.amountStr}
-                          onChange={(e) =>
-                            updateCell(row.componentId, g.id, { amountStr: e.target.value })
+                          value={
+                            cell.valueType === "PERCENT"
+                              ? cell.amountStr
+                              : formatThousandsId(cell.amountStr)
                           }
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (cell.valueType === "PERCENT") {
+                              const cleaned = raw
+                                .replace(/[^0-9.]/g, "")
+                                .replace(/(\..*)\./g, "$1");
+                              updateCell(row.componentId, g.id, { amountStr: cleaned });
+                            } else {
+                              const digitsOnly = raw.replace(/\D/g, "");
+                              updateCell(row.componentId, g.id, { amountStr: digitsOnly });
+                            }
+                          }}
                           placeholder={
                             row.defaultValue > 0
-                              ? `Global: ${row.defaultValue}`
+                              ? row.calcType === "PERCENT_OF_BASE"
+                                ? `Global: ${row.defaultValue}%`
+                                : `Global: ${formatThousandsId(String(Math.round(row.defaultValue)))}`
                               : "Kosong"
                           }
                           className={`w-full h-8 px-2 rounded-lg border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 disabled:bg-slate-100 ${
