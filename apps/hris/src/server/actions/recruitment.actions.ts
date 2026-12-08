@@ -17,6 +17,8 @@ import {
   updateApplicationNotesService,
   scheduleInterviewService,
   sendApplicationTemplateEmailService,
+  assignApplicationReviewerService,
+  bulkAssignApplicationReviewerService,
   RecruitmentActorInfo,
 } from "../services/recruitment.service";
 import {
@@ -33,6 +35,8 @@ import {
   UpdateApplicationNotesInput,
   ScheduleInterviewInput,
   SendApplicationEmailInput,
+  AssignApplicationReviewerInput,
+  BulkAssignApplicationReviewerInput,
 } from "../schemas/recruitment.schema";
 
 async function requireRecruitmentActor(): Promise<{
@@ -237,6 +241,36 @@ export async function sendApplicationEmailAction(input: SendApplicationEmailInpu
     return {
       ok: false as const,
       error: err instanceof Error ? err.message : "Email gagal diproses.",
+    };
+  }
+}
+
+export async function assignApplicationReviewerAction(input: AssignApplicationReviewerInput) {
+  try {
+    const { authCtx, actor } = await requireRecruitmentActor();
+    const res = await assignApplicationReviewerService(authCtx, actor, input);
+    revalidatePath("/rekrutmen");
+    return { ok: true as const, data: res };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Penugasan atasan peninjau gagal disimpan.",
+    };
+  }
+}
+
+export async function bulkAssignApplicationReviewerAction(
+  input: BulkAssignApplicationReviewerInput,
+) {
+  try {
+    const { authCtx, actor } = await requireRecruitmentActor();
+    const res = await bulkAssignApplicationReviewerService(authCtx, actor, input);
+    revalidatePath("/rekrutmen");
+    return { ok: true as const, data: res };
+  } catch (err: unknown) {
+    return {
+      ok: false as const,
+      error: err instanceof Error ? err.message : "Penugasan massal atasan gagal disimpan.",
     };
   }
 }
