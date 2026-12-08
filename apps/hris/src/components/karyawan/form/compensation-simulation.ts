@@ -106,7 +106,13 @@ export function buildFormCompensationPreview(params: {
   }));
 
   const empComponents = params.dynamicSalaryComponents
-    .filter((row) => row.componentId && Number(row.amount) > 0)
+    .filter(
+      (row) =>
+        row.componentId &&
+        row.amount !== "" &&
+        Number.isFinite(Number(row.amount)) &&
+        Number(row.amount) >= 0,
+    )
     .map((row) => ({
       componentId: row.componentId,
       valueType: row.valueType,

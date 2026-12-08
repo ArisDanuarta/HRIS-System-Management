@@ -92,7 +92,11 @@ export function Step5ReviewConfirm() {
 
   const compNameById = new Map(masterSalaryComponents.map((c) => [c.id, c]));
   const activeExtraComps = dynamicSalaryComponents.filter(
-    (r) => r.componentId && Number(r.amount) > 0,
+    (r) =>
+      r.componentId &&
+      r.amount !== "" &&
+      Number.isFinite(Number(r.amount)) &&
+      Number(r.amount) >= 0,
   );
 
   // Documents checklist across all 4 domains

@@ -63,7 +63,10 @@ async function syncEmployeeSalaryComponentsInTx(
     const allowedCompIds = new Set(masterComps.map((c) => c.id));
 
     const activeItems = dynamicSalaryComponents.filter(
-      (item) => allowedCompIds.has(item.componentId) && Number(item.amount) > 0,
+      (item) =>
+        allowedCompIds.has(item.componentId) &&
+        Number.isFinite(Number(item.amount)) &&
+        Number(item.amount) >= 0,
     );
 
     if (!isUpdate) {

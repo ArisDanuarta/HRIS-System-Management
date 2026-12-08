@@ -309,4 +309,51 @@ describe("Sinkronisasi Komponen Gaji Dinamis & Grade pada createEmployee / updat
       where: { id: "esc-old" },
     });
   });
+
+  it("updateEmployee mempertahankan override nominal 0 (tidak menghapus baris penyesuaian khusus)", async () => {
+    mockEmpFindUnique.mockResolvedValue({
+      id: "emp-1",
+      deletedAt: null,
+      workEmail: "andi@pspk.id",
+      employeeNo: "PSPK-2026-101",
+      fullName: "Andi Pratama",
+      currentDepartmentId: "dept-1",
+      currentPositionId: "pos-1",
+      managerId: null,
+      gradeOverrideId: "grade-1",
+      status: "ACTIVE",
+      contracts: [{ id: "ctr-1", startDate: new Date("2026-01-01"), status: "ACTIVE" }],
+    });
+    mockEmpSalaryCompFindMany.mockResolvedValue([
+      { id: "esc-zero", componentId: "comp-daily" },
+    ]);
+
+    const parsed = updateEmployeeSchema.parse(
+      buildCreatePayload({
+        id: "emp-1",
+        syncSalaryComponents: true,
+        dynamicSalaryComponents: [
+          {
+            id: "esc-zero",
+            componentId: "comp-daily",
+            valueType: "AMOUNT",
+            amount: 0,
+            effectiveFrom: "2026-12-01",
+            effectiveTo: null,
+            note: "Dikecualikan dari template",
+          },
+        ],
+      }),
+    );
+    await updateEmployee(parsed, ACTOR);
+
+    expect(mockEmpSalaryCompUpdate).toHaveBeenCalledWith({
+      where: { id: "esc-zero" },
+      data: expect.objectContaining({
+        amount: 0,
+        note: "Dikecualikan dari template",
+      }),
+    });
+    expect(mockEmpSalaryCompDelete).not.toHaveBeenCalled();
+  });
 });

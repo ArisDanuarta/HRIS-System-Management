@@ -1205,7 +1205,13 @@ export function EmployeeFormProvider({
         allowanceOther: Number(formData.allowanceOther) || 0,
         allowanceOtherNote: formData.allowanceOtherNote?.trim() || undefined,
         dynamicSalaryComponents: dynamicSalaryComponents
-          .filter((row) => row.componentId && Number(row.amount) > 0)
+          .filter(
+            (row) =>
+              row.componentId &&
+              row.amount !== "" &&
+              Number.isFinite(Number(row.amount)) &&
+              Number(row.amount) >= 0,
+          )
           .map((row) => ({
             ...(row.id ? { id: row.id } : {}),
             componentId: row.componentId,
@@ -1553,7 +1559,13 @@ export function EmployeeFormProvider({
         allowanceOther: Number(formData.allowanceOther) || 0,
         allowanceOtherNote: formData.allowanceOtherNote?.trim() || undefined,
         dynamicSalaryComponents: dynamicSalaryComponents
-          .filter((row) => row.componentId && Number(row.amount) > 0)
+          .filter(
+            (row) =>
+              row.componentId &&
+              row.amount !== "" &&
+              Number.isFinite(Number(row.amount)) &&
+              Number(row.amount) >= 0,
+          )
           .map((row) => ({
             ...(row.id ? { id: row.id } : {}),
             componentId: row.componentId,

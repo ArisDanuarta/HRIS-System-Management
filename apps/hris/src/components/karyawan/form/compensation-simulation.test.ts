@@ -233,4 +233,40 @@ describe("compensation-simulation (sinkron dengan engine slip gaji)", () => {
     expect(res.allowancesAndExtras).toBe(1500000);
     expect(res.cashEarnings).toBe(9500000);
   });
+
+  it("mempertahankan override nominal 0 agar menonaktifkan nilai bawaan template pada simulasi", () => {
+    const res = buildFormCompensationPreview({
+      year: 2026,
+      month: 10,
+      wageType: "MONTHLY",
+      baseSalary: 8000000,
+      hourlyRate: 0,
+      appliesBpjs: true,
+      ptkpStatus: "TK_0",
+      taxMethod: "GROSS",
+      dynamicSalaryComponents: [
+        {
+          componentId: "pos",
+          valueType: "AMOUNT",
+          amount: 0,
+          effectiveFrom: "2026-10-01",
+          effectiveTo: "",
+          note: "Dikecualikan dari tunjangan jabatan",
+        },
+      ],
+      masterSalaryComponents: MASTER_COMPONENTS,
+      statutoryRates: STATUTORY_RATES,
+      jkkRiskClass: "VERY_LOW",
+      gradeDefaults: [
+        {
+          componentId: "pos",
+          valueType: "AMOUNT",
+          defaultAmount: 1500000,
+        },
+      ],
+    });
+
+    expect(res.allowancesAndExtras).toBe(0);
+    expect(res.cashEarnings).toBe(8000000);
+  });
 });
