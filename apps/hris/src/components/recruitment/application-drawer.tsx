@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useState, useTransition } from "react";
+import React, { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   X,
@@ -132,6 +132,7 @@ export function ApplicationDrawer({
     useState<TalentEmailReplyMode>("ORGANIZATION_HR");
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
+  const emailSectionRef = useRef<HTMLElement | null>(null);
 
   const loadDetail = async (id: string) => {
     setLoading(true);
@@ -190,17 +191,18 @@ export function ApplicationDrawer({
     key: "received" | "interview" | "rejected" | "outreach" | "custom",
     app: ApplicationDetailData,
     modeOverride?: TalentEmailReplyMode,
+    interviewOverride?: ApplicationDetailData["interviews"][number] | null,
   ) => {
     setEmailTemplateKey(key);
     if (key === "custom") return;
     const activeMode = modeOverride ?? emailReplyToMode;
-    const latestInterview = app.interviews[0];
+    const targetInterview = interviewOverride ?? app.interviews[0];
     const tpl = emailTemplates[key];
     const vars = {
       nama: app.candidate.fullName,
       posisi: app.jobOpening.title,
-      tanggal: latestInterview ? formatDateTimeId(latestInterview.scheduledAt) : undefined,
-      lokasi: latestInterview?.notes || undefined,
+      tanggal: targetInterview ? formatDateTimeId(targetInterview.scheduledAt) : undefined,
+      lokasi: targetInterview?.notes || undefined,
       kontak:
         activeMode === "SENDER_PERSONAL" && currentUserEmail
           ? currentUserEmail
@@ -212,6 +214,15 @@ export function ApplicationDrawer({
     };
     setEmailSubject(interpolateRecruitmentTemplate(tpl.subject, vars));
     setEmailBody(interpolateRecruitmentTemplate(tpl.body, vars));
+  };
+
+  const handleOpenInterviewEmail = (iv: ApplicationDetailData["interviews"][number]) => {
+    if (!detail || detail.candidate.doNotContact) return;
+    applyEmailTemplate("interview", detail, undefined, iv);
+    setShowEmailForm(true);
+    requestAnimationFrame(() => {
+      emailSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
   };
 
   const canOperateSelection =
@@ -699,8 +710,8 @@ export function ApplicationDrawer({
               </section>
 
               {/* Kirim Email dari Template */}
-              {canManage && (
-                <section className="space-y-2.5">
+              {canOperateSelection && (
+                <section ref={emailSectionRef} className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                       Komunikasi Email
@@ -734,11 +745,13 @@ export function ApplicationDrawer({
                     >
                       <div className="flex flex-wrap gap-1.5">
                         {(
-                          [
-                            { key: "received", label: "Konfirmasi Masuk" },
-                            { key: "interview", label: "Undangan Wawancara" },
-                            { key: "rejected", label: "Tidak Lanjut" },
-                          ] as const
+                          canManage
+                            ? ([
+                                { key: "received", label: "Konfirmasi Masuk" },
+                                { key: "interview", label: "Undangan Wawancara" },
+                                { key: "rejected", label: "Tidak Lanjut" },
+                              ] as const)
+                            : ([{ key: "interview", label: "Undangan Wawancara" }] as const)
                         ).map((opt) => (
                           <button
                             key={opt.key}
@@ -934,15 +947,27 @@ export function ApplicationDrawer({
                         key={iv.id}
                         className="rounded-xl border border-slate-200 p-3 text-xs space-y-1"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="font-bold text-[#102E50]">
                             {formatDateTimeId(iv.scheduledAt)}
                           </span>
-                          {iv.score !== null && (
-                            <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 font-bold text-[10px]">
-                              Skor: {iv.score}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {iv.score !== null && (
+                              <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 font-bold text-[10px]">
+                                Skor: {iv.score}
+                              </span>
+                            )}
+                            {canOperateSelection && !detail.candidate.doNotContact && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenInterviewEmail(iv)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-[#102E50] cursor-pointer"
+                              >
+                                <Mail className="w-3 h-3" />
+                                <span>Kirim Email Undangan</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <p className="text-slate-600">Pewawancara: {iv.interviewerName}</p>
                         {iv.notes && <p className="text-slate-700 pt-0.5">{iv.notes}</p>}
