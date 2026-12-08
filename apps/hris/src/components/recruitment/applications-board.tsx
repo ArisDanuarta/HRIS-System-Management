@@ -817,6 +817,11 @@ export function ApplicationsBoard({
                               Arsip
                             </span>
                           )}
+                          {app.assignedReviewerName && (
+                            <p className="text-[10.5px] text-slate-500 mt-0.5">
+                              Atasan: <span className="font-semibold text-[#102E50]">{app.assignedReviewerName}</span>
+                            </p>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           <span
@@ -918,7 +923,7 @@ export function ApplicationsBoard({
                     >
                       Buka Detail
                     </button>
-                    {canManage && (
+                    {canOperateBoard && (
                       <select
                         value={app.stage}
                         onChange={(e) => handleSingleStageMove(app, e.target.value)}

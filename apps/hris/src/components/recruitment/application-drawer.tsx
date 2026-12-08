@@ -41,16 +41,19 @@ import {
   updateApplicationNotesAction,
   scheduleInterviewAction,
   sendApplicationEmailAction,
+  assignApplicationReviewerAction,
 } from "@/server/actions/recruitment.actions";
 import { RECRUITMENT_COPY } from "./copy";
 
 interface ApplicationDrawerProps {
   applicationId: string;
   canManage: boolean;
+  canReviewAssigned: boolean;
   canCreateEmployee: boolean;
   canAccessTalentPool: boolean;
   emailTemplates: RecruitmentEmailTemplates;
   contactEmail: string;
+  currentEmployeeId?: string | null;
   currentUserEmail?: string;
   currentUserName?: string;
   interviewerOptions: InterviewerOption[];
@@ -76,10 +79,12 @@ function formatDateTimeId(dateInput: Date | string | null): string {
 export function ApplicationDrawer({
   applicationId,
   canManage,
+  canReviewAssigned,
   canCreateEmployee,
   canAccessTalentPool,
   emailTemplates,
   contactEmail,
+  currentEmployeeId = null,
   currentUserEmail = "",
   currentUserName = "",
   interviewerOptions,
@@ -107,6 +112,9 @@ export function ApplicationDrawer({
 
   // Internal Notes
   const [notesDraft, setNotesDraft] = useState("");
+
+  // Assigned Reviewer (Atasan Peninjau / Penguji)
+  const [reviewerDraftId, setReviewerDraftId] = useState("");
 
   // Interview scheduling
   const [showInterviewForm, setShowInterviewForm] = useState(false);
@@ -136,6 +144,10 @@ export function ApplicationDrawer({
     }
     setDetail(res.data);
     setNotesDraft(res.data.internalNotes || "");
+    setReviewerDraftId(res.data.assignedReviewer?.id || "");
+    if (res.data.assignedReviewer?.id) {
+      setInterviewerId(res.data.assignedReviewer.id);
+    }
     setLoading(false);
   };
 
@@ -148,6 +160,10 @@ export function ApplicationDrawer({
       } else {
         setDetail(res.data);
         setNotesDraft(res.data.internalNotes || "");
+        setReviewerDraftId(res.data.assignedReviewer?.id || "");
+        if (res.data.assignedReviewer?.id) {
+          setInterviewerId(res.data.assignedReviewer.id);
+        }
         onMarkedRead?.(applicationId);
       }
       setLoading(false);
@@ -196,6 +212,34 @@ export function ApplicationDrawer({
     };
     setEmailSubject(interpolateRecruitmentTemplate(tpl.subject, vars));
     setEmailBody(interpolateRecruitmentTemplate(tpl.body, vars));
+  };
+
+  const canOperateSelection =
+    canManage ||
+    (canReviewAssigned &&
+      Boolean(currentEmployeeId && detail?.assignedReviewer?.id === currentEmployeeId));
+
+  const handleAssignReviewer = () => {
+    if (!detail) return;
+    startTransition(async () => {
+      const res = await assignApplicationReviewerAction({
+        applicationId: detail.id,
+        reviewerId: reviewerDraftId || null,
+        moveToScreeningIfApplied: true,
+      });
+      if (!res.ok) {
+        onNotify("error", res.error);
+        return;
+      }
+      onNotify(
+        "success",
+        res.data.assignedReviewerName
+          ? `Pelamar ditugaskan kepada ${res.data.assignedReviewerName}.`
+          : "Penugasan atasan peninjau dilepas.",
+      );
+      await loadDetail(detail.id);
+      onUpdated();
+    });
   };
 
   const handleStageSelect = (nextStage: string) => {
@@ -399,7 +443,7 @@ export function ApplicationDrawer({
                   </div>
                 </div>
 
-                {canManage && (
+                {canOperateSelection && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {APPLICATION_BOARD_STAGES.map((st) => (
                       <button
@@ -418,6 +462,61 @@ export function ApplicationDrawer({
                     ))}
                   </div>
                 )}
+
+                {/* Penugasan Atasan Peninjau / Penguji */}
+                <div className="pt-2 border-t border-slate-200/80 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-[#102E50]">
+                      Atasan Peninjau / Penguji
+                    </span>
+                    {detail.assignedReviewer && (
+                      <span className="text-slate-500">
+                        Aktif:{" "}
+                        <strong className="text-[#102E50]">
+                          {detail.assignedReviewer.fullName}
+                        </strong>
+                        {detail.assignedReviewer.positionTitle
+                          ? ` (${detail.assignedReviewer.positionTitle})`
+                          : ""}
+                      </span>
+                    )}
+                  </div>
+                  {canManage ? (
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select
+                        aria-label="Pilih atasan peninjau"
+                        value={reviewerDraftId}
+                        onChange={(e) => setReviewerDraftId(e.target.value)}
+                        className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                      >
+                        <option value="">— Belum ditugaskan ke atasan —</option>
+                        {interviewerOptions.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.fullName}
+                            {opt.positionTitle ? ` — ${opt.positionTitle}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={
+                          isPending ||
+                          reviewerDraftId === (detail.assignedReviewer?.id || "")
+                        }
+                        onClick={handleAssignReviewer}
+                        className="px-3 py-1.5 rounded-lg bg-[#102E50] text-white text-xs font-semibold hover:bg-[#0c233d] cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        Tugaskan Atasan
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-600">
+                      {detail.assignedReviewer
+                        ? `Anda ditugaskan untuk meninjau & menguji pelamar ini (${detail.assignedReviewer.fullName}).`
+                        : "Belum ada atasan peninjau yang ditugaskan."}
+                    </p>
+                  )}
+                </div>
 
                 {pendingRejectStage && (
                   <form
@@ -719,7 +818,7 @@ export function ApplicationDrawer({
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Jadwal Wawancara ({detail.interviews.length})
                   </h3>
-                  {canManage && interviewerOptions.length > 0 && (
+                  {canOperateSelection && interviewerOptions.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setShowInterviewForm(!showInterviewForm)}
@@ -860,13 +959,13 @@ export function ApplicationDrawer({
                 </h3>
                 <textarea
                   rows={3}
-                  disabled={!canManage}
+                  disabled={!canOperateSelection}
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder={RECRUITMENT_COPY.applicants.notesPlaceholder}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                 />
-                {canManage && (
+                {canOperateSelection && (
                   <div className="flex justify-end">
                     <button
                       type="button"
