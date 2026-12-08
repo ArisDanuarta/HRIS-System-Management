@@ -918,7 +918,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
 
             <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
               {/* Mobile Card View (< sm) */}
-              <div className="sm:hidden divide-y divide-slate-100">
+              <div className="md:hidden divide-y divide-slate-100">
                 {filteredPayslips.length === 0 ? (
                   <div className="py-12 px-4 text-center">
                     <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
@@ -1077,7 +1077,7 @@ export function PayrollDetailView({ period }: PayrollDetailViewProps) {
           </div>
 
           {/* Desktop Table View (>= sm) */}
-          <div className="hidden sm:block w-full min-w-0 max-w-full overflow-x-auto [overscroll-behavior-x:contain]">
+          <div className="hidden md:block w-full min-w-0 max-w-full overflow-x-auto [overscroll-behavior-x:contain]">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">

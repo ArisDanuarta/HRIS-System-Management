@@ -262,7 +262,7 @@ export function LeaveApprovalView({
       {/* Requests Table & Mobile Cards */}
       <div className="bg-white rounded-xl border border-[#dee9fc] shadow-xs overflow-hidden">
         {/* Mobile Cards View (< sm) */}
-        <div className="sm:hidden divide-y divide-slate-100">
+        <div className="md:hidden divide-y divide-slate-100">
           {filteredRequests.length === 0 ? (
             <div className="py-12 text-center text-slate-500 text-xs px-4">
               Tidak ada permohonan cuti pada kategori ini.
@@ -410,7 +410,7 @@ export function LeaveApprovalView({
         </div>
 
         {/* Desktop Table View (>= sm) */}
-        <div className="hidden sm:block w-full min-w-0 max-w-full overflow-x-auto [overscroll-behavior-x:contain]">
+        <div className="hidden md:block w-full min-w-0 max-w-full overflow-x-auto [overscroll-behavior-x:contain]">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-[#eff4ff]/60 border-b border-[#dee9fc] text-[#5b6675] uppercase tracking-wider font-semibold">

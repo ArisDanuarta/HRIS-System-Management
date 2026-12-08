@@ -815,7 +815,7 @@ export function AttendanceRekapView({
           /* View Mode 2: Clean Summary Table with Mobile Cards */
           <>
             {/* Mobile Card View (< sm) */}
-            <div className="sm:hidden divide-y divide-slate-100">
+            <div className="md:hidden divide-y divide-slate-100">
               {employees.length === 0 ? (
                 <div className="py-12 px-4 text-center text-slate-500 text-xs">
                   Tidak ada data pegawai yang sesuai dengan filter pencarian.
@@ -906,7 +906,7 @@ export function AttendanceRekapView({
             </div>
 
             {/* Desktop Table View (>= sm) */}
-            <div className="hidden sm:block overflow-x-auto w-full min-w-0 max-w-full [overscroll-behavior-x:contain]">
+            <div className="hidden md:block overflow-x-auto w-full min-w-0 max-w-full [overscroll-behavior-x:contain]">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[#102e50] uppercase tracking-wider font-bold text-[11px]">

@@ -449,7 +449,7 @@ export function EmployeeTable({
         ) : (
           <div className={`transition-opacity ${nav.isPending ? "opacity-60" : ""}`}>
             {/* ----------------------- Mobile (< 640px) ----------------------- */}
-            <div className="sm:hidden divide-y divide-slate-100">
+            <div className="md:hidden divide-y divide-slate-100">
               {items.map((emp) => {
                 const inactive = isInactive(emp.status);
                 return (
@@ -569,7 +569,7 @@ export function EmployeeTable({
             </div>
 
             {/* ----------------------- Desktop (>= 640px) ----------------------- */}
-            <div className="hidden sm:block overflow-x-auto min-h-[300px]">
+            <div className="hidden md:block overflow-x-auto min-h-[300px]">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600 select-none">
