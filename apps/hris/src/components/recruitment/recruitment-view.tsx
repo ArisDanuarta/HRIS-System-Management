@@ -28,6 +28,7 @@ import { ApplicationsBoard } from "./applications-board";
 import { RecruitmentSettings } from "./recruitment-settings";
 import type { DepartmentOption } from "./job-editor-modal";
 import { RECRUITMENT_COPY } from "./copy";
+import { DEFAULT_RECRUITMENT_EMAIL_TEMPLATES } from "@/lib/recruitment-constants";
 
 // Lazy-load modal & QR generator agar bundle awal halaman Rekrutmen tetap ramping
 const JobEditorModal = dynamic(
@@ -55,15 +56,18 @@ const TAB_TO_QUERY: Record<TabKey, string | null> = {
 interface RecruitmentViewProps {
   initialSummary: RecruitmentSummaryData;
   initialJobs: JobOpeningSummaryItem[];
-  initialSettings: RecruitmentSettingsData;
+  initialSettings: RecruitmentSettingsData | null;
   initialBoard: ApplicationsBoardData;
   interviewerOptions: InterviewerOption[];
   departments: DepartmentOption[];
   baseOrigin: string;
+  canReadAll: boolean;
   canManage: boolean;
+  canReviewAssigned: boolean;
   canPublish: boolean;
   canAccessTalentPool: boolean;
   canCreateEmployee: boolean;
+  currentEmployeeId?: string | null;
   currentUserEmail?: string;
   currentUserName?: string;
   initialTab?: TabKey;
@@ -78,10 +82,13 @@ export function RecruitmentView({
   interviewerOptions,
   departments,
   baseOrigin,
+  canReadAll,
   canManage,
+  canReviewAssigned,
   canPublish,
   canAccessTalentPool,
   canCreateEmployee,
+  currentEmployeeId = null,
   currentUserEmail = "",
   currentUserName = "",
   initialTab = "summary",
@@ -142,16 +149,18 @@ export function RecruitmentView({
     router.refresh();
   }, [router]);
 
-  const renderedConsentPreview = initialSettings.consentText
-    .replace(/\{masa simpan\}/gi, `${initialSettings.retentionYears} tahun`)
-    .replace(/\{email kontak\}/gi, initialSettings.contactEmail);
+  const renderedConsentPreview = (initialSettings?.consentText ?? "")
+    .replace(/\{masa simpan\}/gi, `${initialSettings?.retentionYears ?? 2} tahun`)
+    .replace(/\{email kontak\}/gi, initialSettings?.contactEmail ?? "");
 
-  const tabs: Array<{ key: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { key: "summary", label: RECRUITMENT_COPY.tabs.summary, icon: LayoutDashboard },
-    { key: "jobs", label: RECRUITMENT_COPY.tabs.jobs, icon: Briefcase },
-    { key: "applicants", label: RECRUITMENT_COPY.tabs.applicants, icon: Users },
-    { key: "settings", label: RECRUITMENT_COPY.tabs.settings, icon: Settings },
-  ];
+  const tabs: Array<{ key: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }> = canReadAll
+    ? [
+        { key: "summary", label: RECRUITMENT_COPY.tabs.summary, icon: LayoutDashboard },
+        { key: "jobs", label: RECRUITMENT_COPY.tabs.jobs, icon: Briefcase },
+        { key: "applicants", label: RECRUITMENT_COPY.tabs.applicants, icon: Users },
+        { key: "settings", label: RECRUITMENT_COPY.tabs.settings, icon: Settings },
+      ]
+    : [{ key: "applicants", label: "Pelamar Ditugaskan", icon: Users }];
 
   return (
     <div className="flex flex-col gap-5 w-full min-w-0 max-w-[1400px] mx-auto pb-10">
@@ -255,7 +264,7 @@ export function RecruitmentView({
       </div>
 
       {/* Tab Content */}
-      {activeTab === "summary" && (
+      {canReadAll && activeTab === "summary" && (
         <RecruitmentSummary
           summary={initialSummary}
           baseOrigin={baseOrigin}
@@ -265,7 +274,7 @@ export function RecruitmentView({
         />
       )}
 
-      {activeTab === "jobs" && (
+      {canReadAll && activeTab === "jobs" && (
         <JobList
           jobs={initialJobs}
           baseOrigin={baseOrigin}
@@ -285,17 +294,20 @@ export function RecruitmentView({
         />
       )}
 
-      {activeTab === "applicants" && (
+      {(activeTab === "applicants" || !canReadAll) && (
         <ApplicationsBoard
           initialBoard={initialBoard}
+          canReadAll={canReadAll}
           canManage={canManage}
+          canReviewAssigned={canReviewAssigned}
+          interviewerOptions={interviewerOptions}
           onSelectApplication={openApplication}
           onBoardMutated={handleBoardRefresh}
           onNotify={notify}
         />
       )}
 
-      {activeTab === "settings" && (
+      {canReadAll && activeTab === "settings" && initialSettings && (
         <RecruitmentSettings
           initialSettings={initialSettings}
           canManage={canManage}
@@ -309,10 +321,12 @@ export function RecruitmentView({
         <ApplicationDrawer
           applicationId={activeApplicationId}
           canManage={canManage}
+          canReviewAssigned={canReviewAssigned}
           canCreateEmployee={canCreateEmployee}
           canAccessTalentPool={canAccessTalentPool}
-          emailTemplates={initialSettings.emailTemplates}
-          contactEmail={initialSettings.contactEmail}
+          emailTemplates={initialSettings?.emailTemplates ?? DEFAULT_RECRUITMENT_EMAIL_TEMPLATES}
+          contactEmail={initialSettings?.contactEmail ?? ""}
+          currentEmployeeId={currentEmployeeId}
           currentUserEmail={currentUserEmail}
           currentUserName={currentUserName}
           interviewerOptions={interviewerOptions}
