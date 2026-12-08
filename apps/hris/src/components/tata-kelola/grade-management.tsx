@@ -24,9 +24,14 @@ interface GradeComponentOption {
 interface GradeManagementProps {
   grades: GradeItem[];
   salaryComponents?: GradeComponentOption[];
+  hideMatrixLink?: boolean;
 }
 
-export function GradeManagement({ grades, salaryComponents = [] }: GradeManagementProps) {
+export function GradeManagement({
+  grades,
+  salaryComponents = [],
+  hideMatrixLink = false,
+}: GradeManagementProps) {
   const [editing, setEditing] = useState<GradeItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [code, setCode] = useState("");
@@ -166,13 +171,15 @@ export function GradeManagement({ grades, salaryComponents = [] }: GradeManageme
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link
-            href="/tata-kelola/payroll?tab=komponen"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-[#102E50] text-xs font-semibold hover:bg-slate-50 transition-colors"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Matriks Template Gaji</span>
-          </Link>
+          {!hideMatrixLink && (
+            <Link
+              href="/tata-kelola/payroll?tab=grade"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-[#102E50] text-xs font-semibold hover:bg-slate-50 transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Matriks Template Gaji</span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={openCreate}

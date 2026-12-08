@@ -13,8 +13,6 @@ import {
   getAllEmployeeLeaveBalances,
 } from "@/server/queries/leave.queries";
 import { getActiveWorkSchedule } from "@/server/services/work-schedule.service";
-import { getSalaryComponents, getStatutoryRates } from "@/server/queries/payroll.queries";
-import { getPayrollSettings } from "@/server/queries/payroll-settings.queries";
 import { getGrades } from "@/server/queries/grade.queries";
 import { TataKelolaView } from "@/components/tata-kelola/tata-kelola-view";
 import type { Metadata } from "next";
@@ -34,6 +32,9 @@ export default async function TataKelolaPage({
 }) {
   const sp = await searchParams;
   const requestedTab = sp.tab;
+  if (requestedTab === "grade") {
+    redirect("/tata-kelola/payroll?tab=grade");
+  }
   if (requestedTab === "payroll-komponen" || requestedTab === "komponen") {
     redirect("/tata-kelola/payroll?tab=komponen");
   }
@@ -99,10 +100,7 @@ export default async function TataKelolaPage({
     holidays,
     workSchedule,
     leaveBalanceData,
-    rawSalaryComponents,
-    payrollSettings,
     grades,
-    statutoryRates,
   ] = await Promise.all([
     getOrgStructureDetail(),
     getEmploymentTypes(),
@@ -110,16 +108,8 @@ export default async function TataKelolaPage({
     getHolidays(currentYear),
     getActiveWorkSchedule(),
     getAllEmployeeLeaveBalances(currentYear),
-    getSalaryComponents(),
-    getPayrollSettings(),
     getGrades(),
-    getStatutoryRates(),
   ]);
-
-  const salaryComponents = rawSalaryComponents.map((c) => ({
-    ...c,
-    defaultValue: c.defaultValue ? Number(c.defaultValue) : 0,
-  }));
 
   return (
     <TataKelolaView
@@ -131,10 +121,7 @@ export default async function TataKelolaPage({
       workSchedule={workSchedule}
       employeeBalances={leaveBalanceData.balances}
       defaultLeaveType={leaveBalanceData.defaultLeaveType}
-      salaryComponents={salaryComponents}
-      payrollSettings={payrollSettings}
       grades={grades}
-      statutoryRates={statutoryRates}
       canManage={true}
     />
   );

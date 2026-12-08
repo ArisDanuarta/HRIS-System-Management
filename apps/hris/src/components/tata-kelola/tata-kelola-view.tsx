@@ -10,15 +10,12 @@ import {
   CalendarClock,
   Calendar,
   Users,
-  Receipt,
   Landmark,
-  FileText,
   ShieldCheck,
   SlidersHorizontal,
   ArrowLeft,
   Network,
-  Award,
-  Percent,
+  ExternalLink,
 } from "lucide-react";
 import {
   OrganizationManagement,
@@ -26,38 +23,25 @@ import {
 } from "@/components/karyawan/organization-management";
 import { EmploymentTypeManagement } from "@/components/karyawan/employment-type-management";
 import { LeaveSettingsView } from "@/components/cuti/leave-settings-view";
-import { SalaryComponentsTable } from "@/components/payroll/salary-components-table";
-import {
-  PayrollSettingsView,
-  type StatutoryRateItem,
-} from "@/components/payroll/payroll-settings-view";
-import { GradeManagement } from "@/components/tata-kelola/grade-management";
 import type { GradeItem } from "@/server/queries/grade.queries";
 import type { EmploymentTypeDetail } from "@/server/queries/employment-type.queries";
 import type { LeaveTypeItem } from "@/components/cuti/leave-settings-view";
 import type { ActiveWorkSchedule } from "@/server/services/work-schedule.service";
 import type { EmployeeLeaveBalanceOverview } from "@/server/queries/leave.queries";
-import type { SalaryComponentItem } from "@/components/payroll/salary-component-modal";
-import type { PayrollSettingsData } from "@/server/queries/payroll-settings.queries";
 
 export type TataKelolaTab =
   // Group 1: Organisasi & Struktur
   | "organisasi"
-  | "grade"
   | "ikatan-kerja"
   // Group 2: Waktu & Aturan Cuti
   | "jadwal-kerja"
   | "jenis-cuti"
   | "hari-libur"
   | "saldo-cuti"
-  // Group 3: Penggajian (Payroll)
-  | "payroll-komponen"
-  | "payroll-tarif"
-  | "bank-pengirim"
-  | "kop-dokumen"
+  // Group 3: Penggajian (Tautan terpusat ke Pusat Payroll & Pajak)
+  | "pusat-payroll"
   // Alias untuk kompatibilitas tautan lama
-  | "jadwal-cuti"
-  | "dokumen-bank";
+  | "jadwal-cuti";
 
 export interface TataKelolaViewProps {
   departments: DepartmentItem[];
@@ -83,32 +67,21 @@ export interface TataKelolaViewProps {
   workSchedule?: ActiveWorkSchedule;
   employeeBalances: EmployeeLeaveBalanceOverview[];
   defaultLeaveType?: { id: string; name: string } | null;
-  salaryComponents: SalaryComponentItem[];
-  payrollSettings: PayrollSettingsData;
   grades?: GradeItem[];
-  statutoryRates?: StatutoryRateItem[];
   canManage: boolean;
 }
 
 const normalizeTab = (raw: string | null): TataKelolaTab => {
   if (!raw) return "organisasi";
   if (raw === "jadwal-cuti") return "jenis-cuti";
-  if (raw === "dokumen-bank") return "bank-pengirim";
-  if (raw === "komponen") return "payroll-komponen";
-  if (raw === "payroll-settings" || raw === "tarif-bpjs") return "payroll-tarif";
 
   const validTabs: TataKelolaTab[] = [
     "organisasi",
-    "grade",
     "ikatan-kerja",
     "jadwal-kerja",
     "jenis-cuti",
     "hari-libur",
     "saldo-cuti",
-    "payroll-komponen",
-    "payroll-tarif",
-    "bank-pengirim",
-    "kop-dokumen",
   ];
 
   return validTabs.includes(raw as TataKelolaTab) ? (raw as TataKelolaTab) : "organisasi";
@@ -123,11 +96,7 @@ export function TataKelolaView({
   workSchedule,
   employeeBalances,
   defaultLeaveType,
-  salaryComponents,
-  payrollSettings,
   grades = [],
-  statutoryRates = [],
-  canManage,
 }: TataKelolaViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -135,16 +104,8 @@ export function TataKelolaView({
   const activeTab = normalizeTab(searchParams.get("tab"));
 
   const handleTabChange = (newTab: TataKelolaTab) => {
-    if (newTab === "payroll-komponen") {
-      router.push("/tata-kelola/payroll?tab=komponen");
-      return;
-    }
-    if (newTab === "payroll-tarif") {
-      router.push("/tata-kelola/payroll?tab=bpjs");
-      return;
-    }
-    if (newTab === "bank-pengirim" || newTab === "kop-dokumen") {
-      router.push("/tata-kelola/payroll?tab=slip-bank");
+    if (newTab === "pusat-payroll") {
+      router.push("/tata-kelola/payroll");
       return;
     }
     const params = new URLSearchParams(searchParams.toString());
@@ -152,17 +113,17 @@ export function TataKelolaView({
     router.push(`?${params.toString()}`);
   };
 
-  // Helper ekstrak kode singkat bank pengirim (misal: "Bank Negara Indonesia (BNI)" -> "BNI")
-  const shortBankName = React.useMemo(() => {
-    const raw = payrollSettings.senderBankName || "";
-    const match = raw.match(/\(([^)]+)\)/);
-    if (match && match[1]) return match[1].trim();
-    const firstWord = raw.split(" ")[0];
-    return firstWord ? firstWord.slice(0, 8) : "";
-  }, [payrollSettings.senderBankName]);
-
   // Definisi Navigasi Sidebar Kiri yang Terkelompok Rapi
-  const navGroups = [
+  const navGroups: Array<{
+    title: string;
+    items: Array<{
+      id: TataKelolaTab;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      badge?: string;
+      isExternalRoute?: boolean;
+    }>;
+  }> = [
     {
       title: "Organisasi & Jabatan",
       items: [
@@ -171,12 +132,6 @@ export function TataKelolaView({
           label: "Struktur Organisasi",
           icon: Building2,
           badge: String(orgStats.totalDepartments),
-        },
-        {
-          id: "grade" as TataKelolaTab,
-          label: "Master Grade",
-          icon: Award,
-          badge: String(grades.length),
         },
         {
           id: "ikatan-kerja" as TataKelolaTab,
@@ -216,31 +171,13 @@ export function TataKelolaView({
       ],
     },
     {
-      title: "Penggajian",
+      title: "Penggajian & Pajak",
       items: [
         {
-          id: "payroll-komponen" as TataKelolaTab,
-          label: "Komponen Gaji",
-          icon: Receipt,
-          badge: String(salaryComponents.length),
-        },
-        {
-          id: "payroll-tarif" as TataKelolaTab,
-          label: "Tarif BPJS & JKK",
-          icon: Percent,
-          badge: String(statutoryRates.length),
-        },
-        {
-          id: "bank-pengirim" as TataKelolaTab,
-          label: "Rekening Bank Lembaga",
+          id: "pusat-payroll" as TataKelolaTab,
+          label: "Pusat Payroll & Pajak",
           icon: Landmark,
-          badge: shortBankName || undefined,
-        },
-        {
-          id: "kop-dokumen" as TataKelolaTab,
-          label: "Kop & Format Dokumen",
-          icon: FileText,
-          badge: undefined,
+          isExternalRoute: true,
         },
       ],
     },
@@ -374,7 +311,6 @@ export function TataKelolaView({
           >
             <optgroup label="── ORGANISASI & JABATAN ──">
               <option value="organisasi">🏢 Struktur Organisasi ({orgStats.totalDepartments})</option>
-              <option value="grade">🏅 Master Grade ({grades.length})</option>
               <option value="ikatan-kerja">💼 Status Kepegawaian ({employmentTypes.length})</option>
             </optgroup>
             <optgroup label="── WAKTU & ATURAN CUTI ──">
@@ -383,10 +319,8 @@ export function TataKelolaView({
               <option value="hari-libur">📅 Hari Libur & Cuti Bersama ({holidays.length})</option>
               <option value="saldo-cuti">👥 Saldo Cuti Pegawai ({employeeBalances.length})</option>
             </optgroup>
-            <optgroup label="── PENGGAJIAN (PAYROLL) ──">
-              <option value="payroll-komponen">🧾 Komponen Gaji ({salaryComponents.length})</option>
-              <option value="bank-pengirim">🏛️ Rekening Bank Lembaga ({shortBankName || "Utama"})</option>
-              <option value="kop-dokumen">📄 Kop & Format Dokumen</option>
+            <optgroup label="── PENGGAJIAN & PAJAK ──">
+              <option value="pusat-payroll">🏛️ Pusat Payroll & Pajak ↗</option>
             </optgroup>
           </select>
           <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-slate-500">
@@ -428,7 +362,9 @@ export function TataKelolaView({
                           />
                           <span className="truncate">{item.label}</span>
                         </div>
-                        {item.badge && (
+                        {item.isExternalRoute ? (
+                          <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        ) : item.badge ? (
                           <span
                             className={`text-[10px] px-2 py-0.5 rounded-full shrink-0 tabular-nums max-w-[80px] truncate ${
                               isActive
@@ -438,7 +374,7 @@ export function TataKelolaView({
                           >
                             {item.badge}
                           </span>
-                        )}
+                        ) : null}
                       </button>
                     );
                   })}
@@ -472,13 +408,6 @@ export function TataKelolaView({
               </div>
 
               <OrganizationManagement initialDepartments={departments} grades={grades} />
-            </div>
-          )}
-
-          {/* TAB 1b: MASTER GRADE */}
-          {activeTab === "grade" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <GradeManagement grades={grades} salaryComponents={salaryComponents} />
             </div>
           )}
 
@@ -554,51 +483,6 @@ export function TataKelolaView({
                 employeeBalances={employeeBalances}
                 defaultLeaveType={defaultLeaveType}
                 activeSubTab="balances"
-                hideSubNav={true}
-              />
-            </div>
-          )}
-
-          {/* TAB 7: KOMPONEN GAJI & TUNJANGAN */}
-          {activeTab === "payroll-komponen" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <SalaryComponentsTable components={salaryComponents} isEmbedded={true} />
-            </div>
-          )}
-
-          {/* TAB 7b: TARIF BPJS & RISIKO JKK */}
-          {activeTab === "payroll-tarif" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <PayrollSettingsView
-                initialSettings={payrollSettings}
-                statutoryRates={statutoryRates}
-                isEmbedded={true}
-                activeSubTab="rates"
-                hideSubNav={true}
-              />
-            </div>
-          )}
-
-          {/* TAB 8: REKENING BANK PENGIRIM */}
-          {activeTab === "bank-pengirim" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <PayrollSettingsView
-                initialSettings={payrollSettings}
-                isEmbedded={true}
-                activeSubTab="bank"
-                hideSubNav={true}
-              />
-            </div>
-          )}
-
-          {/* TAB 9: KOP DOKUMEN & FORMAT SLIP */}
-          {activeTab === "kop-dokumen" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <PayrollSettingsView
-                initialSettings={payrollSettings}
-                statutoryRates={statutoryRates}
-                isEmbedded={true}
-                activeSubTab="document"
                 hideSubNav={true}
               />
             </div>

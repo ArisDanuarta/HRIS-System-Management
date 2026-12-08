@@ -6,6 +6,7 @@ import { ShieldAlert } from "lucide-react";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { getSalaryComponents, getStatutoryRates } from "@/server/queries/payroll.queries";
+import { getGrades } from "@/server/queries/grade.queries";
 import {
   getEmployeeSalaryMatrix,
   getGradeSalaryTemplateMatrix,
@@ -63,6 +64,7 @@ export default async function PayrollHubPage() {
     auditHistory,
     matrixData,
     gradeMatrixData,
+    grades,
   ] = await Promise.all([
     getPayrollHubSummary(),
     getSalaryComponents(),
@@ -71,6 +73,7 @@ export default async function PayrollHubPage() {
     getPayrollAuditHistory(50),
     getEmployeeSalaryMatrix(),
     getGradeSalaryTemplateMatrix(),
+    getGrades(),
   ]);
 
   const salaryComponents = rawSalaryComponents.map((c) => ({
@@ -90,6 +93,7 @@ export default async function PayrollHubPage() {
       auditHistory={auditHistory}
       matrixData={matrixData}
       gradeMatrixData={gradeMatrixData}
+      grades={grades}
       canManagePayroll={canManagePayroll}
       canManageRegulations={canManageRegulations}
     />

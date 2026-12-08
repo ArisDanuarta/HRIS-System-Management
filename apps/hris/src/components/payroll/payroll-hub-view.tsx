@@ -17,6 +17,7 @@ import {
   ExternalLink,
   Lock,
   BookOpen,
+  Award,
 } from "lucide-react";
 import type { JkkRiskClass, PtkpStatus, TaxMethod } from "@pspk/db";
 import { formatRupiah } from "@pspk/shared";
@@ -47,9 +48,12 @@ import type { SalaryComponentItem } from "./salary-component-modal";
 import { PayrollSettingsView, type StatutoryRateItem } from "./payroll-settings-view";
 import { SalaryMatrixPanel } from "./salary-matrix-panel";
 import { GradeTemplateMatrixPanel } from "./grade-template-matrix-panel";
+import { GradeManagement } from "@/components/tata-kelola/grade-management";
+import type { GradeItem } from "@/server/queries/grade.queries";
 
 export type PayrollHubTab =
   | "ringkasan"
+  | "grade"
   | "komponen"
   | "bpjs"
   | "pajak"
@@ -59,6 +63,7 @@ export type PayrollHubTab =
 
 const VALID_TABS: PayrollHubTab[] = [
   "ringkasan",
+  "grade",
   "komponen",
   "bpjs",
   "pajak",
@@ -69,6 +74,7 @@ const VALID_TABS: PayrollHubTab[] = [
 
 function resolveTab(raw: string | null): PayrollHubTab {
   if (!raw) return "ringkasan";
+  if (raw === "grade" || raw === "grade-template" || raw === "matriks-grade") return "grade";
   if (raw === "payroll-komponen" || raw === "komponen") return "komponen";
   if (raw === "payroll-tarif" || raw === "tarif-bpjs" || raw === "bpjs") return "bpjs";
   if (raw === "bank-pengirim" || raw === "dokumen-bank" || raw === "kop-dokumen" || raw === "slip-bank") {
@@ -92,12 +98,14 @@ interface PayrollHubViewProps {
     grades: GradeMatrixColumn[];
     rows: GradeMatrixRow[];
   };
+  grades: GradeItem[];
   canManagePayroll: boolean;
   canManageRegulations: boolean;
 }
 
 const TABS: Array<{ id: PayrollHubTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: "ringkasan", label: "Ringkasan", icon: LayoutGrid },
+  { id: "grade", label: "Grade & Template Gaji", icon: Award },
   { id: "komponen", label: "Komponen Gaji", icon: Receipt },
   { id: "bpjs", label: "Tarif BPJS & JKK", icon: ShieldCheck },
   { id: "pajak", label: "Pajak PPh 21", icon: Calculator },
@@ -114,6 +122,7 @@ export function PayrollHubView({
   auditHistory,
   matrixData,
   gradeMatrixData,
+  grades,
   canManagePayroll,
   canManageRegulations,
 }: PayrollHubViewProps) {
@@ -273,7 +282,7 @@ export function PayrollHubView({
             Pusat Pengaturan Payroll & Pajak
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Konfigurasi terpadu komponen gaji, matriks penyesuaian pegawai, tarif BPJS, aturan PPh 21, dan rekening lembaga.
+            Konfigurasi terpadu grade &amp; template gaji, komponen gaji, tarif BPJS, aturan PPh 21, dan rekening lembaga.
           </p>
         </div>
 
@@ -410,7 +419,36 @@ export function PayrollHubView({
         </div>
       )}
 
-      {/* TAB 2: KOMPONEN GAJI & MATRIKS */}
+      {/* TAB 2: GRADE & TEMPLATE GAJI */}
+      {activeTab === "grade" && (
+        <div className="space-y-6">
+          {!canManagePayroll && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              Mode baca-saja: Anda memiliki izin melihat konfigurasi payroll, namun perubahan template atau grade membutuhkan izin pengelolaan payroll.
+            </div>
+          )}
+
+          <GradeTemplateMatrixPanel
+            grades={gradeMatrixData.grades}
+            rows={gradeMatrixData.rows}
+            canManagePayroll={canManagePayroll}
+          />
+
+          <GradeManagement
+            grades={grades}
+            salaryComponents={salaryComponents}
+            hideMatrixLink={true}
+          />
+
+          <SalaryMatrixPanel
+            templateComponents={matrixData.templateComponents}
+            rows={matrixData.rows}
+            canManagePayroll={canManagePayroll}
+          />
+        </div>
+      )}
+
+      {/* TAB 3: KOMPONEN GAJI */}
       {activeTab === "komponen" && (
         <div className="space-y-6">
           {!canManagePayroll && (
@@ -418,6 +456,8 @@ export function PayrollHubView({
               Mode baca-saja: Anda memiliki izin melihat konfigurasi payroll, namun perubahan komponen membutuhkan izin pengelolaan payroll.
             </div>
           )}
+
+          <SalaryComponentsTable components={foundationComponents} isEmbedded={true} />
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
             <div className="flex items-center gap-2">
@@ -446,20 +486,6 @@ export function PayrollHubView({
               ))}
             </div>
           </div>
-
-          <SalaryComponentsTable components={foundationComponents} isEmbedded={true} />
-
-          <GradeTemplateMatrixPanel
-            grades={gradeMatrixData.grades}
-            rows={gradeMatrixData.rows}
-            canManagePayroll={canManagePayroll}
-          />
-
-          <SalaryMatrixPanel
-            templateComponents={matrixData.templateComponents}
-            rows={matrixData.rows}
-            canManagePayroll={canManagePayroll}
-          />
         </div>
       )}
 

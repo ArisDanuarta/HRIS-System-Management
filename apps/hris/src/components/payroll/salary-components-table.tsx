@@ -489,7 +489,7 @@ export function SalaryComponentsTable({
               </p>
             </div>
             <Link
-              href="/tata-kelola?tab=payroll-tarif"
+              href="/tata-kelola/payroll?tab=bpjs"
               className="text-[11px] font-semibold text-[#102E50] hover:underline shrink-0"
             >
               Atur Tarif BPJS &amp; Pajak →
