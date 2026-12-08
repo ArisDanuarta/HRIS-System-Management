@@ -1,5 +1,5 @@
 import { prisma, Prisma } from "@pspk/db";
-import { assertCan, AuthContext } from "@pspk/rbac";
+import { assertCan, can, ForbiddenError, AuthContext } from "@pspk/rbac";
 import {
   DEFAULT_CONSENT_TEXT,
   DEFAULT_RECRUITMENT_CONTACT_EMAIL,
@@ -339,6 +339,9 @@ export interface ApplicationBoardItem {
   formVersion: number;
   documentsCount: number;
   interviewsCount: number;
+  assignedReviewerId: string | null;
+  assignedReviewerName: string | null;
+  assignedReviewerAt: Date | null;
 }
 
 export interface ApplicationsBoardData {
@@ -361,6 +364,12 @@ export interface ApplicationDetailData {
   answers: Record<string, unknown>;
   consentGivenAt: Date | null;
   consentVersion: number | null;
+  assignedReviewer: {
+    id: string;
+    fullName: string;
+    positionTitle: string | null;
+  } | null;
+  assignedReviewerAt: Date | null;
   jobOpening: {
     id: string;
     title: string;
@@ -466,7 +475,10 @@ export async function getApplicationsBoardData(
   authCtx: AuthContext,
   rawFilter: Partial<ApplicationListFilterInput> = {},
 ): Promise<ApplicationsBoardData> {
-  assertCan(authCtx, "hris.recruitment.read:all");
+  const canReadAll = can(authCtx, "hris.recruitment.read:all");
+  if (!canReadAll) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
   const filter = applicationListFilterSchema.parse(rawFilter);
 
   const where: Prisma.ApplicationWhereInput = {};
@@ -481,6 +493,16 @@ export async function getApplicationsBoardData(
   if (filter.unreadOnly) {
     where.readAt = null;
   }
+
+  const assignedReviewerScopeId = !canReadAll ? authCtx.employeeId || "__NONE__" : null;
+  if (assignedReviewerScopeId) {
+    where.assignedReviewerId = assignedReviewerScopeId;
+  } else if (filter.assignedReviewerId === "UNASSIGNED") {
+    where.assignedReviewerId = null;
+  } else if (filter.assignedReviewerId && filter.assignedReviewerId !== "ALL") {
+    where.assignedReviewerId = filter.assignedReviewerId;
+  }
+
   if (filter.q.trim()) {
     const keyword = filter.q.trim();
     where.OR = [
@@ -494,6 +516,9 @@ export async function getApplicationsBoardData(
     filter.jobOpeningId && filter.jobOpeningId !== "ALL"
       ? { jobOpeningId: filter.jobOpeningId }
       : activeJobApplicationFilter(filter.includeArchived);
+  if (assignedReviewerScopeId) {
+    countWhere.assignedReviewerId = assignedReviewerScopeId;
+  }
 
   const skip = (filter.page - 1) * filter.pageSize;
 
@@ -505,6 +530,7 @@ export async function getApplicationsBoardData(
       take: filter.pageSize,
       include: {
         jobOpening: { select: { id: true, title: true, slug: true, status: true } },
+        assignedReviewer: { select: { id: true, fullName: true } },
         candidate: {
           select: {
             id: true,
@@ -529,7 +555,12 @@ export async function getApplicationsBoardData(
       _count: { _all: true },
     }),
     prisma.jobOpening.findMany({
-      where: filter.includeArchived ? {} : { status: { not: "ARCHIVED" } },
+      where: {
+        ...(filter.includeArchived ? {} : { status: { not: "ARCHIVED" } }),
+        ...(assignedReviewerScopeId
+          ? { applications: { some: { assignedReviewerId: assignedReviewerScopeId } } }
+          : {}),
+      },
       orderBy: { updatedAt: "desc" },
       select: { id: true, title: true, status: true },
     }),
@@ -573,6 +604,9 @@ export async function getApplicationsBoardData(
       formVersion: a.formVersion,
       documentsCount: a.candidate._count.documents,
       interviewsCount: a._count.interviews,
+      assignedReviewerId: a.assignedReviewer?.id ?? null,
+      assignedReviewerName: a.assignedReviewer?.fullName ?? null,
+      assignedReviewerAt: a.assignedReviewerAt ?? null,
     })),
     totalCount,
     countsByStage,
@@ -584,13 +618,23 @@ export async function getApplicationDetail(
   authCtx: AuthContext,
   applicationId: string,
 ): Promise<ApplicationDetailData | null> {
-  assertCan(authCtx, "hris.recruitment.read:all");
+  const canReadAll = can(authCtx, "hris.recruitment.read:all");
+  if (!canReadAll) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
 
   const app = await prisma.application.findUnique({
     where: { id: applicationId },
     include: {
       jobOpening: {
         select: { id: true, title: true, slug: true, status: true, formSchema: true },
+      },
+      assignedReviewer: {
+        select: {
+          id: true,
+          fullName: true,
+          currentPosition: { select: { title: true } },
+        },
       },
       candidate: {
         include: {
@@ -603,6 +647,9 @@ export async function getApplicationDetail(
   });
 
   if (!app) return null;
+  if (!canReadAll && (!authCtx.employeeId || app.assignedReviewerId !== authCtx.employeeId)) {
+    throw new ForbiddenError("Anda hanya dapat melihat detail pelamar yang ditugaskan kepada Anda.");
+  }
 
   const interviewerIds = Array.from(new Set(app.interviews.map((i) => i.interviewerId)));
   const [interviewers, auditRows] = await Promise.all([
@@ -651,6 +698,14 @@ export async function getApplicationDetail(
     answers: rawAnswers,
     consentGivenAt: app.consentGivenAt,
     consentVersion: app.consentVersion,
+    assignedReviewer: app.assignedReviewer
+      ? {
+          id: app.assignedReviewer.id,
+          fullName: app.assignedReviewer.fullName,
+          positionTitle: app.assignedReviewer.currentPosition?.title || null,
+        }
+      : null,
+    assignedReviewerAt: app.assignedReviewerAt,
     jobOpening: {
       id: app.jobOpening.id,
       title: app.jobOpening.title,
@@ -731,7 +786,9 @@ export async function getApplicationDetail(
 export async function getActiveInterviewerOptions(
   authCtx: AuthContext,
 ): Promise<InterviewerOption[]> {
-  assertCan(authCtx, "hris.recruitment.read:all");
+  if (!can(authCtx, "hris.recruitment.read:all")) {
+    assertCan(authCtx, "hris.recruitment.review:assigned");
+  }
   const rows = await prisma.employee.findMany({
     where: { deletedAt: null, status: "ACTIVE" },
     orderBy: { fullName: "asc" },

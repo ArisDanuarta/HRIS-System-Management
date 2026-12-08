@@ -36,7 +36,10 @@ export default async function AppProtectedLayout({ children }: { children: React
   const isSuperAdmin = roleKeys.includes("super_admin");
   const canAccessSysmgmt = isSuperAdmin || roleKeys.includes("admin_it");
   const canAccessTalentPool = Boolean(authCtx && can(authCtx, "hris.talent_pool.read:all"));
-  const canAccessRecruitment = Boolean(authCtx && can(authCtx, "hris.recruitment.read:all"));
+  const canAccessRecruitment = Boolean(
+    authCtx &&
+      (can(authCtx, "hris.recruitment.read:all") || can(authCtx, "hris.recruitment.review:assigned")),
+  );
   const canAccessPayroll = Boolean(authCtx && can(authCtx, "hris.payroll.read:all"));
   const canAccessTataKelola = Boolean(
     authCtx &&

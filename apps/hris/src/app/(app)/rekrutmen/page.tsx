@@ -66,7 +66,10 @@ export default async function RekrutmenPage({ searchParams }: RekrutmenPageProps
     );
   }
 
-  if (!authCtx || !can(authCtx, "hris.recruitment.read:all")) {
+  const canReadAll = Boolean(authCtx && can(authCtx, "hris.recruitment.read:all"));
+  const canReviewAssigned = Boolean(authCtx && can(authCtx, "hris.recruitment.review:assigned"));
+
+  if (!authCtx || (!canReadAll && !canReviewAssigned)) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center max-w-lg mx-auto shadow-xs my-12">
         <div className="w-12 h-12 rounded-full bg-rose-50 text-[#A8281C] flex items-center justify-center mx-auto mb-4 border border-rose-200">
@@ -89,8 +92,9 @@ export default async function RekrutmenPage({ searchParams }: RekrutmenPageProps
   }
 
   const sp = await searchParams;
-  const initialTab =
-    sp.tab === "pelamar"
+  const initialTab = !canReadAll
+    ? "applicants"
+    : sp.tab === "pelamar"
       ? "applicants"
       : sp.tab === "lowongan"
         ? "jobs"
@@ -106,12 +110,25 @@ export default async function RekrutmenPage({ searchParams }: RekrutmenPageProps
     interviewerOptions,
     orgDepartments,
   ] = await Promise.all([
-    getRecruitmentSummary(authCtx),
-    getJobOpenings(authCtx, "WITH_ARCHIVED"),
-    getRecruitmentSettings(authCtx),
+    canReadAll
+      ? getRecruitmentSummary(authCtx)
+      : Promise.resolve({
+          stats: {
+            openJobsCount: 0,
+            unreadApplicationsCount: 0,
+            inProcessCount: 0,
+            hiredThisMonthCount: 0,
+          },
+          closingSoonJobs: [],
+          unreadApplications: [],
+          applicationsByJob: [],
+          applicationsBySource: [],
+        }),
+    canReadAll ? getJobOpenings(authCtx, "WITH_ARCHIVED") : Promise.resolve([]),
+    canReadAll ? getRecruitmentSettings(authCtx) : Promise.resolve(null),
     getApplicationsBoardData(authCtx, {}),
     getActiveInterviewerOptions(authCtx),
-    getOrgStructureData(),
+    canReadAll ? getOrgStructureData() : Promise.resolve([]),
   ]);
 
   const departments = orgDepartments.map((d) => ({ id: d.id, name: d.name }));
@@ -128,13 +145,16 @@ export default async function RekrutmenPage({ searchParams }: RekrutmenPageProps
       interviewerOptions={interviewerOptions}
       departments={departments}
       baseOrigin={baseOrigin}
+      canReadAll={canReadAll}
       canManage={can(authCtx, "hris.recruitment.manage:all")}
+      canReviewAssigned={canReviewAssigned}
       canPublish={can(authCtx, "hris.recruitment.publish:all")}
       canAccessTalentPool={
         isModuleActive(moduleFlags, "talent_pool") &&
         can(authCtx, "hris.talent_pool.read:all")
       }
       canCreateEmployee={canCreateEmployee}
+      currentEmployeeId={authCtx.employeeId ?? null}
       currentUserEmail={session.user.email || ""}
       currentUserName={session.user.name || ""}
       initialTab={initialTab}
