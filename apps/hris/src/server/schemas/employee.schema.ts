@@ -105,7 +105,7 @@ export const baseEmployeeSchema = z.object({
   employmentType: EmploymentTypeEnum.default("PERMANENT"),
   employmentTypeId: z.string().min(1).optional().or(z.literal("")),
   wageType: z.enum(["MONTHLY", "HOURLY"]).optional().default("MONTHLY"),
-  timesheetEnabled: z.boolean().optional().default(false),
+  timesheetEnabled: z.boolean().optional(),
   hourlyRate: z.coerce.number().min(0, "Tarif per jam tidak boleh negatif").optional().nullable(),
   contractStartDate: z.string().min(1, "Tanggal mulai kontrak kerja wajib diisi"),
   contractEndDate: z.string().optional().or(z.literal("")),

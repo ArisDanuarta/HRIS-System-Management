@@ -138,11 +138,11 @@ describe("employee.schema.ts - Validasi Email Fleksibel Pegawai", () => {
   });
 
   describe("timesheetEnabled", () => {
-    it("bernilai false secara default pada createEmployeeSchema", () => {
+    it("bersifat opsional (undefined/false) ketika tidak dikirim pada createEmployeeSchema", () => {
       const res = createEmployeeSchema.safeParse(buildValidEmployeeInput());
       expect(res.success).toBe(true);
       if (res.success) {
-        expect(res.data.timesheetEnabled).toBe(false);
+        expect(Boolean(res.data.timesheetEnabled)).toBe(false);
       }
     });
 
