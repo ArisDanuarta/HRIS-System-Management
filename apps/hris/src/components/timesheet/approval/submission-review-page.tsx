@@ -278,11 +278,18 @@ export function SubmissionReviewPage({
                   </span>
                 </p>
               </div>
-              {estimatedGross !== null && (
+              {estimatedGross !== null ? (
                 <div className="px-4 py-2.5 rounded-xl bg-[#102E50]/5 border border-[#102E50]/15">
                   <p className="text-[11px] text-slate-500 font-medium">Estimasi Upah Jam</p>
                   <p className="text-lg font-bold text-[#102E50]">
                     {formatRupiah(estimatedGross)}
+                  </p>
+                </div>
+              ) : (
+                <div className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-[11px] text-slate-500 font-medium">Skema Pengupahan</p>
+                  <p className="text-xs font-bold text-[#102E50] mt-1">
+                    Catatan Aktivitas (Gaji Tetap)
                   </p>
                 </div>
               )}

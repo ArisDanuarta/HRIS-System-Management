@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState, useOptimistic, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus,
@@ -14,6 +15,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   CloudUpload,
+  UserCheck,
 } from "lucide-react";
 import type { TimesheetPeriod, TimesheetConfig } from "@pspk/db";
 import type {
@@ -52,6 +54,8 @@ interface TimesheetViewProps {
   eligibleReviewers: EligibleReviewerOption[];
   hourlyRate?: number | null;
   wageType?: string;
+  canReview?: boolean;
+  readOnly?: boolean;
   initialTab?: "today" | "history" | "submissions";
 }
 
@@ -67,6 +71,8 @@ export function TimesheetView({
   eligibleReviewers,
   hourlyRate,
   wageType,
+  canReview = false,
+  readOnly = false,
   initialTab = "today",
 }: TimesheetViewProps) {
   const router = useRouter();
@@ -153,7 +159,7 @@ export function TimesheetView({
             </h1>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#102E50]/10 text-[#102E50] border border-[#102E50]/20 inline-flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#F2AF3E]" />
-              {wageType === "HOURLY" ? "Kontrak Per Jam" : "Catatan Jam Kerja"}
+              {wageType === "HOURLY" ? "Kontrak Per Jam" : "Catatan Aktivitas (Gaji Tetap)"}
             </span>
           </div>
           <p className="text-xs text-slate-500">
@@ -161,17 +167,41 @@ export function TimesheetView({
           </p>
         </div>
 
-        {activeTab === "submissions" && (
-          <button
-            type="button"
-            onClick={openNewSubmitModal}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#102E50] hover:bg-[#1a4473] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer touch-manipulation"
-          >
-            <Plus className="w-4 h-4 text-[#F2AF3E]" />
-            <span>Ajukan Timesheet</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canReview && (
+            <Link
+              href="/timesheet/persetujuan"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-[#102E50] border border-slate-200 text-xs font-semibold rounded-xl shadow-xs transition-colors touch-manipulation"
+            >
+              <UserCheck className="w-4 h-4 text-[#F2AF3E]" />
+              <span>Persetujuan Tim</span>
+            </Link>
+          )}
+          {!readOnly && activeTab === "submissions" && (
+            <button
+              type="button"
+              onClick={openNewSubmitModal}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#102E50] hover:bg-[#1a4473] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer touch-manipulation"
+            >
+              <Plus className="w-4 h-4 text-[#F2AF3E]" />
+              <span>Ajukan Timesheet</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {readOnly && (
+        <div className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50 text-amber-950 text-xs flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold">Pencatatan Timesheet Baru Nonaktif</p>
+            <p className="text-amber-900/90 mt-0.5">
+              HR telah menonaktifkan pencatatan timesheet baru untuk profil Anda. Anda tetap dapat
+              membaca riwayat dan menyelesaikan pengajuan yang masih berjalan.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Navigasi 3 Tab Mobile-First */}
       {(!isOnline || queuedEntries.length > 0 || lastSyncMessage) && (
@@ -329,26 +359,28 @@ export function TimesheetView({
       {/* Tab 1: Hari Ini */}
       {activeTab === "today" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-5">
-            <EntryForm
-              defaultWorkDate={todayStr}
-              backdateDays={config.backdateDays}
-              maxAttachments={config.maxAttachmentsPerEntry}
-              maxAttachmentMb={config.maxAttachmentMb}
-              existingSameDayEntries={optimisticTodayEntries}
-              isOnline={isOnline}
-              projectTagSuggestions={projectTagSuggestions}
-              onQueueOffline={enqueueEntry}
-              onOptimisticAdd={(draft) => {
-                startTransition(() => {
-                  addOptimisticEntry(draft);
-                });
-              }}
-              onSaved={refreshPage}
-            />
-          </div>
+          {!readOnly && (
+            <div className="lg:col-span-5">
+              <EntryForm
+                defaultWorkDate={todayStr}
+                backdateDays={config.backdateDays}
+                maxAttachments={config.maxAttachmentsPerEntry}
+                maxAttachmentMb={config.maxAttachmentMb}
+                existingSameDayEntries={optimisticTodayEntries}
+                isOnline={isOnline}
+                projectTagSuggestions={projectTagSuggestions}
+                onQueueOffline={enqueueEntry}
+                onOptimisticAdd={(draft) => {
+                  startTransition(() => {
+                    addOptimisticEntry(draft);
+                  });
+                }}
+                onSaved={refreshPage}
+              />
+            </div>
+          )}
 
-          <div className="lg:col-span-7">
+          <div className={readOnly ? "lg:col-span-12" : "lg:col-span-7"}>
             <EntryList
               workDate={todayStr}
               entries={optimisticTodayEntries}
@@ -380,7 +412,7 @@ export function TimesheetView({
       {/* Tab 3: Pengajuan */}
       {activeTab === "submissions" && (
         <div className="space-y-6">
-          <TimesheetStatsCards stats={stats} hourlyRate={hourlyRate} />
+          <TimesheetStatsCards stats={stats} hourlyRate={hourlyRate} wageType={wageType} />
           <SubmissionTable
             submissions={submissions}
             onResubmit={(item) => {

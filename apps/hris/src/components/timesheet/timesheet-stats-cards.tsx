@@ -13,10 +13,17 @@ interface TimesheetStatsCardsProps {
     pendingCount: number;
   };
   hourlyRate?: number | null;
+  wageType?: string;
 }
 
-export function TimesheetStatsCards({ stats, hourlyRate }: TimesheetStatsCardsProps) {
-  const estimatedApprovedPay = hourlyRate ? stats.totalHoursApproved * hourlyRate : null;
+export function TimesheetStatsCards({
+  stats,
+  hourlyRate,
+  wageType = "HOURLY",
+}: TimesheetStatsCardsProps) {
+  const isHourly = wageType === "HOURLY";
+  const estimatedApprovedPay =
+    isHourly && hourlyRate ? stats.totalHoursApproved * hourlyRate : null;
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -67,20 +74,37 @@ export function TimesheetStatsCards({ stats, hourlyRate }: TimesheetStatsCardsPr
         <div className="text-[11px] text-slate-500 mt-2">Akumulasi riwayat timesheet Anda</div>
       </div>
 
-      {/* 4. Estimasi Upah Disetujui / Tarif Jam */}
+      {/* 4. Estimasi Upah Disetujui / Skema Penggajian */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all">
         <div className="flex items-center justify-between text-slate-500 mb-2">
-          <span className="text-xs font-semibold text-sky-800">Estimasi Upah Disetujui</span>
+          <span className="text-xs font-semibold text-sky-800">
+            {isHourly ? "Estimasi Upah Disetujui" : "Skema Penggajian"}
+          </span>
           <div className="w-8 h-8 rounded-xl bg-sky-50 flex items-center justify-center text-sky-600 border border-sky-100">
             <Wallet className="w-4 h-4" />
           </div>
         </div>
-        <div className="text-lg font-bold font-mono text-slate-900 tracking-tight truncate">
-          {estimatedApprovedPay !== null ? formatRupiah(estimatedApprovedPay) : "Sesuai Kontrak"}
-        </div>
-        <div className="text-[11px] text-slate-400 mt-2 truncate">
-          {hourlyRate ? `Tarif: ${formatRupiah(hourlyRate)} / jam` : "Tarif per jam belum diatur"}
-        </div>
+        {isHourly ? (
+          <>
+            <div className="text-lg font-bold font-mono text-slate-900 tracking-tight truncate">
+              {estimatedApprovedPay !== null ? formatRupiah(estimatedApprovedPay) : "Sesuai Kontrak"}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-2 truncate">
+              {hourlyRate
+                ? `Tarif: ${formatRupiah(hourlyRate)} / jam`
+                : "Tarif per jam belum diatur"}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="text-base font-bold text-slate-900 tracking-tight truncate">
+              Gaji Bulanan Tetap
+            </div>
+            <div className="text-[11px] text-slate-500 mt-2 truncate">
+              Catatan aktivitas tidak mengubah gaji pokok
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

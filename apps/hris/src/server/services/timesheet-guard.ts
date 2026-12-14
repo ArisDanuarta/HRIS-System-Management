@@ -9,6 +9,7 @@ import {
   type TimesheetConfig,
 } from "@pspk/db";
 import { extractClientIp } from "@pspk/shared";
+import { canUseTimesheet } from "@/lib/timesheet-access";
 
 export interface TimesheetActorContext {
   userId: string;
@@ -22,11 +23,11 @@ export interface TimesheetActorContext {
 
 /**
  * Guard bersama untuk seluruh server action, route handler, dan query sensitif modul Timesheet.
- * Memverifikasi sesi, flag modul aktif, izin RBAC, dan (opsional) kontrak aktif bertipe HOURLY.
+ * Memverifikasi sesi, flag modul aktif, izin RBAC, dan (opsional) akses pencatatan timesheet pegawai.
  */
 export async function requireTimesheetContext(options: {
   permission: PermissionKey;
-  requireHourly?: boolean;
+  requireTimesheetAccess?: boolean;
 }): Promise<TimesheetActorContext> {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
@@ -52,19 +53,30 @@ export async function requireTimesheetContext(options: {
     ownerEmployeeId: authCtx.employeeId,
   });
 
-  if (options.requireHourly) {
-    const activeContract = await prisma.employmentContract.findFirst({
-      where: {
-        employeeId: authCtx.employeeId,
-        status: "ACTIVE",
-      },
-      select: { wageType: true },
-      orderBy: { startDate: "desc" },
-    });
+  if (options.requireTimesheetAccess) {
+    const [activeContract, employee] = await Promise.all([
+      prisma.employmentContract.findFirst({
+        where: {
+          employeeId: authCtx.employeeId,
+          status: "ACTIVE",
+        },
+        select: { wageType: true },
+        orderBy: { startDate: "desc" },
+      }),
+      prisma.employee.findUnique({
+        where: { id: authCtx.employeeId },
+        select: { timesheetEnabled: true },
+      }),
+    ]);
 
-    if (activeContract?.wageType !== "HOURLY") {
+    if (
+      !canUseTimesheet({
+        wageType: activeContract?.wageType,
+        timesheetEnabled: employee?.timesheetEnabled,
+      })
+    ) {
       throw new Error(
-        "Fitur pencatatan timesheet hanya berlaku untuk pegawai kontrak per jam (PKWT Hourly).",
+        "Fitur pencatatan timesheet belum diaktifkan pada profil kepegawaian Anda.",
       );
     }
   }

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, getModuleFlags } from "@pspk/db";
+import { canUseTimesheet } from "@/lib/timesheet-access";
 import { ShellContainer } from "@/components/shell/shell-container";
 import { RoleViewType } from "@/components/shell/app-sidebar";
 
@@ -82,7 +83,7 @@ export default async function AppProtectedLayout({ children }: { children: React
   const currentYear = new Date().getFullYear();
 
   if (userProfile?.employee?.id) {
-    const [activeContract, balances, defaultAnnualType] = await Promise.all([
+    const [activeContract, empTimesheet, balances, defaultAnnualType] = await Promise.all([
       prisma.employmentContract.findFirst({
         where: {
           employeeId: userProfile.employee.id,
@@ -90,6 +91,10 @@ export default async function AppProtectedLayout({ children }: { children: React
         },
         select: { wageType: true },
         orderBy: { startDate: "desc" },
+      }),
+      prisma.employee.findUnique({
+        where: { id: userProfile.employee.id },
+        select: { timesheetEnabled: true },
       }),
       prisma.leaveBalance.findMany({
         where: {
@@ -107,7 +112,10 @@ export default async function AppProtectedLayout({ children }: { children: React
       }),
     ]);
 
-    isHourlyEmployee = activeContract?.wageType === "HOURLY";
+    isHourlyEmployee = canUseTimesheet({
+      wageType: activeContract?.wageType,
+      timesheetEnabled: empTimesheet?.timesheetEnabled,
+    });
 
     const annualBalance =
       balances.find((b) => b.leaveType.name.toLowerCase().includes("tahunan")) || balances[0];

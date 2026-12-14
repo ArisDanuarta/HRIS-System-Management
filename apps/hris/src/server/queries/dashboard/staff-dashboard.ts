@@ -1,4 +1,5 @@
 import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
+import { canUseTimesheet } from "@/lib/timesheet-access";
 import { AuthContext, assertCan } from "@pspk/rbac";
 import { toDateString } from "@pspk/shared";
 import { getActiveWorkSchedule } from "../../services/work-schedule.service";
@@ -167,6 +168,7 @@ export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboar
     prisma.employee.findUnique({
       where: { id: employeeId },
       select: {
+        timesheetEnabled: true,
         contracts: {
           where: { status: "ACTIVE" },
           orderBy: { startDate: "desc" },
@@ -220,7 +222,10 @@ export async function getStaffDashboard(ctx: AuthContext): Promise<StaffDashboar
     getModuleFlags(prisma),
   ]);
 
-  const isHourlyEmployee = employeeInfo?.contracts[0]?.wageType === "HOURLY";
+  const isHourlyEmployee = canUseTimesheet({
+    wageType: employeeInfo?.contracts[0]?.wageType,
+    timesheetEnabled: employeeInfo?.timesheetEnabled,
+  });
   const isTimesheetEnabled = isModuleActive(moduleFlags, "timesheet");
 
   return {

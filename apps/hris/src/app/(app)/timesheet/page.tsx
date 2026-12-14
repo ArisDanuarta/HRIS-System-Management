@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
+import { canUseTimesheet } from "@/lib/timesheet-access";
 import {
   prisma,
   getModuleFlags,
@@ -57,8 +58,8 @@ export default async function TimesheetPage(props: {
     return <UnlinkedEmployeeNotice roleName="Pegawai" />;
   }
 
-  // Ambil kontrak aktif & managerId pegawai secara paralel
-  const [activeContract, employeeRecord] = await Promise.all([
+  // Ambil kontrak aktif, status timesheetEnabled, dan riwayat timesheet secara paralel
+  const [activeContract, employeeRecord, entryCount, submissionCount] = await Promise.all([
     prisma.employmentContract.findFirst({
       where: {
         employeeId: ctx.employeeId,
@@ -73,11 +74,21 @@ export default async function TimesheetPage(props: {
     }),
     prisma.employee.findUnique({
       where: { id: ctx.employeeId },
-      select: { managerId: true },
+      select: { managerId: true, timesheetEnabled: true },
+    }),
+    prisma.timesheetEntry.count({
+      where: { employeeId: ctx.employeeId },
+    }),
+    prisma.timesheetSubmission.count({
+      where: { employeeId: ctx.employeeId },
     }),
   ]);
 
-  const isHourly = activeContract?.wageType === "HOURLY";
+  const hasTimesheetAccess = canUseTimesheet({
+    wageType: activeContract?.wageType,
+    timesheetEnabled: employeeRecord?.timesheetEnabled,
+  });
+  const hasHistory = entryCount > 0 || submissionCount > 0;
 
   // Periksa apakah pengguna memiliki peran/hak untuk melakukan review persetujuan timesheet
   const canReview =
@@ -86,14 +97,14 @@ export default async function TimesheetPage(props: {
     ctx.roles.includes("admin_hr") ||
     ctx.roles.includes("super_admin");
 
-  // Jika bukan karyawan per jam tapi memiliki wewenang review (seperti Manajer / Lead / Admin HR),
-  // otomatis arahkan ke halaman Persetujuan Timesheet
-  if (!isHourly && canReview) {
+  // Jika tidak punya akses timesheet & tidak punya riwayat, tapi berwenang review,
+  // arahkan ke halaman Persetujuan Timesheet
+  if (!hasTimesheetAccess && !hasHistory && canReview) {
     redirect("/timesheet/persetujuan");
   }
 
-  // Jika bukan karyawan per jam dan juga bukan reviewer (misal staf bulanan tetap)
-  if (!isHourly) {
+  // Jika tidak punya akses timesheet dan tidak punya riwayat (serta bukan reviewer)
+  if (!hasTimesheetAccess && !hasHistory) {
     return (
       <div className="max-w-2xl mx-auto py-12 px-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-8 text-center space-y-5 animate-in fade-in duration-200">
@@ -104,14 +115,14 @@ export default async function TimesheetPage(props: {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
               <AlertCircle className="w-3.5 h-3.5 text-slate-500" />
-              <span>Khusus Pegawai Kontrak Per Jam</span>
+              <span>Pencatatan Timesheet Belum Diaktifkan</span>
             </div>
             <h1 className="text-xl font-bold font-serif text-slate-900">
-              Pencatatan Timesheet Pegawai Per Jam
+              Pencatatan Timesheet Tidak Aktif
             </h1>
             <p className="text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
-              Pencatatan timesheet jam kerja berlaku khusus bagi pegawai dengan skema kontrak per
-              jam. Akun Anda saat ini tercatat dengan skema{" "}
+              Pencatatan timesheet belum diaktifkan oleh HR pada profil kepegawaian Anda. Akun Anda
+              saat ini tercatat dengan skema{" "}
               <strong className="text-slate-800">Gaji Bulanan Tetap</strong>.
             </p>
           </div>
@@ -185,10 +196,12 @@ export default async function TimesheetPage(props: {
       getTimesheetPeriodPreview(ctx.employeeId, selectedPeriod),
     ]);
 
+  const isReadOnly = !hasTimesheetAccess;
+  const defaultTab = isReadOnly ? "submissions" : "today";
   const initialTab =
     searchParams?.tab === "history" || searchParams?.tab === "submissions"
       ? searchParams.tab
-      : "today";
+      : defaultTab;
 
   return (
     <TimesheetView
@@ -203,6 +216,8 @@ export default async function TimesheetPage(props: {
       eligibleReviewers={eligibleReviewers}
       hourlyRate={activeContract?.hourlyRate ? Number(activeContract.hourlyRate) : null}
       wageType={activeContract?.wageType || "MONTHLY"}
+      canReview={canReview}
+      readOnly={isReadOnly}
       initialTab={initialTab}
     />
   );
