@@ -351,8 +351,7 @@ export function Step3Placement() {
               <option value="">Pilih Status Kepegawaian</option>
               {employmentTypesList.map((type) => (
                 <option key={type.id} value={type.id}>
-                  {type.name} ({type.category === "PERMANENT" ? "PKWTT Tetap" : "PKWT Tertentu"} ·{" "}
-                  {type.wageType === "MONTHLY" ? "Upah Bulanan" : "Upah Per Jam"})
+                  {type.name} — {type.category === "PERMANENT" ? "PKWTT" : "PKWT"}
                 </option>
               ))}
             </select>
@@ -369,8 +368,8 @@ export function Step3Placement() {
               onChange={(e) => updateField("wageType", e.target.value as WageType)}
               className="h-10 px-3 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50] transition-all"
             >
-              <option value="MONTHLY">Bulanan (Monthly Salary)</option>
-              <option value="HOURLY">Per Jam (Hourly Rate / Timesheet)</option>
+              <option value="MONTHLY">Gaji Bulanan Tetap</option>
+              <option value="HOURLY">Upah Per Jam (Timesheet)</option>
             </select>
           </div>
 
