@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { calculateProfileCompleteness } from "@/lib/profile-completeness";
 import { EmployeeMonthlyAttendanceOverview } from "@/server/queries/attendance.queries";
+import { canUseTimesheet } from "@/lib/timesheet-access";
 import { StatusBadge, ContractTypeBadge } from "../status-badge";
 
 export interface EmployeeOverviewTabProps {
@@ -56,9 +57,11 @@ export interface EmployeeOverviewTabProps {
     manager?: { id: string; fullName: string; currentPosition?: { title: string } | null } | null;
     workLocation?: { name: string } | null;
     legalEntity?: { name: string } | null;
+    timesheetEnabled?: boolean | null;
     contracts: Array<{
       id: string;
       type: string;
+      wageType?: string;
       status: string;
       startDate: Date | string;
       endDate?: Date | string | null;
@@ -444,6 +447,20 @@ export function EmployeeOverviewTab({
                 <span className="text-slate-400 block mb-0.5">Tanggal Berakhir Kontrak</span>
                 <span className="font-semibold text-slate-800 font-mono">
                   {activeContract?.endDate ? formatDate(activeContract.endDate) : "PKWTT / Tetap"}
+                </span>
+              </div>
+
+              <div className="sm:col-span-2">
+                <span className="text-slate-400 block mb-0.5">Pencatatan Timesheet</span>
+                <span className="font-semibold text-slate-800">
+                  {activeContract?.wageType === "HOURLY"
+                    ? "Aktif (Kontrak Per Jam)"
+                    : canUseTimesheet({
+                          wageType: activeContract?.wageType,
+                          timesheetEnabled: employee.timesheetEnabled,
+                        })
+                      ? "Aktif (Catatan Aktivitas)"
+                      : "Tidak Aktif"}
                 </span>
               </div>
             </div>

@@ -180,6 +180,7 @@ export interface InitialEmployeeData {
   ptkpStatus?: PtkpStatus | null;
   taxMethod?: TaxMethod | null;
   gradeOverrideId?: string | null;
+  timesheetEnabled?: boolean | null;
   nikMasked?: string | null;
   npwpMasked?: string | null;
   bankAccountMasked?: string | null;
@@ -333,6 +334,7 @@ export interface EmployeeFormData {
   employmentType: EmploymentType;
   employmentTypeId: string;
   wageType: WageType;
+  timesheetEnabled: boolean;
   hourlyRate: number | string;
   contractStartDate: string;
   contractEndDate: string;

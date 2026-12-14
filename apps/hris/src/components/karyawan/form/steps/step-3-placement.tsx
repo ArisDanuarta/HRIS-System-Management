@@ -424,6 +424,35 @@ export function Step3Placement() {
             />
           </div>
 
+          {/* Aktifkan Pencatatan Timesheet */}
+          <div className="sm:col-span-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <label
+              htmlFor="timesheetEnabled"
+              className={`flex items-start gap-3 ${
+                formData.wageType === "HOURLY" ? "cursor-not-allowed opacity-90" : "cursor-pointer"
+              }`}
+            >
+              <input
+                id="timesheetEnabled"
+                type="checkbox"
+                checked={formData.wageType === "HOURLY" ? true : formData.timesheetEnabled}
+                disabled={formData.wageType === "HOURLY"}
+                onChange={(e) => updateField("timesheetEnabled", e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#102E50] focus:ring-[#102E50]"
+              />
+              <div className="flex flex-col gap-0.5">
+                <span className="font-bold text-slate-800">
+                  Aktifkan Pencatatan Timesheet
+                </span>
+                <span className="text-[11px] leading-relaxed text-slate-600">
+                  {formData.wageType === "HOURLY"
+                    ? "Otomatis aktif untuk kontrak per jam karena upah dihitung berdasarkan jam kerja pada timesheet."
+                    : "Pegawai tetap menerima gaji bulanan tetap, namun menu Timesheet Saya aktif untuk mencatat aktivitas kerja/proyek dan mengajukan persetujuan ke atasan."}
+                </span>
+              </div>
+            </label>
+          </div>
+
           {/* Catatan / Klausul Kontrak */}
           <div className="sm:col-span-3 flex flex-col gap-1.5">
             <label htmlFor="contractNotes" className="font-bold text-slate-700">

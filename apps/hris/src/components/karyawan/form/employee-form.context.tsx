@@ -380,6 +380,7 @@ export function EmployeeFormProvider({
       employmentTypes?.[0]?.id ||
       "",
     wageType: (initialActiveContract?.wageType as "MONTHLY" | "HOURLY") || "MONTHLY",
+    timesheetEnabled: Boolean(initialData?.timesheetEnabled),
     hourlyRate: initialActiveContract?.hourlyRate || 0,
     contractStartDate: initialActiveContract?.startDate
       ? toDateString(initialActiveContract.startDate)
@@ -468,6 +469,7 @@ export function EmployeeFormProvider({
           "endDate",
           "employmentType",
           "employmentTypeId",
+          "timesheetEnabled",
           "contractStartDate",
           "contractEndDate",
           "contractNumber",
@@ -1194,6 +1196,7 @@ export function EmployeeFormProvider({
         employmentType: formData.employmentType as EmploymentType,
         employmentTypeId: formData.employmentTypeId || undefined,
         wageType: formData.wageType,
+        timesheetEnabled: formData.timesheetEnabled,
         hourlyRate: formData.wageType === "HOURLY" ? Number(formData.hourlyRate) || 0 : undefined,
         contractStartDate: baseContractStart,
         contractEndDate: formData.contractEndDate || undefined,
@@ -1548,6 +1551,7 @@ export function EmployeeFormProvider({
         employmentType: formData.employmentType as EmploymentType,
         employmentTypeId: formData.employmentTypeId || undefined,
         wageType: formData.wageType,
+        timesheetEnabled: formData.timesheetEnabled,
         hourlyRate: formData.wageType === "HOURLY" ? Number(formData.hourlyRate) || 0 : undefined,
         contractStartDate: formData.contractStartDate,
         contractEndDate: formData.contractEndDate || undefined,

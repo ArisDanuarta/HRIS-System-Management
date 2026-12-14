@@ -501,6 +501,16 @@ export function Step5ReviewConfirm() {
 
             <div className="divide-y divide-slate-100">
               <div className="py-1.5 flex items-center justify-between">
+                <span className="text-slate-500">Pencatatan Timesheet:</span>
+                <span className="font-semibold text-slate-900">
+                  {formData.wageType === "HOURLY"
+                    ? "Aktif (Kontrak Per Jam)"
+                    : formData.timesheetEnabled
+                      ? "Aktif (Catatan Aktivitas)"
+                      : "Tidak Aktif"}
+                </span>
+              </div>
+              <div className="py-1.5 flex items-center justify-between">
                 <span className="text-slate-500">Grade Jabatan:</span>
                 <span className="font-semibold text-slate-900">
                   {resolvedGrade ? `${resolvedGrade.code} - ${resolvedGrade.name}` : "—"}
