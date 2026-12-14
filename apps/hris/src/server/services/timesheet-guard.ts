@@ -9,7 +9,7 @@ import {
   type TimesheetConfig,
 } from "@pspk/db";
 import { extractClientIp } from "@pspk/shared";
-import { canUseTimesheet } from "@/lib/timesheet-access";
+import { canUseTimesheet } from "../../lib/timesheet-access";
 
 export interface TimesheetActorContext {
   userId: string;
