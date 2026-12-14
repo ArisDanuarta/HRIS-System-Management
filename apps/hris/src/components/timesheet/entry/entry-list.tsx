@@ -34,6 +34,7 @@ interface EntryListProps {
   onEdit: (entry: TimesheetEntryItem) => void;
   onChanged: () => void;
   showCopyYesterday?: boolean;
+  readOnly?: boolean;
 }
 
 export function EntryList({
@@ -42,6 +43,7 @@ export function EntryList({
   onEdit,
   onChanged,
   showCopyYesterday = true,
+  readOnly = false,
 }: EntryListProps) {
   const [hiddenDeletedIds, setHiddenDeletedIds] = useState<string[]>([]);
   const [undoToast, setUndoToast] = useState<{
@@ -145,7 +147,7 @@ export function EntryList({
           </span>
         </div>
 
-        {showCopyYesterday && (
+        {!readOnly && showCopyYesterday && (
           <button
             type="button"
             disabled={copying}
@@ -248,7 +250,7 @@ export function EntryList({
                   </p>
                 </div>
 
-                {!entry.isLocked && (
+                {!readOnly && !entry.isLocked && (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
