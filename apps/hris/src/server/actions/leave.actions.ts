@@ -191,6 +191,7 @@ export async function approveLeaveRequestAction(input: ApproveLeaveRequestInput)
       userId,
       employeeId,
       validated.decisionNote,
+      { canApproveAll },
     );
 
     // Kirim notifikasi ke pegawai pemohon
@@ -260,6 +261,7 @@ export async function rejectLeaveRequestAction(input: RejectLeaveRequestInput) {
       userId,
       employeeId,
       validated.decisionNote,
+      { canApproveAll },
     );
 
     // Kirim notifikasi ke pegawai pemohon
@@ -618,7 +620,8 @@ export async function deleteLeaveTypeAction(input: DeleteLeaveTypeInput) {
  */
 export async function uploadLeaveAttachmentAction(formData: FormData) {
   try {
-    const { employeeId } = await getAuthenticatedUser();
+    const { employeeId, authCtx } = await getAuthenticatedUser();
+    assertCan(authCtx, "hris.leave.create:own", { ownerEmployeeId: employeeId });
     const file = formData.get("file") as File | null;
 
     if (!file || file.size === 0) {

@@ -174,6 +174,7 @@ export async function approveLeaveRequest(
   approverUserId: string,
   approverEmployeeId?: string,
   decisionNote?: string,
+  options?: { canApproveAll?: boolean },
 ) {
   const request = await prisma.leaveRequest.findUnique({
     where: { id: leaveRequestId },
@@ -185,6 +186,15 @@ export async function approveLeaveRequest(
 
   if (!request) {
     throw new Error("Permohonan cuti tidak ditemukan.");
+  }
+
+  if (!options?.canApproveAll) {
+    if (!approverEmployeeId || request.employeeId === approverEmployeeId) {
+      throw new Error("Anda tidak dapat menyetujui permohonan cuti milik Anda sendiri.");
+    }
+    if (request.employee.managerId !== approverEmployeeId) {
+      throw new Error("Anda hanya berwenang menyetujui permohonan cuti anggota tim Anda.");
+    }
   }
 
   if (request.status !== "PENDING") {
@@ -210,15 +220,21 @@ export async function approveLeaveRequest(
   const holidaySet = new Set(holidays.map((h) => toDateString(h.date)));
 
   const result = await prisma.$transaction(async (tx) => {
-    // 1. Update LeaveRequest status
-    const updatedRequest = await tx.leaveRequest.update({
-      where: { id: leaveRequestId },
+    // 1. Klaim & ubah status LeaveRequest secara atomik (cegah double-deduction)
+    const claimed = await tx.leaveRequest.updateMany({
+      where: { id: leaveRequestId, status: "PENDING" },
       data: {
         status: "APPROVED",
         decidedAt: new Date(),
         approverId: approverEmployeeId || approverUserId,
         decisionNote: decisionNote || "Disetujui",
       },
+    });
+    if (claimed.count !== 1) {
+      throw new Error("Permohonan cuti ini sudah diproses oleh peninjau lain.");
+    }
+    const updatedRequest = await tx.leaveRequest.findUniqueOrThrow({
+      where: { id: leaveRequestId },
     });
 
     // 2. Increment usedDays in LeaveBalance
@@ -312,13 +328,28 @@ export async function rejectLeaveRequest(
   approverUserId: string,
   approverEmployeeId?: string,
   decisionNote: string = "Ditolak",
+  options?: { canApproveAll?: boolean },
 ) {
   const request = await prisma.leaveRequest.findUnique({
     where: { id: leaveRequestId },
+    include: {
+      employee: {
+        select: { id: true, managerId: true },
+      },
+    },
   });
 
   if (!request) {
     throw new Error("Permohonan cuti tidak ditemukan.");
+  }
+
+  if (!options?.canApproveAll) {
+    if (!approverEmployeeId || request.employeeId === approverEmployeeId) {
+      throw new Error("Anda tidak dapat menolak permohonan cuti milik Anda sendiri.");
+    }
+    if (request.employee.managerId !== approverEmployeeId) {
+      throw new Error("Anda hanya berwenang menolak permohonan cuti anggota tim Anda.");
+    }
   }
 
   if (request.status !== "PENDING") {
@@ -326,14 +357,20 @@ export async function rejectLeaveRequest(
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    const updated = await tx.leaveRequest.update({
-      where: { id: leaveRequestId },
+    const claimed = await tx.leaveRequest.updateMany({
+      where: { id: leaveRequestId, status: "PENDING" },
       data: {
         status: "REJECTED",
         decidedAt: new Date(),
         approverId: approverEmployeeId || approverUserId,
         decisionNote,
       },
+    });
+    if (claimed.count !== 1) {
+      throw new Error("Permohonan cuti ini sudah diproses oleh peninjau lain.");
+    }
+    const updated = await tx.leaveRequest.findUniqueOrThrow({
+      where: { id: leaveRequestId },
     });
 
     await writeAudit(
@@ -393,14 +430,20 @@ export async function cancelLeaveRequest(
   const result = await prisma.$transaction(async (tx) => {
     const wasApproved = request.status === "APPROVED";
 
-    const updated = await tx.leaveRequest.update({
-      where: { id: leaveRequestId },
+    const claimed = await tx.leaveRequest.updateMany({
+      where: { id: leaveRequestId, status: request.status },
       data: {
         status: "CANCELLED",
         decisionNote: cancellationReason
           ? `Dibatalkan: ${cancellationReason}`
           : "Dibatalkan oleh pemohon",
       },
+    });
+    if (claimed.count !== 1) {
+      throw new Error("Status permohonan cuti sudah berubah. Silakan muat ulang halaman.");
+    }
+    const updated = await tx.leaveRequest.findUniqueOrThrow({
+      where: { id: leaveRequestId },
     });
 
     // If was approved, refund leave balance and reset attendance
@@ -526,6 +569,20 @@ export async function overrideLeaveDecision({
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    // 0. Klaim status awal secara atomik (cegah double-adjustment saldo saat concurrent override)
+    const claimed = await tx.leaveRequest.updateMany({
+      where: { id: leaveRequestId, status: request.status },
+      data: {
+        status: targetStatus,
+        decidedAt: new Date(),
+        approverId: adminEmployeeId || adminUserId,
+        decisionNote: `[Override HR] ${overrideReason.trim()}`,
+      },
+    });
+    if (claimed.count !== 1) {
+      throw new Error("Status permohonan cuti sudah berubah oleh proses lain.");
+    }
+
     // 1. If transitioning to APPROVED, validate balance & schedule overlap
     if (willBeApproved) {
       const balance = await tx.leaveBalance.findUnique({
@@ -651,15 +708,9 @@ export async function overrideLeaveDecision({
       });
     }
 
-    // 3. Update LeaveRequest status
-    const updatedRequest = await tx.leaveRequest.update({
+    // 3. Fetch updated LeaveRequest record
+    const updatedRequest = await tx.leaveRequest.findUniqueOrThrow({
       where: { id: leaveRequestId },
-      data: {
-        status: targetStatus,
-        decidedAt: new Date(),
-        approverId: adminEmployeeId || adminUserId,
-        decisionNote: `[Override HR] ${overrideReason.trim()}`,
-      },
       include: {
         employee: {
           select: {
