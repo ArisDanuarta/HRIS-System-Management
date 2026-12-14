@@ -250,7 +250,7 @@ describe("syncProductionData", () => {
 
     const summary = await syncProductionData(db, { logger: () => {} });
 
-    expect(summary.permissionsCreated).toBe(8);
+    expect(summary.permissionsCreated).toBe(PERMISSIONS.length - legacyPerms.length);
     expect(state.permissions).toHaveLength(PERMISSIONS.length);
 
     const hrRole = state.roles.find((r) => r.key === "admin_hr")!;
