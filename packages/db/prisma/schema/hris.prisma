@@ -496,6 +496,7 @@ model Employee {
   currentPositionId     String?        @map("current_position_id")
   currentDepartmentId   String?        @map("current_department_id")
   gradeOverrideId       String?        @map("grade_override_id")
+  timesheetEnabled      Boolean        @default(false) @map("timesheet_enabled")
   photoKey              String?        @map("photo_key")
   deletedAt             DateTime?      @map("deleted_at") @db.Timestamptz(6)
   createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
