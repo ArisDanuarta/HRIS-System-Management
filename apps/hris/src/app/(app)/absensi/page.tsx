@@ -49,12 +49,7 @@ export default async function AbsensiPage({ searchParams }: AbsensiPageProps) {
   }
 
   const userProfile = await getUserProfile(session.user.id);
-  const employee =
-    userProfile?.employee ||
-    (await prisma.employee.findFirst({
-      where: { deletedAt: null },
-      orderBy: { createdAt: "asc" },
-    }));
+  const employee = userProfile?.employee;
 
   if (!employee) {
     return <UnlinkedEmployeeNotice roleName="Presensi Pegawai" />;
