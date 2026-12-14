@@ -30,24 +30,15 @@ export default async function AjukanCutiPage() {
   }
 
   const userProfile = await getUserProfile(session.user.id);
-  const employee =
-    (userProfile?.employee?.id
-      ? await prisma.employee.findUnique({
-          where: { id: userProfile.employee.id },
-          include: {
-            currentDepartment: { select: { name: true } },
-            currentPosition: { select: { title: true } },
-          },
-        })
-      : null) ||
-    (await prisma.employee.findFirst({
-      where: { deletedAt: null },
-      include: {
-        currentDepartment: { select: { name: true } },
-        currentPosition: { select: { title: true } },
-      },
-      orderBy: { createdAt: "asc" },
-    }));
+  const employee = userProfile?.employee?.id
+    ? await prisma.employee.findUnique({
+        where: { id: userProfile.employee.id },
+        include: {
+          currentDepartment: { select: { name: true } },
+          currentPosition: { select: { title: true } },
+        },
+      })
+    : null;
 
   if (!employee) {
     return <UnlinkedEmployeeNotice roleName="Pengajuan Cuti" />;

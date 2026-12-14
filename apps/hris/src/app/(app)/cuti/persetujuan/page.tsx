@@ -2,10 +2,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSession, getUserProfile } from "@pspk/auth";
-import { prisma } from "@pspk/db";
 import { getPendingLeaveApprovals, getAllLeaveRequests } from "@/server/queries/leave.queries";
 import { LeaveApprovalView } from "@/components/cuti/leave-approval-view";
 import { AttendanceLeaveSubnav } from "@/components/shell/attendance-leave-subnav";
+import { UnlinkedEmployeeNotice } from "@/components/dashboard/unlinked-employee-notice";
 import { ShieldCheck, Settings, ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -33,12 +33,11 @@ export default async function PersetujuanCutiPage() {
     redirect("/cuti");
   }
 
-  const employee =
-    userProfile?.employee ||
-    (await prisma.employee.findFirst({
-      where: { deletedAt: null },
-      orderBy: { createdAt: "asc" },
-    }));
+  const employee = userProfile?.employee;
+
+  if (!isSuperOrHr && !employee) {
+    return <UnlinkedEmployeeNotice roleName="Persetujuan Cuti" />;
+  }
 
   // Fetch pending requests & all requests for history/audit (disesuaikan dengan scope wewenang HR vs Manajer)
   const [pendingRequests, allRequestsResult] = await Promise.all([
