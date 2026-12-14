@@ -139,4 +139,19 @@ describe("getTimesheetValidationForPayroll (v2 deterministik)", () => {
       pendingReviewers: ["Lead A"],
     });
   });
+
+  it("hanya menyaring kontrak aktif bertipe HOURLY sehingga peneliti MONTHLY dengan timesheetEnabled tidak memblokir payroll", async () => {
+    mockEmployeeFindMany.mockResolvedValue([]);
+    const res = await getTimesheetValidationForPayroll(2026, 12, "REGULAR");
+    expect(res.canProceed).toBe(true);
+    expect(mockEmployeeFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          contracts: {
+            some: { status: "ACTIVE", wageType: "HOURLY" },
+          },
+        }),
+      }),
+    );
+  });
 });

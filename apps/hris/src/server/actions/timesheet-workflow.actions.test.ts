@@ -474,6 +474,40 @@ describe("Timesheet v2 Workflow Actions & Monitoring", () => {
         }),
       );
     });
+
+    it("menolak persetujuan/tinjauan diri sendiri (self-approval) pada startTimesheetReviewAction dan submitReviewDecisionAction", async () => {
+      mockReviewerFindFirst.mockResolvedValue({
+        id: "rev-self",
+        submissionId: "sub-self",
+        reviewerId: "emp-mgr-1",
+        status: "PENDING",
+        submission: {
+          id: "sub-self",
+          employeeId: "emp-mgr-1",
+          status: "PENDING",
+          title: "TS Peneliti",
+          payrollPeriod: null,
+          entries: [],
+          employee: { id: "emp-mgr-1", fullName: "Manajer Peneliti", userId: "user-mgr-1" },
+        },
+        reviewer: { fullName: "Manajer Peneliti" },
+      });
+
+      const startRes = await startTimesheetReviewAction("sub-self");
+      expect(startRes.ok).toBe(false);
+      if (!startRes.ok) {
+        expect(startRes.error).toMatch(/milik Anda sendiri/i);
+      }
+
+      const decideRes = await submitReviewDecisionAction({
+        submissionId: "sub-self",
+        decision: "APPROVE",
+      });
+      expect(decideRes.ok).toBe(false);
+      if (!decideRes.ok) {
+        expect(decideRes.error).toMatch(/milik Anda sendiri/i);
+      }
+    });
   });
 
   describe("getTimesheetOrganizationOverview (RBAC read:all)", () => {

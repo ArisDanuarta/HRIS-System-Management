@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
+      requireTimesheetAccess: true,
     });
 
     const formData = await request.formData();
@@ -115,7 +115,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
+      requireTimesheetAccess: true,
     });
 
     const attachmentId = new URL(request.url).searchParams.get("id");

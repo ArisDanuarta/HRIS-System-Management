@@ -164,7 +164,7 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
+      requireTimesheetAccess: true,
     });
     const validated = SubmitTimesheetV2Schema.parse(rawInput);
 
@@ -325,7 +325,6 @@ export async function resubmitTimesheetAction(rawInput: ResubmitTimesheetInput) 
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
     });
     const validated = ResubmitTimesheetSchema.parse(rawInput);
 
@@ -512,7 +511,6 @@ export async function withdrawTimesheetAction(submissionId: string) {
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
     });
 
     const submission = await prisma.timesheetSubmission.findUnique({
@@ -595,7 +593,6 @@ export async function cancelTimesheetSubmissionAction(submissionId: string) {
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
     });
 
     const submission = await prisma.timesheetSubmission.findUnique({
@@ -685,6 +682,13 @@ export async function startTimesheetReviewAction(submissionId: string) {
       return {
         ok: false as const,
         error: "Anda tidak terdaftar sebagai atasan penilai untuk pengajuan timesheet ini.",
+      };
+    }
+
+    if (reviewerRecord.submission.employeeId === actor.employeeId) {
+      return {
+        ok: false as const,
+        error: "Anda tidak dapat meninjau atau menyetujui pengajuan timesheet milik Anda sendiri.",
       };
     }
 
@@ -830,6 +834,13 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
       return {
         ok: false as const,
         error: "Anda tidak terdaftar sebagai atasan penilai untuk pengajuan timesheet ini.",
+      };
+    }
+
+    if (reviewerRecord.submission.employeeId === actor.employeeId) {
+      return {
+        ok: false as const,
+        error: "Anda tidak dapat meninjau atau menyetujui pengajuan timesheet milik Anda sendiri.",
       };
     }
 
@@ -1027,7 +1038,7 @@ export async function createTimesheetEntryAction(rawInput: TimesheetEntryInput) 
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
+      requireTimesheetAccess: true,
     });
 
     const validated = TimesheetEntryInputSchema.parse(rawInput);
@@ -1154,7 +1165,7 @@ export async function updateTimesheetEntryAction(entryId: string, rawInput: Time
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
+      requireTimesheetAccess: true,
     });
 
     const existing = await prisma.timesheetEntry.findUnique({
@@ -1270,7 +1281,7 @@ export async function deleteTimesheetEntryAction(entryId: string) {
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
+      requireTimesheetAccess: true,
     });
 
     const existing = await prisma.timesheetEntry.findUnique({
@@ -1340,7 +1351,7 @@ export async function copyYesterdayEntriesAction(targetWorkDate: string, clientT
   try {
     const actor = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
+      requireTimesheetAccess: true,
     });
 
     const { isLate } = evaluateWorkDateRules({

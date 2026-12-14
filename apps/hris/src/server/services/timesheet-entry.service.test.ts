@@ -21,6 +21,7 @@ vi.mock("@pspk/auth", () => ({
 const mockGetModuleFlags = vi.fn();
 const mockGetTimesheetConfig = vi.fn();
 const mockFindFirstContract = vi.fn();
+const mockFindUniqueEmployee = vi.fn();
 
 vi.mock("@pspk/db", async () => {
   const actual = await vi.importActual<typeof import("@pspk/db")>("@pspk/db");
@@ -29,6 +30,9 @@ vi.mock("@pspk/db", async () => {
     prisma: {
       employmentContract: {
         findFirst: (...args: unknown[]) => mockFindFirstContract(...args),
+      },
+      employee: {
+        findUnique: (...args: unknown[]) => mockFindUniqueEmployee(...args),
       },
     },
     getModuleFlags: (...args: unknown[]) => mockGetModuleFlags(...args),
@@ -55,12 +59,16 @@ describe("requireTimesheetContext (Guard Bersama)", () => {
       timezone: "Asia/Jakarta",
     });
     mockFindFirstContract.mockResolvedValue({ wageType: "HOURLY" });
+    mockFindUniqueEmployee.mockResolvedValue({ timesheetEnabled: false });
   });
 
   it("menolak akses jika modul timesheet sedang dinonaktifkan", async () => {
     mockGetModuleFlags.mockResolvedValue({ timesheet: false });
     await expect(
-      requireTimesheetContext({ permission: "hris.timesheet.create:own", requireHourly: true }),
+      requireTimesheetContext({
+        permission: "hris.timesheet.create:own",
+        requireTimesheetAccess: true,
+      }),
     ).rejects.toThrow(/dinonaktifkan/);
   });
 
@@ -70,17 +78,31 @@ describe("requireTimesheetContext (Guard Bersama)", () => {
     ).rejects.toThrow();
   });
 
-  it("menolak akses jika requireHourly=true tetapi kontrak aktif bertipe MONTHLY", async () => {
+  it("menolak akses jika requireTimesheetAccess=true untuk kontrak MONTHLY tanpa flag timesheetEnabled", async () => {
     mockFindFirstContract.mockResolvedValue({ wageType: "MONTHLY" });
+    mockFindUniqueEmployee.mockResolvedValue({ timesheetEnabled: false });
     await expect(
-      requireTimesheetContext({ permission: "hris.timesheet.create:own", requireHourly: true }),
-    ).rejects.toThrow(/per jam/i);
+      requireTimesheetContext({
+        permission: "hris.timesheet.create:own",
+        requireTimesheetAccess: true,
+      }),
+    ).rejects.toThrow(/belum diaktifkan/i);
+  });
+
+  it("mengizinkan akses jika requireTimesheetAccess=true untuk kontrak MONTHLY dengan flag timesheetEnabled=true", async () => {
+    mockFindFirstContract.mockResolvedValue({ wageType: "MONTHLY" });
+    mockFindUniqueEmployee.mockResolvedValue({ timesheetEnabled: true });
+    const ctx = await requireTimesheetContext({
+      permission: "hris.timesheet.create:own",
+      requireTimesheetAccess: true,
+    });
+    expect(ctx.employeeId).toBe("emp-1");
   });
 
   it("mengembalikan context lengkap bila modul aktif, izin valid, dan kontrak HOURLY", async () => {
     const ctx = await requireTimesheetContext({
       permission: "hris.timesheet.create:own",
-      requireHourly: true,
+      requireTimesheetAccess: true,
     });
     expect(ctx.employeeId).toBe("emp-1");
     expect(ctx.config.cutoffDay).toBe(20);
