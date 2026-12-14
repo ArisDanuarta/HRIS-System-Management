@@ -136,4 +136,30 @@ describe("employee.schema.ts - Validasi Email Fleksibel Pegawai", () => {
       }
     });
   });
+
+  describe("timesheetEnabled", () => {
+    it("bernilai false secara default pada createEmployeeSchema", () => {
+      const res = createEmployeeSchema.safeParse(buildValidEmployeeInput());
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data.timesheetEnabled).toBe(false);
+      }
+    });
+
+    it("menerima nilai eksplisit true pada createEmployeeSchema dan updateEmployeeSchema", () => {
+      const created = createEmployeeSchema.safeParse(
+        buildValidEmployeeInput({ wageType: "MONTHLY", timesheetEnabled: true }),
+      );
+      const updated = updateEmployeeSchema.safeParse(
+        buildValidEmployeeInput({ id: "emp-1", wageType: "MONTHLY", timesheetEnabled: true }),
+      );
+
+      expect(created.success).toBe(true);
+      expect(updated.success).toBe(true);
+      if (created.success && updated.success) {
+        expect(created.data.timesheetEnabled).toBe(true);
+        expect(updated.data.timesheetEnabled).toBe(true);
+      }
+    });
+  });
 });

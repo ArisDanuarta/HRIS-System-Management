@@ -501,6 +501,7 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
         legalEntityId: data.legalEntityId?.trim() || null,
         currentDepartmentId: data.currentDepartmentId,
         currentPositionId: data.currentPositionId,
+        timesheetEnabled: Boolean(data.timesheetEnabled),
         ...(data.gradeOverrideId?.trim() ? { gradeOverrideId: data.gradeOverrideId.trim() } : {}),
       },
     });
@@ -803,6 +804,7 @@ export async function createEmployee(data: CreateEmployeeInput, actor: ActorCont
           contractType: newContract.type,
           ptkpStatus: newEmployee.ptkpStatus,
           taxMethod: newEmployee.taxMethod,
+          timesheetEnabled: newEmployee.timesheetEnabled,
         },
         ip: actor.ip,
         userAgent: actor.userAgent,
@@ -1061,6 +1063,7 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
         legalEntityId: data.legalEntityId?.trim() || null,
         currentDepartmentId: data.currentDepartmentId,
         currentPositionId: data.currentPositionId,
+        timesheetEnabled: Boolean(data.timesheetEnabled),
         ...(data.gradeOverrideId !== undefined
           ? { gradeOverrideId: data.gradeOverrideId?.trim() || null }
           : {}),
@@ -1447,6 +1450,7 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
           managerId: current.managerId,
           ptkpStatus: current.ptkpStatus,
           taxMethod: current.taxMethod,
+          timesheetEnabled: current.timesheetEnabled,
         },
         after: {
           fullName: updated.fullName,
@@ -1458,6 +1462,7 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
           managerId: updated.managerId,
           ptkpStatus: updated.ptkpStatus,
           taxMethod: updated.taxMethod,
+          timesheetEnabled: updated.timesheetEnabled,
         },
         ip: actor.ip,
         userAgent: actor.userAgent,
