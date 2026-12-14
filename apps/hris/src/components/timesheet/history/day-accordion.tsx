@@ -26,9 +26,15 @@ interface DayAccordionProps {
   summaries: TimesheetDaySummary[];
   onEditEntry: (entry: TimesheetEntryItem) => void;
   onChanged: () => void;
+  readOnly?: boolean;
 }
 
-export function DayAccordion({ summaries, onEditEntry, onChanged }: DayAccordionProps) {
+export function DayAccordion({
+  summaries,
+  onEditEntry,
+  onChanged,
+  readOnly = false,
+}: DayAccordionProps) {
   const [entriesByDate, setEntriesByDate] = useState<Record<string, TimesheetEntryItem[]>>({});
   const [loadingDates, setLoadingDates] = useState<Record<string, boolean>>({});
   const [errorDates, setErrorDates] = useState<Record<string, string>>({});
@@ -148,6 +154,7 @@ export function DayAccordion({ summaries, onEditEntry, onChanged }: DayAccordion
                   workDate={day.workDate}
                   entries={dayEntries}
                   showCopyYesterday={false}
+                  readOnly={readOnly}
                   onEdit={onEditEntry}
                   onChanged={() => {
                     void loadDate(day.workDate, true);
