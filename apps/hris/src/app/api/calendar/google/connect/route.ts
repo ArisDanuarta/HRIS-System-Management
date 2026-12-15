@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
-import { getSession } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { resolveHrisBaseUrl } from "@/lib/public-url";
 import crypto from "node:crypto";
 
@@ -17,6 +18,11 @@ export async function GET() {
 
   if (!session?.user) {
     return NextResponse.redirect(new URL("/login", origin));
+  }
+
+  const authCtx = await getAuthContext(session.user.id);
+  if (!authCtx || !can(authCtx, "hris.calendar.google:connect")) {
+    return NextResponse.redirect(new URL("/forbidden", origin));
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;

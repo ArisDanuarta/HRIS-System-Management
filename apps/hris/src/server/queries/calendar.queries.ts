@@ -80,18 +80,24 @@ export async function getWorkCalendarEvents(
     endDate: { gte: startDate },
   };
 
+  let shouldSkipLeaves = false;
   if (!options?.isHrOrAdmin) {
     if (options?.departmentId) {
       leaveWhere.employee = { currentDepartmentId: options.departmentId };
     } else if (employeeId) {
       // Jika belum memiliki relasi departemen, hanya tampilkan cuti miliknya sendiri
       leaveWhere.employeeId = employeeId;
+    } else {
+      // Akun belum ditautkan ke pegawai & tidak punya departemen: jangan tampilkan cuti lembaga
+      shouldSkipLeaves = true;
     }
   }
 
   const [approvedLeaves, holidays, meetings] = await Promise.all([
     // Cuti yang disetujui dalam bulan ini (difilter berdasarkan divisi untuk staf/manajer)
-    prisma.leaveRequest.findMany({
+    shouldSkipLeaves
+      ? Promise.resolve([])
+      : prisma.leaveRequest.findMany({
       where: leaveWhere,
       include: {
         employee: {
