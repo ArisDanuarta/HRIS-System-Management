@@ -18,17 +18,20 @@ export default async function AppProtectedLayout({ children }: { children: React
     redirect("/login");
   }
 
-  const [userProfile, authCtx, activeEmployeeCount, pendingLeavesCount, moduleFlags] =
+  const [userProfile, authCtx, activeEmployeeCount, moduleFlags] =
     await Promise.all([
       getUserProfile(session.user.id),
       getAuthContext(session.user.id),
       prisma.employee.count({ where: { status: "ACTIVE", deletedAt: null } }),
-      prisma.leaveRequest.count({ where: { status: "PENDING" } }),
       getModuleFlags(prisma),
     ]);
 
+  if (!authCtx || !userProfile || !userProfile.isActive) {
+    redirect("/login");
+  }
+
   // Proteksi: Pengguna berstatus wajib ganti kata sandi dilarang mengakses layout dashboard
-  if (userProfile?.mustChangePassword) {
+  if (userProfile.mustChangePassword) {
     redirect("/ganti-password-wajib");
   }
 
@@ -78,6 +81,7 @@ export default async function AppProtectedLayout({ children }: { children: React
 
   let isHourlyEmployee = false;
   let pendingTimesheetsCount = 0;
+  let pendingLeavesCount = 0;
   let remainingLeaveDays = 12;
 
   const currentYear = new Date().getFullYear();
@@ -126,24 +130,37 @@ export default async function AppProtectedLayout({ children }: { children: React
     }
 
     if (initialRole === "manager") {
-      pendingTimesheetsCount = await prisma.timesheetReviewer.count({
-        where: {
-          reviewerId: userProfile.employee.id,
-          status: { in: ["PENDING", "IN_REVIEW"] },
-          submission: {
+      [pendingTimesheetsCount, pendingLeavesCount] = await Promise.all([
+        prisma.timesheetReviewer.count({
+          where: {
+            reviewerId: userProfile.employee.id,
             status: { in: ["PENDING", "IN_REVIEW"] },
+            submission: {
+              status: { in: ["PENDING", "IN_REVIEW"] },
+            },
           },
-        },
-      });
+        }),
+        prisma.leaveRequest.count({
+          where: {
+            status: "PENDING",
+            employee: { managerId: userProfile.employee.id },
+          },
+        }),
+      ]);
     }
   }
 
   if (initialRole === "admin_hr") {
-    pendingTimesheetsCount = await prisma.timesheetSubmission.count({
-      where: {
-        status: { in: ["PENDING", "IN_REVIEW"] },
-      },
-    });
+    [pendingTimesheetsCount, pendingLeavesCount] = await Promise.all([
+      prisma.timesheetSubmission.count({
+        where: {
+          status: { in: ["PENDING", "IN_REVIEW"] },
+        },
+      }),
+      prisma.leaveRequest.count({
+        where: { status: "PENDING" },
+      }),
+    ]);
   }
 
   const userData = {
