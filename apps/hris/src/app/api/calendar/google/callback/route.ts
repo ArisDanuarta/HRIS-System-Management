@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { prisma } from "@pspk/db";
 import { encryptField } from "@pspk/shared";
 import { resolveHrisBaseUrl } from "@/lib/public-url";
@@ -47,6 +48,11 @@ export async function GET(req: Request) {
   const session = await getSession(reqHeaders);
   if (!session?.user) {
     return NextResponse.redirect(new URL("/login", origin));
+  }
+
+  const authCtx = await getAuthContext(session.user.id);
+  if (!authCtx || !can(authCtx, "hris.calendar.google:connect")) {
+    return NextResponse.redirect(new URL("/forbidden", origin));
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -154,8 +160,7 @@ export async function GET(req: Request) {
   }
 
   // Lakukan sinkronisasi awal agenda meeting milik karyawan
-  const authCtx = await getAuthContext(session.user.id);
-  if (authCtx?.employeeId) {
+  if (authCtx.employeeId) {
     try {
       await syncEmployeeGoogleEvents(authCtx.employeeId, session.user.id);
     } catch (syncErr) {

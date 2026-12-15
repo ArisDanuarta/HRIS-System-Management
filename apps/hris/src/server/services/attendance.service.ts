@@ -86,27 +86,56 @@ export async function recordCheckIn(employeeId: string, notes?: string, userId?:
   const status = isDinas ? "BUSINESS_TRIP" : isLate ? "LATE" : "PRESENT";
 
   const attendance = await prisma.$transaction(async (tx) => {
-    const record = await tx.attendance.upsert({
+    const existingInTx = await tx.attendance.findUnique({
       where: {
         employeeId_date: {
           employeeId,
           date: todayDate,
         },
       },
-      update: {
-        checkInAt: now,
-        status,
-        notes: notes || undefined,
-      },
-      create: {
-        employeeId,
-        date: todayDate,
-        checkInAt: now,
-        status,
-        source: "WEB",
-        notes,
-      },
+      select: { id: true, checkInAt: true },
     });
+
+    let record;
+    if (existingInTx) {
+      const claimed = await tx.attendance.updateMany({
+        where: { id: existingInTx.id, checkInAt: null },
+        data: {
+          checkInAt: now,
+          status,
+          notes: notes || undefined,
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new Error("Anda sudah melakukan check-in hari ini.");
+      }
+      record = await tx.attendance.findUniqueOrThrow({
+        where: { id: existingInTx.id },
+      });
+    } else {
+      try {
+        record = await tx.attendance.create({
+          data: {
+            employeeId,
+            date: todayDate,
+            checkInAt: now,
+            status,
+            source: "WEB",
+            notes,
+          },
+        });
+      } catch (err: unknown) {
+        if (
+          typeof err === "object" &&
+          err !== null &&
+          "code" in err &&
+          (err as { code?: string }).code === "P2002"
+        ) {
+          throw new Error("Anda sudah melakukan check-in hari ini.");
+        }
+        throw err;
+      }
+    }
 
     if (userId) {
       await writeAudit(
@@ -167,12 +196,18 @@ export async function recordCheckOut(employeeId: string, notes?: string, userId?
   }
 
   const attendance = await prisma.$transaction(async (tx) => {
-    const record = await tx.attendance.update({
-      where: { id: existing.id },
+    const claimed = await tx.attendance.updateMany({
+      where: { id: existing.id, checkOutAt: null },
       data: {
         checkOutAt: now,
         notes: notes ? `${existing.notes || ""} [Out: ${notes}]`.trim() : undefined,
       },
+    });
+    if (claimed.count !== 1) {
+      throw new Error("Anda sudah melakukan check-out hari ini.");
+    }
+    const record = await tx.attendance.findUniqueOrThrow({
+      where: { id: existing.id },
     });
 
     if (userId) {
