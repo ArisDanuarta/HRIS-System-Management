@@ -290,7 +290,8 @@ export async function submitPublicApplication(
     if (existingAppPreCheck) {
       return {
         ok: false as const,
-        error:
+        code: "VALIDATION_ERROR" as const,
+        message:
           "Anda sudah pernah mengirimkan lamaran untuk posisi ini dengan alamat email tersebut. Hubungi tim rekrutmen PSPK apabila perlu memperbarui berkas.",
       };
     }
@@ -551,7 +552,8 @@ export async function submitPublicApplication(
       }
       return {
         ok: false as const,
-        error:
+        code: "VALIDATION_ERROR" as const,
+        message:
           "Anda sudah pernah mengirimkan lamaran untuk posisi ini dengan alamat email tersebut. Hubungi tim rekrutmen PSPK apabila perlu memperbarui berkas.",
       };
     }
