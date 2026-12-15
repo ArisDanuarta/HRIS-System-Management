@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
 import { decryptField } from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
@@ -29,50 +30,68 @@ export async function GET(
       );
     }
 
-    const actorProfile = await getUserProfile(session.user.id);
-    const actorRoleKeys = actorProfile?.roles.map((r) => r.role.key) || [];
-    const isSuperAdmin = actorRoleKeys.includes("super_admin");
-    const isAdminHr = actorRoleKeys.includes("admin_hr");
-    const isAdminIt = actorRoleKeys.includes("admin_it");
-    const isManager = actorRoleKeys.includes("manager");
-    const isHrOrAdmin = isSuperAdmin || isAdminHr;
+    const [authCtx, targetScope] = await Promise.all([
+      getAuthContext(session.user.id),
+      prisma.employee.findUnique({
+        where: { id },
+        select: { id: true, managerId: true, currentDepartmentId: true },
+      }),
+    ]);
 
-    const currentActorEmployee = actorProfile?.employee || null;
-    const managerTeamInfo =
-      isManager && currentActorEmployee ? await getManagerTeamInfo(currentActorEmployee.id) : null;
+    if (!authCtx) {
+      return NextResponse.json(
+        { message: "Sesi atau hak akses pengguna tidak valid." },
+        { status: 403 },
+      );
+    }
 
-    // Ambil data lengkap pegawai
-    const employee = await getEmployeeById(id);
-    if (!employee) {
+    if (!targetScope) {
       return NextResponse.json(
         { message: "Data karyawan tidak ditemukan." },
         { status: 404 },
       );
     }
 
-    // Proteksi Akses Berbasis Peran:
-    // Manager hanya berhak mengakses jika melihat diri sendiri, bawahan langsung, atau anggota divisinya
-    if (isManager && !isHrOrAdmin && !isAdminIt) {
-      const isSelf = currentActorEmployee?.id === employee.id;
-      const isDirectReport = employee.managerId === currentActorEmployee?.id;
-      const isSameDepartment =
-        Boolean(managerTeamInfo?.currentDepartmentId) &&
-        employee.currentDepartmentId === managerTeamInfo?.currentDepartmentId;
+    const canReadAll = can(authCtx, "hris.employee.read:all");
+    const canReadTeam = can(authCtx, "hris.employee.read:team");
+    const canReadSensitive = can(authCtx, "hris.employee.sensitive:read");
+    const isSelf = authCtx.employeeId === targetScope.id;
 
-      if (!isSelf && !isDirectReport && !isSameDepartment) {
-        return NextResponse.json(
-          { message: "Anda tidak memiliki wewenang untuk mengekspor data profil pegawai ini." },
-          { status: 403 },
-        );
-      }
-    } else if (!isSuperAdmin && !isAdminHr && !isAdminIt && !isManager) {
-      // Staff biasa hanya boleh jika melihat dirinya sendiri
-      if (currentActorEmployee?.id !== employee.id) {
+    // Proteksi Akses Berbasis RBAC (@pspk/rbac):
+    if (!canReadAll) {
+      if (canReadTeam) {
+        const managerTeamInfo = authCtx.employeeId
+          ? await getManagerTeamInfo(authCtx.employeeId)
+          : null;
+        const isDirectReport = targetScope.managerId === authCtx.employeeId;
+        const isSameDepartment =
+          Boolean(managerTeamInfo?.currentDepartmentId) &&
+          targetScope.currentDepartmentId === managerTeamInfo?.currentDepartmentId;
+
+        if (!isSelf && !isDirectReport && !isSameDepartment) {
+          return NextResponse.json(
+            { message: "Anda tidak memiliki wewenang untuk mengekspor data profil pegawai ini." },
+            { status: 403 },
+          );
+        }
+      } else if (
+        !isSelf ||
+        !can(authCtx, "hris.employee.read:own", { ownerEmployeeId: targetScope.id })
+      ) {
         return NextResponse.json(
           { message: "Akses ditolak. Fitur ekspor profil hanya untuk staf berwenang." },
           { status: 403 },
         );
       }
+    }
+
+    // Ambil data lengkap pegawai setelah otorisasi lolos
+    const employee = await getEmployeeById(id);
+    if (!employee) {
+      return NextResponse.json(
+        { message: "Data karyawan tidak ditemukan." },
+        { status: 404 },
+      );
     }
 
     // Baca Parameter Request
@@ -84,11 +103,12 @@ export async function GET(
     const employment = searchParams.get("employment") !== "false";
     const contracts = searchParams.get("contracts") !== "false";
     const attendance = searchParams.get("attendance") !== "false";
-    const documents = searchParams.get("documents") !== "false";
+    const canExportDocuments = canReadSensitive || isSelf;
+    const documents = canExportDocuments && searchParams.get("documents") !== "false";
     const assets = searchParams.get("assets") !== "false";
 
-    // Proteksi Server-Side: Manager tidak pernah diizinkan membuka data sensitif & kompensasi
-    const canAccessSensitive = isHrOrAdmin && !isManager;
+    // Proteksi Server-Side: Hanya pemegang hris.employee.sensitive:read yang dapat membuka data sensitif & kompensasi
+    const canAccessSensitive = canReadSensitive;
     const sensitive = canAccessSensitive && searchParams.get("sensitive") === "true";
     const compensation = canAccessSensitive && searchParams.get("compensation") === "true";
 
@@ -166,6 +186,12 @@ export async function GET(
     if (attendance) {
       const fromDate = attendanceFrom ? new Date(attendanceFrom) : new Date(Date.now() - 30 * 86400000);
       const toDate = attendanceTo ? new Date(attendanceTo) : new Date();
+      if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+        return NextResponse.json(
+          { message: "Format rentang tanggal presensi tidak valid." },
+          { status: 400 },
+        );
+      }
       toDate.setHours(23, 59, 59, 999);
 
       const [attendances, leaveBalances] = await Promise.all([
@@ -297,9 +323,9 @@ export async function GET(
     const pdfBuffer = await generateEmployeeProfilePdf({
       employee: pdfEmployee,
       actor: {
-        name: actorProfile?.employee?.fullName || session.user.name || "Administrator HR",
+        name: session.user.name || "Administrator HR",
         email: session.user.email,
-        role: actorRoleKeys.join(", "),
+        role: authCtx.roles.join(", "),
       },
       options: {
         personal,
@@ -412,10 +438,7 @@ export async function GET(
     console.error("Kesalahan internal saat memproses ekspor profil:", error);
     return NextResponse.json(
       {
-        message:
-          error instanceof Error
-            ? error.message
-            : "Terjadi kesalahan sistem saat memproses ekspor profil karyawan.",
+        message: "Terjadi kesalahan sistem saat memproses ekspor profil karyawan.",
       },
       { status: 500 },
     );
