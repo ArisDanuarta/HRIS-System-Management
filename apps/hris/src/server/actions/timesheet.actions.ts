@@ -7,6 +7,7 @@ import {
   writeAudit,
   getTimesheetConfig,
   getTimesheetPeriod,
+  type Prisma,
   type ReviewerStatus,
   type TimesheetStatus,
 } from "@pspk/db";
@@ -75,6 +76,26 @@ const SubmitReviewDecisionSchema = z.object({
 });
 
 export type SubmitReviewDecisionInput = z.infer<typeof SubmitReviewDecisionSchema>;
+
+function isRawQueryable(
+  tx: Prisma.TransactionClient,
+): tx is Prisma.TransactionClient & {
+  $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+} {
+  return "$queryRaw" in tx && typeof tx.$queryRaw === "function";
+}
+
+async function lockEmployeeRow(tx: Prisma.TransactionClient, employeeId: string) {
+  if (isRawQueryable(tx)) {
+    await tx.$queryRaw`SELECT id FROM hris.employees WHERE id = ${employeeId} FOR UPDATE`;
+  }
+}
+
+async function lockSubmissionRow(tx: Prisma.TransactionClient, submissionId: string) {
+  if (isRawQueryable(tx)) {
+    await tx.$queryRaw`SELECT id FROM hris.timesheet_submissions WHERE id = ${submissionId} FOR UPDATE`;
+  }
+}
 
 function buildEntriesSnapshot(
   entries: Array<{
@@ -168,8 +189,8 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
     });
     const validated = SubmitTimesheetV2Schema.parse(rawInput);
 
-    // BR-11 & masa transisi SPREADSHEET: hanya 1 pengajuan aktif per periode
-    const existingActive = await prisma.timesheetSubmission.findFirst({
+    // Fast-fail sebelum memvalidasi reviewer (tetap dicek ulang di dalam transaksi setelah FOR UPDATE)
+    const preExistingActive = await prisma.timesheetSubmission.findFirst({
       where: {
         employeeId: actor.employeeId,
         periodYear: validated.payrollYear,
@@ -179,10 +200,10 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
       select: { id: true, source: true, status: true },
     });
 
-    if (existingActive) {
+    if (preExistingActive) {
       return {
         ok: false as const,
-        error: `Sudah ada pengajuan timesheet aktif untuk periode ${validated.payrollMonth}/${validated.payrollYear} (status: ${existingActive.status}).`,
+        error: `Sudah ada pengajuan timesheet aktif untuk periode ${validated.payrollMonth}/${validated.payrollYear} (status: ${preExistingActive.status}).`,
       };
     }
 
@@ -199,7 +220,28 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
     const periodStartUtc = isoDateToUtcDate(period.start);
     const periodEndUtc = isoDateToUtcDate(period.end);
 
-    const unboundEntries = await prisma.timesheetEntry.findMany({
+    const txResult = await prisma.$transaction(async (tx) => {
+      await lockEmployeeRow(tx, actor.employeeId);
+
+      // BR-11 & masa transisi SPREADSHEET: hanya 1 pengajuan aktif per periode
+      const existingActive = await tx.timesheetSubmission.findFirst({
+        where: {
+          employeeId: actor.employeeId,
+          periodYear: validated.payrollYear,
+          periodMonth: validated.payrollMonth,
+          status: { in: ["PENDING", "IN_REVIEW", "REVISION_REQUESTED", "APPROVED"] },
+        },
+        select: { id: true, source: true, status: true },
+      });
+
+      if (existingActive) {
+        return {
+          ok: false as const,
+          error: `Sudah ada pengajuan timesheet aktif untuk periode ${validated.payrollMonth}/${validated.payrollYear} (status: ${existingActive.status}).`,
+        };
+      }
+
+      const unboundEntries = await tx.timesheetEntry.findMany({
       where: {
         employeeId: actor.employeeId,
         submissionId: null,
@@ -219,7 +261,6 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
     const totalHours = Math.round((totalMinutes / 60) * 100) / 100;
     const entriesSnapshot = buildEntriesSnapshot(unboundEntries);
 
-    const submission = await prisma.$transaction(async (tx) => {
       const created = await tx.timesheetSubmission.create({
         data: {
           employeeId: actor.employeeId,
@@ -247,7 +288,7 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
       });
 
       await tx.timesheetEntry.updateMany({
-        where: { id: { in: unboundEntries.map((e) => e.id) } },
+        where: { id: { in: unboundEntries.map((e) => e.id) }, submissionId: null },
         data: { submissionId: created.id },
       });
 
@@ -285,8 +326,21 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
         userAgent: actor.userAgent,
       });
 
-      return created;
+      return {
+        ok: true as const,
+        submission: created,
+        totalHours,
+      };
     });
+
+    if (!txResult.ok) {
+      return {
+        ok: false as const,
+        error: txResult.error,
+      };
+    }
+
+    const { submission, totalHours } = txResult;
 
     for (const r of reviewersWithUser) {
       if (r.userId) {
@@ -399,6 +453,16 @@ export async function resubmitTimesheetAction(rawInput: ResubmitTimesheetInput) 
     const nextRevision = existing.revisionCount + 1;
 
     await prisma.$transaction(async (tx) => {
+      await lockSubmissionRow(tx, existing.id);
+
+      const fresh = await tx.timesheetSubmission.findUnique({
+        where: { id: existing.id },
+        select: { status: true },
+      });
+      if (fresh && fresh.status !== "REVISION_REQUESTED") {
+        throw new Error("Status pengajuan sudah berubah. Silakan muat ulang halaman.");
+      }
+
       await tx.timesheetEntry.updateMany({
         where: { id: { in: entries.map((e) => e.id) } },
         data: { submissionId: existing.id },
@@ -537,6 +601,18 @@ export async function withdrawTimesheetAction(submissionId: string) {
     const entriesSnapshot = buildEntriesSnapshot(submission.entries);
 
     await prisma.$transaction(async (tx) => {
+      await lockSubmissionRow(tx, submissionId);
+
+      const fresh = await tx.timesheetSubmission.findUnique({
+        where: { id: submissionId },
+        select: { status: true },
+      });
+      if (fresh && fresh.status !== "PENDING") {
+        throw new Error(
+          "Pengajuan tidak dapat ditarik kembali karena statusnya sudah berubah.",
+        );
+      }
+
       await tx.timesheetEntry.updateMany({
         where: { submissionId },
         data: { submissionId: null },
@@ -723,6 +799,8 @@ export async function startTimesheetReviewAction(submissionId: string) {
     const now = new Date();
 
     await prisma.$transaction(async (tx) => {
+      await lockSubmissionRow(tx, submissionId);
+
       await tx.timesheetReviewer.update({
         where: { id: reviewerRecord.id },
         data: {
@@ -731,7 +809,11 @@ export async function startTimesheetReviewAction(submissionId: string) {
         },
       });
 
-      if (reviewerRecord.submission.status === "PENDING") {
+      const freshSub = await tx.timesheetSubmission.findUnique({
+        where: { id: submissionId },
+        select: { status: true },
+      });
+      if ((freshSub?.status ?? reviewerRecord.submission.status) === "PENDING") {
         await tx.timesheetSubmission.update({
           where: { id: submissionId },
           data: { status: "IN_REVIEW" },
@@ -879,6 +961,16 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
     let isFullyApproved = false;
 
     await prisma.$transaction(async (tx) => {
+      await lockSubmissionRow(tx, validated.submissionId);
+
+      const freshSub = await tx.timesheetSubmission.findUnique({
+        where: { id: validated.submissionId },
+        select: { status: true },
+      });
+      if (freshSub?.status === "WITHDRAWN" || freshSub?.status === "REJECTED") {
+        throw new Error("Pengajuan ini sudah ditarik atau berstatus ditolak final.");
+      }
+
       await tx.timesheetReviewer.update({
         where: { id: reviewerRecord.id },
         data: {

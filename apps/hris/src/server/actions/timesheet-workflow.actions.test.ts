@@ -171,7 +171,7 @@ describe("Timesheet v2 Workflow Actions & Monitoring", () => {
       );
       expect(mockEntryUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: { in: ["e1", "e2"] } },
+          where: { id: { in: ["e1", "e2"] }, submissionId: null },
           data: { submissionId: "sub-new-1" },
         }),
       );
