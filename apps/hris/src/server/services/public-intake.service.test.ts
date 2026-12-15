@@ -43,6 +43,7 @@ vi.mock("@pspk/db", () => ({
   prisma: {
     jobOpening: { findUnique: mockJobFindUnique },
     candidate: { findFirst: mockCandidateFindFirst },
+    application: { findUnique: mockApplicationFindUnique },
     $transaction: mockTransaction,
   },
   writeAudit: vi.fn(async () => {}),
@@ -187,7 +188,7 @@ describe("public-intake.service (Tahap 3)", () => {
     expect(mockStoragePut).not.toHaveBeenCalled();
   });
 
-  it("melamar ulang dengan email sama tidak menimpa profil Candidate dan mendupe Application", async () => {
+  it("menolak lamaran ganda dengan email sama untuk posisi yang sama tanpa menimpa profil Candidate", async () => {
     mockJobFindUnique.mockResolvedValue(BASE_OPEN_JOB);
     mockCandidateFindFirst.mockResolvedValue({
       id: "cand-existing",
@@ -207,21 +208,17 @@ describe("public-intake.service (Tahap 3)", () => {
     });
 
     expect(res).toEqual({
-      ok: true,
+      ok: false,
+      code: "VALIDATION_ERROR",
       message:
-        "Terima kasih sudah berminat bergabung dengan PSPK. Tim kami akan menghubungi Anda lewat email bila ada kelanjutan.",
+        "Anda sudah pernah mengirimkan lamaran untuk posisi ini dengan alamat email tersebut. Hubungi tim rekrutmen PSPK apabila perlu memperbarui berkas.",
     });
 
+    expect(mockStoragePut).not.toHaveBeenCalled();
     expect(mockCandidateCreate).not.toHaveBeenCalled();
-    expect(mockCandidateUpdate).toHaveBeenCalledTimes(1);
-    const updateData = mockCandidateUpdate.mock.calls[0]?.[0]?.data as Record<string, unknown>;
-    expect(updateData).not.toHaveProperty("fullName");
-    expect(updateData).not.toHaveProperty("phone");
-    expect(updateData).not.toHaveProperty("domicileCity");
-    expect(updateData).toHaveProperty("lastApplicationAt");
-
+    expect(mockCandidateUpdate).not.toHaveBeenCalled();
     expect(mockApplicationCreate).not.toHaveBeenCalled();
-    expect(mockApplicationUpdate).toHaveBeenCalledTimes(1);
+    expect(mockApplicationUpdate).not.toHaveBeenCalled();
   });
 
   it("menghapus berkas dari storage bila transaksi database gagal (rollback)", async () => {

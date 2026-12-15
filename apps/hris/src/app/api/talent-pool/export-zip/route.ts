@@ -209,26 +209,32 @@ export async function POST(req: NextRequest) {
         archive.on("error", (err: unknown) => controller.error(err));
 
         void (async () => {
-          const usedPaths = new Set<string>();
-          for (const item of entries) {
-            try {
-              const exists = await storage.exists(item.fileKey);
-              if (!exists) continue;
-              const fileStream = await storage.get(item.fileKey);
-              const cleanName = sanitizeUploadFileName(item.fileName);
-              let archivePath = `${item.folder}/${item.category}_${cleanName}`;
-              let seq = 1;
-              while (usedPaths.has(archivePath)) {
-                archivePath = `${item.folder}/${item.category}_${seq}_${cleanName}`;
-                seq++;
+          try {
+            const usedPaths = new Set<string>();
+            for (const item of entries) {
+              try {
+                const exists = await storage.exists(item.fileKey);
+                if (!exists) continue;
+                const fileStream = await storage.get(item.fileKey);
+                const cleanName = sanitizeUploadFileName(item.fileName);
+                let archivePath = `${item.folder}/${item.category}_${cleanName}`;
+                let seq = 1;
+                while (usedPaths.has(archivePath)) {
+                  archivePath = `${item.folder}/${item.category}_${seq}_${cleanName}`;
+                  seq++;
+                }
+                usedPaths.add(archivePath);
+                archive.append(fileStream.stream, { name: archivePath });
+              } catch (err) {
+                console.warn(`Lewati berkas ${item.fileKey} saat ekspor ZIP:`, err);
               }
-              usedPaths.add(archivePath);
-              archive.append(fileStream.stream, { name: archivePath });
-            } catch (err) {
-              console.warn(`Lewati berkas ${item.fileKey} saat ekspor ZIP:`, err);
             }
+            await archive.finalize();
+          } catch (err) {
+            console.error("ZIP archive finalize error:", err);
+            archive.abort?.();
+            controller.error(err);
           }
-          await archive.finalize();
         })();
       },
       cancel() {

@@ -88,15 +88,39 @@ describe("GET /api/documents/[...path]", () => {
     expect(res.status).toBe(400);
   });
 
-  it("harus mengizinkan akses ke berkas publik (avatars/) tanpa autentikasi", async () => {
-    const req = createRequest("avatars/user-123.jpg");
+  it("harus mengizinkan akses ke berkas publik (broadcast-images/) tanpa autentikasi", async () => {
+    const req = createRequest("broadcast-images/banner.png");
     const res = await GET(req, {
-      params: Promise.resolve({ path: ["avatars", "user-123.jpg"] }),
+      params: Promise.resolve({ path: ["broadcast-images", "banner.png"] }),
     });
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toContain("public");
     expect(writeAudit).not.toHaveBeenCalled();
+  });
+
+  it("harus menolak akses avatars/ tanpa sesi (401) dan mengizinkan untuk pengguna login (200)", async () => {
+    vi.mocked(getSession).mockResolvedValue(null);
+    const unauthReq = createRequest("avatars/user-123.jpg");
+    const unauthRes = await GET(unauthReq, {
+      params: Promise.resolve({ path: ["avatars", "user-123.jpg"] }),
+    });
+    expect(unauthRes.status).toBe(401);
+
+    vi.mocked(getSession).mockResolvedValue({
+      user: { id: "u-staff", email: "staff@pspk.id" },
+    } as never);
+    vi.mocked(getAuthContext).mockResolvedValue({
+      userId: "u-staff",
+      employeeId: "emp-staff",
+      roles: ["employee"],
+      permissions: [],
+    } as never);
+    const authReq = createRequest("avatars/user-123.jpg");
+    const authRes = await GET(authReq, {
+      params: Promise.resolve({ path: ["avatars", "user-123.jpg"] }),
+    });
+    expect(authRes.status).toBe(200);
   });
 
   it("harus menolak dokumen sensitif jika tidak ada sesi (401)", async () => {

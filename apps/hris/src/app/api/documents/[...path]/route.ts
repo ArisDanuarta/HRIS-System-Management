@@ -329,6 +329,11 @@ async function checkDocumentAccess(
     );
   }
 
+  // 8. Foto profil pegawai: wajib login & pengguna aktif (boleh dilihat antar-pegawai di antarmuka HRIS)
+  if (key.startsWith("avatars/")) {
+    return true;
+  }
+
   // Default fallback: tolak jika bukan pemilik atau Super Admin / Admin HR
   return false;
 }
@@ -345,10 +350,8 @@ export async function GET(
       return new Response("Invalid file path", { status: 400 });
     }
 
-    // Avatar foto profil dan gambar broadcast bersifat publik untuk rendering antarmuka UI dan klien email.
-    const isPublicAsset =
-      key.startsWith("avatars/") ||
-      key.startsWith("broadcast-images/");
+    // Gambar broadcast bersifat publik untuk rendering di klien email eksternal.
+    const isPublicAsset = key.startsWith("broadcast-images/");
 
     const reqHeaders = await headers();
     let session = null;
