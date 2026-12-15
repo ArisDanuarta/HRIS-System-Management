@@ -185,7 +185,9 @@ export async function getPayrollPeriodById(periodId: string) {
   );
   const totalNet = period.payslips.reduce((acc, curr) => acc + Number(curr.netAmount), 0);
 
-  const institutionSettings = await getPayrollSettings().catch(() => null);
+  const institutionSettings = await getPayrollSettings({ includeRawBankAccount: false }).catch(
+    () => null,
+  );
 
   // Ambil data persetujuan timesheet yang terhubung dengan periode ini
   const approvedTimesheets = await prisma.timesheetSubmission.findMany({
@@ -587,7 +589,9 @@ export async function getPayslipById(payslipId: string) {
       }
     : null;
 
-  const institutionSettings = await getPayrollSettings().catch(() => null);
+  const institutionSettings = await getPayrollSettings({ includeRawBankAccount: false }).catch(
+    () => null,
+  );
   const gradeCode = p.employee.gradeOverride?.code ?? p.employee.currentPosition?.grade?.code ?? null;
   const gradeName = p.employee.gradeOverride?.name ?? p.employee.currentPosition?.grade?.name ?? null;
   const gradeLabel =

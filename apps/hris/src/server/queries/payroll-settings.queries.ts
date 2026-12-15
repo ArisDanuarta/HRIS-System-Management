@@ -82,7 +82,9 @@ export const getPayrollDb = (): DbWithPayrollSetting => prisma as unknown as DbW
 /**
  * Mengambil pengaturan penggajian & dokumen resmi aktif
  */
-export async function getPayrollSettings(): Promise<PayrollSettingsData> {
+export async function getPayrollSettings(options?: {
+  includeRawBankAccount?: boolean;
+}): Promise<PayrollSettingsData> {
   const db = getPayrollDb();
   let setting = await db.payrollSetting.findFirst({
     where: { isDefault: true },
@@ -147,7 +149,7 @@ export async function getPayrollSettings(): Promise<PayrollSettingsData> {
     disclaimerText: setting.disclaimerText,
     senderBankName: setting.senderBankName,
     senderAccountMasked,
-    senderAccountRaw,
+    senderAccountRaw: options?.includeRawBankAccount ? senderAccountRaw : "",
     senderAccountName: setting.senderAccountName,
     senderBranch: setting.senderBranch,
     payrollTransferNote: setting.payrollTransferNote,
