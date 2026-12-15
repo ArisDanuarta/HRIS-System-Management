@@ -3,7 +3,6 @@ import { formatIpAddress } from "@pspk/shared";
 
 export interface UserSessionItem {
   id: string;
-  token: string;
   userAgent: string | null;
   ipAddress: string | null;
   createdAt: string;
@@ -220,7 +219,6 @@ export async function getCurrentUserProfile(
       : null,
     sessions: user.sessions.map((s) => ({
       id: s.id,
-      token: s.token,
       userAgent: s.userAgent,
       ipAddress: formatIpAddress(s.ipAddress),
       createdAt: s.createdAt.toISOString(),
