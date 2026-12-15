@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan, can } from "@pspk/rbac";
 import { prisma } from "@pspk/db";
+import { toDateString } from "@pspk/shared";
 import { getWorkCalendarEvents } from "@/server/queries/calendar.queries";
 import { checkGoogleConnected } from "@/server/services/google-calendar.service";
 import { WorkCalendarView } from "@/components/kalender/work-calendar-view";
@@ -44,9 +45,22 @@ export default async function KalenderPage({ searchParams }: KalenderPageProps) 
   const isHrOrAdmin = can(authCtx, "hris.calendar.read:all");
 
   const resolvedParams = await searchParams;
-  const now = new Date();
-  const year = resolvedParams.year ? parseInt(resolvedParams.year, 10) : now.getFullYear();
-  const month = resolvedParams.month ? parseInt(resolvedParams.month, 10) : now.getMonth() + 1;
+  const opTimezone = process.env.APP_TIMEZONE || "Asia/Jakarta";
+  const [curYearStr, curMonthStr] = toDateString(new Date(), opTimezone).split("-");
+  const defaultYear = Number(curYearStr) || new Date().getUTCFullYear();
+  const defaultMonth = Number(curMonthStr) || new Date().getUTCMonth() + 1;
+
+  const parsedYear = resolvedParams.year ? Number.parseInt(resolvedParams.year, 10) : Number.NaN;
+  const parsedMonth = resolvedParams.month ? Number.parseInt(resolvedParams.month, 10) : Number.NaN;
+
+  const year =
+    Number.isInteger(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100
+      ? parsedYear
+      : defaultYear;
+  const month =
+    Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+      ? parsedMonth
+      : defaultMonth;
 
   // Ambil data divisi pegawai untuk membatasi lingkup cuti tim (khusus staf/manajer)
   const employee = authCtx.employeeId

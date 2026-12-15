@@ -6,8 +6,9 @@ import { getEmployeeLeaveBalances } from "./leave.queries";
  * Retrieves today's attendance record for an employee.
  */
 export async function getTodayAttendance(employeeId: string) {
-  const todayStr = toDateString(new Date());
-  const todayDate = new Date(todayStr);
+  const opTimezone = process.env.APP_TIMEZONE || "Asia/Jakarta";
+  const todayStr = toDateString(new Date(), opTimezone);
+  const todayDate = new Date(`${todayStr}T00:00:00.000Z`);
 
   const attendance = await prisma.attendance.findUnique({
     where: {
@@ -365,12 +366,17 @@ export async function getEmployeeMonthlyAttendanceOverview(
   year: number,
   month: number, // 1 to 12
 ): Promise<EmployeeMonthlyAttendanceOverview> {
-  const safeYear = Math.max(2000, Math.min(2100, year || new Date().getFullYear()));
-  const safeMonth = Math.max(1, Math.min(12, month || new Date().getMonth() + 1));
+  const opTimezone = process.env.APP_TIMEZONE || "Asia/Jakarta";
+  const [curYearStr, curMonthStr] = toDateString(new Date(), opTimezone).split("-");
+  const fallbackYear = Number(curYearStr) || new Date().getUTCFullYear();
+  const fallbackMonth = Number(curMonthStr) || new Date().getUTCMonth() + 1;
+
+  const safeYear = Math.max(2000, Math.min(2100, year || fallbackYear));
+  const safeMonth = Math.max(1, Math.min(12, month || fallbackMonth));
 
   const startDate = new Date(Date.UTC(safeYear, safeMonth - 1, 1, 0, 0, 0, 0));
   const endDate = new Date(Date.UTC(safeYear, safeMonth, 0, 23, 59, 59, 999));
-  const daysInMonth = new Date(safeYear, safeMonth, 0).getDate();
+  const daysInMonth = new Date(Date.UTC(safeYear, safeMonth, 0)).getUTCDate();
 
   // Eksekusi paralel query kehadiran, libur, cuti, timesheet, dan saldo cuti
   const [
@@ -451,9 +457,9 @@ export async function getEmployeeMonthlyAttendanceOverview(
   // Hitung jumlah hari kerja efektif pada bulan tersebut
   let workingDaysCount = 0;
   for (let d = 1; d <= daysInMonth; d++) {
-    const dayDate = new Date(safeYear, safeMonth - 1, d);
-    const dayOfWeek = dayDate.getDay(); // 0=Sun, 1=Mon, ...
-    const dateStr = toDateString(dayDate);
+    const dayDate = new Date(Date.UTC(safeYear, safeMonth - 1, d));
+    const dayOfWeek = dayDate.getUTCDay(); // 0=Sun, 1=Mon, ...
+    const dateStr = toDateString(dayDate, opTimezone);
 
     if (workingDayIndices.includes(dayOfWeek) && !holidayDateStrings.has(dateStr)) {
       workingDaysCount++;
