@@ -213,6 +213,7 @@ describe("payroll-settings.actions.ts — CRUD StatutoryRate", () => {
     expect(mockCreate).toHaveBeenCalledTimes(1);
     expect(mockWriteAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "CREATE", entityType: "StatutoryRate" }),
+      expect.anything(),
     );
   });
 

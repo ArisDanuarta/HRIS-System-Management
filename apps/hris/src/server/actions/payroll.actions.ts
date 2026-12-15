@@ -488,7 +488,6 @@ export async function createOrUpdateSalaryComponentAction(
 
       revalidatePath("/tata-kelola");
       revalidatePath("/tata-kelola/payroll");
-      revalidatePath("/payroll/komponen");
 
       return {
         ok: true as const,
@@ -558,7 +557,6 @@ export async function createOrUpdateSalaryComponentAction(
 
       revalidatePath("/tata-kelola");
       revalidatePath("/tata-kelola/payroll");
-      revalidatePath("/payroll/komponen");
 
       return {
         ok: true as const,
@@ -651,7 +649,6 @@ export async function deleteSalaryComponentAction(id: string) {
 
     revalidatePath("/tata-kelola");
     revalidatePath("/tata-kelola/payroll");
-    revalidatePath("/payroll/komponen");
 
     return {
       ok: true as const,
@@ -923,22 +920,25 @@ export async function batchUpsertEmployeeSalaryMatrixAction(
           });
           for (const existing of existingRows) {
             await tx.employeeSalaryComponent.delete({ where: { id: existing.id } });
-            await writeAudit({
-              actorUserId: actor.userId,
-              actorEmail: actor.email,
-              app: "hris",
-              action: "DELETE",
-              entityType: "EmployeeSalaryComponent",
-              entityId: existing.id,
-              before: {
-                employeeId: existing.employeeId,
-                componentId: existing.componentId,
-                valueType: existing.valueType,
-                amount: Number(existing.amount),
+            await writeAudit(
+              {
+                actorUserId: actor.userId,
+                actorEmail: actor.email,
+                app: "hris",
+                action: "DELETE",
+                entityType: "EmployeeSalaryComponent",
+                entityId: existing.id,
+                before: {
+                  employeeId: existing.employeeId,
+                  componentId: existing.componentId,
+                  valueType: existing.valueType,
+                  amount: Number(existing.amount),
+                },
+                ip: actor.ip,
+                userAgent: actor.userAgent,
               },
-              ip: actor.ip,
-              userAgent: actor.userAgent,
-            });
+              tx,
+            );
           }
           continue;
         }
@@ -970,28 +970,31 @@ export async function batchUpsertEmployeeSalaryMatrixAction(
             },
           });
 
-          await writeAudit({
-            actorUserId: actor.userId,
-            actorEmail: actor.email,
-            app: "hris",
-            action: "UPDATE",
-            entityType: "EmployeeSalaryComponent",
-            entityId: updated.id,
-            before: {
-              employeeId: existing.employeeId,
-              componentId: existing.componentId,
-              valueType: existing.valueType,
-              amount: Number(existing.amount),
+          await writeAudit(
+            {
+              actorUserId: actor.userId,
+              actorEmail: actor.email,
+              app: "hris",
+              action: "UPDATE",
+              entityType: "EmployeeSalaryComponent",
+              entityId: updated.id,
+              before: {
+                employeeId: existing.employeeId,
+                componentId: existing.componentId,
+                valueType: existing.valueType,
+                amount: Number(existing.amount),
+              },
+              after: {
+                employeeId: updated.employeeId,
+                componentId: updated.componentId,
+                valueType: updated.valueType,
+                amount: Number(updated.amount),
+              },
+              ip: actor.ip,
+              userAgent: actor.userAgent,
             },
-            after: {
-              employeeId: updated.employeeId,
-              componentId: updated.componentId,
-              valueType: updated.valueType,
-              amount: Number(updated.amount),
-            },
-            ip: actor.ip,
-            userAgent: actor.userAgent,
-          });
+            tx,
+          );
         } else {
           const created = await tx.employeeSalaryComponent.create({
             data: {
@@ -1005,22 +1008,25 @@ export async function batchUpsertEmployeeSalaryMatrixAction(
             },
           });
 
-          await writeAudit({
-            actorUserId: actor.userId,
-            actorEmail: actor.email,
-            app: "hris",
-            action: "CREATE",
-            entityType: "EmployeeSalaryComponent",
-            entityId: created.id,
-            after: {
-              employeeId: created.employeeId,
-              componentId: created.componentId,
-              valueType: created.valueType,
-              amount: Number(created.amount),
+          await writeAudit(
+            {
+              actorUserId: actor.userId,
+              actorEmail: actor.email,
+              app: "hris",
+              action: "CREATE",
+              entityType: "EmployeeSalaryComponent",
+              entityId: created.id,
+              after: {
+                employeeId: created.employeeId,
+                componentId: created.componentId,
+                valueType: created.valueType,
+                amount: Number(created.amount),
+              },
+              ip: actor.ip,
+              userAgent: actor.userAgent,
             },
-            ip: actor.ip,
-            userAgent: actor.userAgent,
-          });
+            tx,
+          );
         }
       }
     });

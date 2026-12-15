@@ -6,7 +6,12 @@ import { z } from "zod";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
-import { encryptField, normalizeHttpUrl, resolveStatutorySourceUrl } from "@pspk/shared";
+import {
+  encryptField,
+  extractClientIp,
+  normalizeHttpUrl,
+  resolveStatutorySourceUrl,
+} from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
 import { getPayrollDb } from "@/server/queries/payroll-settings.queries";
 import {
@@ -60,7 +65,10 @@ async function assertPayrollPermission(
 
   assertCan(authCtx, permission);
 
-  return { session, authCtx };
+  const ip = extractClientIp(reqHeaders);
+  const userAgent = reqHeaders.get("user-agent") || "unknown";
+
+  return { session, authCtx, ip, userAgent };
 }
 
 /**
@@ -70,7 +78,7 @@ export async function updatePayrollSettingsAction(
   input: PayrollSettingsInput,
 ): Promise<{ ok: boolean; message?: string; error?: string }> {
   try {
-    const { session } = await assertPayrollPermission("hris.payroll.manage:all");
+    const { session, ip, userAgent } = await assertPayrollPermission("hris.payroll.manage:all");
 
     const validated = payrollSettingsSchema.safeParse(input);
     if (!validated.success) {
@@ -190,10 +198,11 @@ export async function updatePayrollSettingsAction(
         hasCustomLogo: Boolean(data.logoKey),
         hasCustomBanner: Boolean(data.headerBannerKey),
       },
+      ip,
+      userAgent,
     });
 
     revalidatePath("/tata-kelola");
-    revalidatePath("/payroll/pengaturan");
     revalidatePath("/payroll");
     revalidatePath("/slip-gaji");
 
@@ -217,7 +226,7 @@ export async function uploadPayrollBrandingAction(
   formData: FormData,
 ): Promise<{ ok: boolean; key?: string; url?: string; error?: string }> {
   try {
-    const { session } = await assertPayrollPermission("hris.payroll.manage:all");
+    const { session, ip, userAgent } = await assertPayrollPermission("hris.payroll.manage:all");
 
     const file = formData.get("file") as File | null;
     const target = (formData.get("target") as string) || "logo";
@@ -263,6 +272,8 @@ export async function uploadPayrollBrandingAction(
       entityType: "PayrollBranding",
       entityId: target,
       after: { target, key, mimeType: file.type, size: file.size },
+      ip,
+      userAgent,
     });
 
     return {
@@ -286,7 +297,7 @@ export async function deletePayrollBrandingAction(
   target: "logo" | "banner" | "signature" | "stamp",
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const { session } = await assertPayrollPermission("hris.payroll.manage:all");
+    const { session, ip, userAgent } = await assertPayrollPermission("hris.payroll.manage:all");
 
     const db = getPayrollDb();
     const current = await db.payrollSetting.findFirst({
@@ -326,10 +337,11 @@ export async function deletePayrollBrandingAction(
         entityId: target,
         before: { target, key: beforeKey ?? null },
         after: { target, key: null },
+        ip,
+        userAgent,
       });
 
       revalidatePath("/tata-kelola");
-      revalidatePath("/payroll/pengaturan");
       revalidatePath("/payroll");
       revalidatePath("/slip-gaji");
     }
@@ -462,7 +474,6 @@ function serializeStatutoryRateAudit(r: {
 
 function revalidatePayrollRatePaths() {
   revalidatePath("/payroll");
-  revalidatePath("/payroll/pengaturan");
   revalidatePath("/tata-kelola");
   revalidatePath("/karyawan/baru");
 }
@@ -582,7 +593,7 @@ export async function createStatutoryRateAction(
   input: z.infer<typeof createStatutoryRateSchema>,
 ) {
   try {
-    const { session } = await assertPayrollPermission("hris.payroll.regulation:manage");
+    const { session, ip, userAgent } = await assertPayrollPermission("hris.payroll.regulation:manage");
     const parsed = createStatutoryRateSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -666,7 +677,7 @@ export async function createStatutoryRateAction(
       };
     }
 
-    const created = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       if (autoClosePrevious) {
         for (const prev of previousOpenRows) {
           await tx.statutoryRate.update({
@@ -676,7 +687,7 @@ export async function createStatutoryRateAction(
         }
       }
 
-      return tx.statutoryRate.create({
+      const row = await tx.statutoryRate.create({
         data: {
           program: d.program,
           party: d.party,
@@ -690,16 +701,21 @@ export async function createStatutoryRateAction(
           sourceUrl: d.sourceUrl,
         },
       });
-    });
 
-    await writeAudit({
-      actorUserId: session.user.id,
-      actorEmail: session.user.email,
-      app: "hris",
-      action: "CREATE",
-      entityType: "StatutoryRate",
-      entityId: created.id,
-      after: serializeStatutoryRateAudit(created),
+      await writeAudit(
+        {
+          actorUserId: session.user.id,
+          actorEmail: session.user.email,
+          app: "hris",
+          action: "CREATE",
+          entityType: "StatutoryRate",
+          entityId: row.id,
+          after: serializeStatutoryRateAudit(row),
+          ip,
+          userAgent,
+        },
+        tx,
+      );
     });
 
     revalidatePayrollRatePaths();
@@ -721,7 +737,7 @@ export async function updateStatutoryRateAction(
   input: z.infer<typeof updateStatutoryRateSchema>,
 ) {
   try {
-    const { session } = await assertPayrollPermission("hris.payroll.regulation:manage");
+    const { session, ip, userAgent } = await assertPayrollPermission("hris.payroll.regulation:manage");
     const parsed = updateStatutoryRateSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -810,6 +826,8 @@ export async function updateStatutoryRateAction(
       entityId: updated.id,
       before: serializeStatutoryRateAudit(existing),
       after: serializeStatutoryRateAudit(updated),
+      ip,
+      userAgent,
     });
 
     revalidatePayrollRatePaths();
@@ -829,7 +847,7 @@ export async function updateStatutoryRateAction(
  */
 export async function deleteStatutoryRateAction(id: string) {
   try {
-    const { session } = await assertPayrollPermission("hris.payroll.regulation:manage");
+    const { session, ip, userAgent } = await assertPayrollPermission("hris.payroll.regulation:manage");
     const idParsed = z.string().uuid("ID tarif BPJS tidak valid.").safeParse(id);
     if (!idParsed.success) {
       return {
@@ -865,6 +883,8 @@ export async function deleteStatutoryRateAction(id: string) {
       entityType: "StatutoryRate",
       entityId: existing.id,
       before: serializeStatutoryRateAudit(existing),
+      ip,
+      userAgent,
     });
 
     revalidatePayrollRatePaths();
