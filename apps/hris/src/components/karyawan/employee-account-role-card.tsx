@@ -38,7 +38,7 @@ export interface EmployeeAccountRoleCardProps {
         description: string | null;
       };
     }[];
-  } | null;
+  } | null; 
   isSuperAdmin: boolean;
   isAdminIt: boolean;
   isAdminHr: boolean;
