@@ -2,6 +2,55 @@ import ExcelJS from "exceljs";
 import { prisma } from "@pspk/db";
 import { decryptField } from "@pspk/shared";
 
+type ExportLineBucket =
+  | "BASE_SALARY"
+  | "TUNJ_JABATAN"
+  | "TUNJ_KOMUNIKASI"
+  | "TUNJ_TRANSPORT"
+  | "TUNJ_LAIN"
+  | "BPJS_KES"
+  | "BPJS_TK"
+  | "PPH21"
+  | "TAX_REFUND"
+  | "POT_LAIN";
+
+function classifyPayslipLineForExport(line: {
+  type: string;
+  label: string;
+  code?: string | null;
+}): ExportLineBucket {
+  const code = line.code ?? null;
+  const lbl = line.label.toLowerCase();
+
+  if (code === "TAX_REFUND") return "TAX_REFUND";
+
+  if (line.type === "EARNING") {
+    if (code === "BASE_SALARY" || code === "WAGE_HOURLY") return "BASE_SALARY";
+    if (code === "ALW_POSITION") return "TUNJ_JABATAN";
+    if (code === "ALW_COMMUNICATION") return "TUNJ_KOMUNIKASI";
+    if (code === "ALW_TRANSPORT") return "TUNJ_TRANSPORT";
+    if (code) return "TUNJ_LAIN";
+
+    // Fallback label hanya untuk arsip slip lama tanpa line.code
+    if (lbl.includes("gaji pokok") || lbl.includes("upah jam")) return "BASE_SALARY";
+    if (lbl.includes("jabatan") || lbl.includes("keahlian")) return "TUNJ_JABATAN";
+    if (lbl.includes("komunikasi") || lbl.includes("internet")) return "TUNJ_KOMUNIKASI";
+    if (lbl.includes("transport") || lbl.includes("mobilitas")) return "TUNJ_TRANSPORT";
+    return "TUNJ_LAIN";
+  }
+
+  // DEDUCTION
+  if (code === "EE_KES") return "BPJS_KES";
+  if (code === "EE_JHT" || code === "EE_JP") return "BPJS_TK";
+  if (code === "PPH21") return "PPH21";
+  if (code) return "POT_LAIN";
+
+  if (lbl.includes("kesehatan") || lbl.includes("bpjs kes")) return "BPJS_KES";
+  if (lbl.includes("ketenagakerjaan") || lbl.includes("bpjs tk")) return "BPJS_TK";
+  if (lbl.includes("pph") || lbl.includes("pajak")) return "PPH21";
+  return "POT_LAIN";
+}
+
 // PSPK Official Brand Color Palette (Hex ARGB)
 const PSPK_NAVY = "FF102E50"; // Brand Navy Primary
 const PSPK_GOLD = "FFF2AF3E"; // Brand Gold Accent
@@ -450,33 +499,41 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
 
     p.lines.forEach((line) => {
       const amt = Number(line.amount);
-      const labelLower = line.label.toLowerCase();
-      const lineCode = (line as { code?: string | null }).code ?? null;
+      const bucket = classifyPayslipLineForExport(
+        line as { type: string; label: string; code?: string | null },
+      );
 
-      if (lineCode === "TAX_REFUND") {
-        pph21 -= amt;
-      } else if (line.type === "EARNING") {
-        if (labelLower.includes("gaji pokok") || labelLower.includes("upah jam")) {
+      switch (bucket) {
+        case "TAX_REFUND":
+          pph21 -= amt;
+          break;
+        case "BASE_SALARY":
           baseSalaryAmount += amt;
-        } else if (labelLower.includes("jabatan") || labelLower.includes("keahlian")) {
+          break;
+        case "TUNJ_JABATAN":
           tunjJabatan += amt;
-        } else if (labelLower.includes("komunikasi") || labelLower.includes("internet")) {
+          break;
+        case "TUNJ_KOMUNIKASI":
           tunjKomunikasi += amt;
-        } else if (labelLower.includes("transport") || labelLower.includes("mobilitas")) {
+          break;
+        case "TUNJ_TRANSPORT":
           tunjTransport += amt;
-        } else {
+          break;
+        case "TUNJ_LAIN":
           tunjLain += amt;
-        }
-      } else if (line.type === "DEDUCTION") {
-        if (labelLower.includes("kesehatan") || labelLower.includes("bpjs kes")) {
+          break;
+        case "BPJS_KES":
           bpjsKes += amt;
-        } else if (labelLower.includes("ketenagakerjaan") || labelLower.includes("bpjs tk")) {
+          break;
+        case "BPJS_TK":
           bpjsTk += amt;
-        } else if (lineCode === "PPH21" || labelLower.includes("pph") || labelLower.includes("pajak")) {
+          break;
+        case "PPH21":
           pph21 += amt;
-        } else {
+          break;
+        case "POT_LAIN":
           potLain += amt;
-        }
+          break;
       }
     });
 
@@ -652,14 +709,17 @@ export async function generatePayrollExcelExport(periodId: string): Promise<Gene
 
     p.lines.forEach((l) => {
       const amt = Number(l.amount);
-      const lbl = l.label.toLowerCase();
-      const lCode = (l as { code?: string | null }).code ?? null;
-      if (lCode === "TAX_REFUND") {
+      const bucket = classifyPayslipLineForExport(
+        l as { type: string; label: string; code?: string | null },
+      );
+      if (bucket === "TAX_REFUND") {
         totalPph21 -= amt;
         foundPphInLines = true;
-      } else if (lbl.includes("kesehatan") || lbl.includes("bpjs kes")) totalBpjsKes += amt;
-      else if (lbl.includes("ketenagakerjaan") || lbl.includes("bpjs tk")) totalBpjsTk += amt;
-      else if (lCode === "PPH21" || lbl.includes("pph") || lbl.includes("pajak")) {
+      } else if (bucket === "BPJS_KES") {
+        totalBpjsKes += amt;
+      } else if (bucket === "BPJS_TK") {
+        totalBpjsTk += amt;
+      } else if (bucket === "PPH21") {
         totalPph21 += amt;
         foundPphInLines = true;
       }
