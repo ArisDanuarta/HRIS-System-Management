@@ -58,10 +58,10 @@ export async function updateEmployeeRolesAction(input: { employeeId: string; rol
 
     // Admin IT cannot assign or revoke super_admin or admin_hr
     if (!actor.isSuperAdmin) {
-      if (input.roleKeys.includes("super_admin")) {
+      if (input.roleKeys.includes("super_admin") || input.roleKeys.includes("admin_hr")) {
         return {
           ok: false as const,
-          error: "Hanya Super Admin yang berhak menugaskan peran Super Admin.",
+          error: "Hanya Super Admin yang berhak menugaskan peran Super Admin atau Admin HR.",
         };
       }
     }
@@ -137,11 +137,14 @@ export async function updateEmployeeRolesAction(input: { employeeId: string; rol
     const targetUserId = user.id;
     const currentRoleKeys = user.roles.map((r) => r.role.key);
 
-    // Admin IT tidak boleh mengubah atau mencabut peran akun yang saat ini adalah super_admin
-    if (!actor.isSuperAdmin && currentRoleKeys.includes("super_admin")) {
+    // Admin IT tidak boleh mengubah atau mencabut peran akun yang saat ini adalah super_admin atau admin_hr
+    if (
+      !actor.isSuperAdmin &&
+      (currentRoleKeys.includes("super_admin") || currentRoleKeys.includes("admin_hr"))
+    ) {
       return {
         ok: false as const,
-        error: "Administrator IT tidak dapat mengubah peran pengguna Super Admin.",
+        error: "Administrator IT tidak dapat mengubah peran pengguna Super Admin atau Admin HR.",
       };
     }
 
@@ -163,12 +166,13 @@ export async function updateEmployeeRolesAction(input: { employeeId: string; rol
       }
     }
 
-    // Ambil record Role dari database berdasarkan keys
+    // Ambil record Role dari database berdasarkan keys dan pastikan seluruh key valid
+    const uniqueRoleKeys = Array.from(new Set(input.roleKeys));
     const validRoles = await prisma.role.findMany({
-      where: { key: { in: input.roleKeys } },
+      where: { key: { in: uniqueRoleKeys } },
     });
 
-    if (validRoles.length === 0) {
+    if (validRoles.length === 0 || validRoles.length !== uniqueRoleKeys.length) {
       return { ok: false as const, error: "Daftar peran yang dipilih tidak valid." };
     }
 
@@ -441,6 +445,14 @@ export async function createEmployeeLoginAccountAction(input: {
  */
 export async function getSystemRolesAction() {
   try {
+    const actor = await getActorInfo();
+    if (!actor.isSuperAdmin && !actor.isAdminIt && !actor.isAdminHr) {
+      return {
+        ok: false as const,
+        error: "Anda tidak memiliki izin untuk melihat daftar peran sistem.",
+      };
+    }
+
     const roles = await prisma.role.findMany({
       orderBy: { createdAt: "asc" },
       select: {
