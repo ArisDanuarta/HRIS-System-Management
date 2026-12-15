@@ -1524,37 +1524,40 @@ export async function updatePayslipTimesheet(input: UpdatePayslipTimesheetInput)
     }
 
     // Tulis Audit Log
-    await writeAudit({
-      actorUserId: input.actor.userId,
-      actorEmail: input.actor.email,
-      app: "hris",
-      action: "UPDATE",
-      entityType: "PayslipTimesheet",
-      entityId: payslip.id,
-      before: {
-        totalHours: payslip.totalHours ? Number(payslip.totalHours) : null,
-        hourlyRate: payslip.hourlyRate ? Number(payslip.hourlyRate) : null,
-        grossAmount: Number(payslip.grossAmount),
-        netAmount: Number(payslip.netAmount),
-        taxableGross: payslip.taxableGross ? Number(payslip.taxableGross) : null,
-        pph21Amount: payslip.pph21Amount ? Number(payslip.pph21Amount) : null,
-        timesheetKey: payslip.timesheetKey,
+    await writeAudit(
+      {
+        actorUserId: input.actor.userId,
+        actorEmail: input.actor.email,
+        app: "hris",
+        action: "UPDATE",
+        entityType: "PayslipTimesheet",
+        entityId: payslip.id,
+        before: {
+          totalHours: payslip.totalHours ? Number(payslip.totalHours) : null,
+          hourlyRate: payslip.hourlyRate ? Number(payslip.hourlyRate) : null,
+          grossAmount: Number(payslip.grossAmount),
+          netAmount: Number(payslip.netAmount),
+          taxableGross: payslip.taxableGross ? Number(payslip.taxableGross) : null,
+          pph21Amount: payslip.pph21Amount ? Number(payslip.pph21Amount) : null,
+          timesheetKey: payslip.timesheetKey,
+        },
+        after: {
+          totalHours: targetTotalHours,
+          hoursAdjusted,
+          hoursAdjustmentNote,
+          hourlyRate: effectiveHourlyRate,
+          grossAmount: calculated.grossAmount,
+          cashEarningsAmount: calculated.cashEarningsAmount,
+          netAmount: calculated.netAmount,
+          taxableGross: calculated.taxableGross,
+          pph21Amount: calculated.pph21Amount,
+          timesheetKey: finalTimesheetKey,
+        },
+        ip: input.actor.ip,
+        userAgent: input.actor.userAgent,
       },
-      after: {
-        totalHours: targetTotalHours,
-        hoursAdjusted,
-        hoursAdjustmentNote,
-        hourlyRate: effectiveHourlyRate,
-        grossAmount: calculated.grossAmount,
-        cashEarningsAmount: calculated.cashEarningsAmount,
-        netAmount: calculated.netAmount,
-        taxableGross: calculated.taxableGross,
-        pph21Amount: calculated.pph21Amount,
-        timesheetKey: finalTimesheetKey,
-      },
-      ip: input.actor.ip,
-      userAgent: input.actor.userAgent,
-    });
+      tx,
+    );
 
     return updatedSlip;
   });
@@ -1882,25 +1885,28 @@ export async function updatePayslipWorkingDays(input: {
       include: { lines: true },
     });
 
-    await writeAudit({
-      actorUserId: input.actor.userId,
-      actorEmail: input.actor.email,
-      app: "hris",
-      action: "UPDATE",
-      entityType: "PayslipWorkingDays",
-      entityId: payslip.id,
-      before: {
-        effectiveWorkingDays: payslip.effectiveWorkingDays,
-        netAmount: Number(payslip.netAmount),
+    await writeAudit(
+      {
+        actorUserId: input.actor.userId,
+        actorEmail: input.actor.email,
+        app: "hris",
+        action: "UPDATE",
+        entityType: "PayslipWorkingDays",
+        entityId: payslip.id,
+        before: {
+          effectiveWorkingDays: payslip.effectiveWorkingDays,
+          netAmount: Number(payslip.netAmount),
+        },
+        after: {
+          effectiveWorkingDays,
+          note: input.note?.trim() || null,
+          netAmount: calculated.netAmount,
+        },
+        ip: input.actor.ip,
+        userAgent: input.actor.userAgent,
       },
-      after: {
-        effectiveWorkingDays,
-        note: input.note?.trim() || null,
-        netAmount: calculated.netAmount,
-      },
-      ip: input.actor.ip,
-      userAgent: input.actor.userAgent,
-    });
+      tx,
+    );
 
     return updatedSlip;
   });
@@ -1951,27 +1957,30 @@ export async function updatePayslipManualComponents(input: {
       include: { lines: true },
     });
 
-    await writeAudit({
-      actorUserId: input.actor.userId,
-      actorEmail: input.actor.email,
-      app: "hris",
-      action: "UPDATE",
-      entityType: "PayslipManualComponents",
-      entityId: payslip.id,
-      before: {
-        grossAmount: Number(payslip.grossAmount),
-        pph21Amount: payslip.pph21Amount ? Number(payslip.pph21Amount) : null,
-        netAmount: Number(payslip.netAmount),
+    await writeAudit(
+      {
+        actorUserId: input.actor.userId,
+        actorEmail: input.actor.email,
+        app: "hris",
+        action: "UPDATE",
+        entityType: "PayslipManualComponents",
+        entityId: payslip.id,
+        before: {
+          grossAmount: Number(payslip.grossAmount),
+          pph21Amount: payslip.pph21Amount ? Number(payslip.pph21Amount) : null,
+          netAmount: Number(payslip.netAmount),
+        },
+        after: {
+          amounts: input.amounts,
+          grossAmount: calculated.grossAmount,
+          pph21Amount: calculated.pph21Amount,
+          netAmount: calculated.netAmount,
+        },
+        ip: input.actor.ip,
+        userAgent: input.actor.userAgent,
       },
-      after: {
-        amounts: input.amounts,
-        grossAmount: calculated.grossAmount,
-        pph21Amount: calculated.pph21Amount,
-        netAmount: calculated.netAmount,
-      },
-      ip: input.actor.ip,
-      userAgent: input.actor.userAgent,
-    });
+      tx,
+    );
 
     return updatedSlip;
   });

@@ -1,4 +1,6 @@
+import { headers } from "next/headers";
 import { prisma, Prisma } from "@pspk/db";
+import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan, can, ForbiddenError, AuthContext } from "@pspk/rbac";
 import {
   DEFAULT_CONSENT_TEXT,
@@ -811,7 +813,27 @@ export async function getActiveInterviewerOptions(
 export async function getCandidatePrefillForOnboarding(
   candidateId: string,
   applicationId?: string | null,
+  authCtx?: AuthContext,
 ): Promise<CandidateOnboardingPrefill | null> {
+  let resolvedAuthCtx = authCtx;
+  if (!resolvedAuthCtx) {
+    const session = await getSession(await headers());
+    if (!session?.user) {
+      throw new ForbiddenError("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
+    }
+    resolvedAuthCtx = (await getAuthContext(session.user.id)) ?? undefined;
+    if (!resolvedAuthCtx) {
+      throw new ForbiddenError("Akses ditolak: konteks otorisasi tidak ditemukan.");
+    }
+  }
+
+  if (
+    !can(resolvedAuthCtx, "hris.recruitment.read:all") &&
+    !can(resolvedAuthCtx, "hris.employee.write:all")
+  ) {
+    assertCan(resolvedAuthCtx, "hris.recruitment.read:all");
+  }
+
   const candidate = await prisma.candidate.findFirst({
     where: { id: candidateId, deletedAt: null },
     include: {
