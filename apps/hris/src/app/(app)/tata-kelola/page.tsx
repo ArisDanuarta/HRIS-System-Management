@@ -61,9 +61,10 @@ export default async function TataKelolaPage({
   }
 
   const authCtx = await getAuthContext(session.user.id);
+  const canManage = Boolean(authCtx && can(authCtx, "hris.org.manage:all"));
   const canAccessTataKelola = Boolean(
     authCtx &&
-      (can(authCtx, "hris.org.manage:all") ||
+      (canManage ||
         can(authCtx, "hris.payroll.read:all") ||
         can(authCtx, "hris.leave.configure:all")),
   );
@@ -122,7 +123,7 @@ export default async function TataKelolaPage({
       employeeBalances={leaveBalanceData.balances}
       defaultLeaveType={leaveBalanceData.defaultLeaveType}
       grades={grades}
-      canManage={true}
+      canManage={canManage}
     />
   );
 }

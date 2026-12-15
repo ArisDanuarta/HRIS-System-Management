@@ -273,13 +273,17 @@ export async function reactivateEmployeeAction(id: string) {
   }
 }
 
+function sanitizeStorageSegment(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "temp";
+}
+
 export async function uploadContractFileAction(formData: FormData) {
   try {
     const { authCtx } = await getAuthenticatedActor();
     assertCan(authCtx, "hris.employee.write:all");
 
     const file = formData.get("file") as File | null;
-    const employeeId = ((formData.get("employeeId") as string) || "temp").trim();
+    const employeeId = sanitizeStorageSegment(((formData.get("employeeId") as string) || "temp").trim());
 
     if (!file || !(file instanceof File) || file.size === 0) {
       return { ok: false as const, error: "Berkas kontrak kerja wajib dipilih." };
@@ -348,7 +352,8 @@ export async function attachContractDocumentAction(formData: FormData) {
       const rawBaseName = path.basename(file.name, ext);
       const safeBaseName = (rawBaseName.replace(/[^a-zA-Z0-9_-]/g, "_").replace(/_+/g, "_") || "kontrak").slice(0, 100);
       const safeFileName = `${safeBaseName}${ext}`;
-      const storageKey = `contracts/${employeeId}_${Date.now()}_${safeFileName}`;
+      const safeEmployeeId = sanitizeStorageSegment(employeeId);
+      const storageKey = `contracts/${safeEmployeeId}_${Date.now()}_${safeFileName}`;
       const buffer = Buffer.from(await file.arrayBuffer());
 
       const storage = getStorageProvider();
@@ -437,7 +442,8 @@ export async function uploadEmployeePhotoAction(employeeId: string, formData: Fo
     if (file.type === "image/webp") ext = "webp";
 
     const timestamp = Date.now();
-    const key = `avatars/${employeeId}-${timestamp}.${ext}`;
+    const safeEmployeeId = sanitizeStorageSegment(employeeId);
+    const key = `avatars/${safeEmployeeId}-${timestamp}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
     const storage = getStorageProvider();
@@ -595,29 +601,40 @@ export async function importEmployeesBatchAction(rows: ImportEmployeeRow[]) {
           continue;
         }
 
+        const parsedJoinDate = new Date(r.joinDate);
+        if (Number.isNaN(parsedJoinDate.getTime())) {
+          failedRows.push({
+            row: i + 1,
+            reason: `Format tanggal bergabung tidak valid: "${r.joinDate}".`,
+          });
+          continue;
+        }
+
         // Find or create department
-        const dept = departments.find(
+        let dept = departments.find(
           (d) => d.name.toLowerCase() === r.departmentName.trim().toLowerCase(),
         );
-        let deptId = dept?.id;
-        if (!deptId) {
+        if (!dept) {
           const newDept = await tx.department.create({
             data: { name: r.departmentName.trim() },
           });
-          deptId = newDept.id;
+          dept = { ...newDept, positions: [] };
+          departments.push(dept);
         }
+        const deptId = dept.id;
 
         // Find or create position
-        const pos = dept?.positions.find(
+        let pos = dept.positions.find(
           (p) => p.title.toLowerCase() === r.positionTitle.trim().toLowerCase(),
         );
-        let posId = pos?.id;
-        if (!posId) {
+        if (!pos) {
           const newPos = await tx.position.create({
             data: { title: r.positionTitle.trim(), departmentId: deptId },
           });
-          posId = newPos.id;
+          pos = newPos;
+          dept.positions.push(newPos);
         }
+        const posId = pos.id;
 
         // Match employment type master if given
         let matchedType = null;
@@ -667,7 +684,7 @@ export async function importEmployeesBatchAction(rows: ImportEmployeeRow[]) {
             phone: r.phone?.trim() || null,
             gender: r.gender || "MALE",
             maritalStatus: r.maritalStatus || "SINGLE",
-            joinDate: new Date(r.joinDate),
+            joinDate: parsedJoinDate,
             status: "ACTIVE",
             currentDepartmentId: deptId,
             currentPositionId: posId,
