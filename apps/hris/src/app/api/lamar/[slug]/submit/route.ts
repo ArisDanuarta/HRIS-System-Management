@@ -105,6 +105,42 @@ export async function POST(
     const fileCategories = formData.getAll("fileCategories") as string[];
     const fileTitles = formData.getAll("fileTitles") as string[];
 
+    const MAX_FILES_PER_SUBMIT = 10;
+    const MAX_SINGLE_FILE_BYTES = 20 * 1024 * 1024;
+    if (rawFiles.length > MAX_FILES_PER_SUBMIT) {
+      return Response.json(
+        {
+          ok: false,
+          error: `Maksimal ${MAX_FILES_PER_SUBMIT} berkas yang dapat diunggah sekaligus.`,
+        },
+        { status: 400 },
+      );
+    }
+
+    let totalFileBytes = 0;
+    for (const f of rawFiles) {
+      if (!f || !(f instanceof File) || f.size === 0) continue;
+      if (f.size > MAX_SINGLE_FILE_BYTES) {
+        return Response.json(
+          {
+            ok: false,
+            error: `Ukuran berkas "${f.name}" melebihi batas maksimal 20 MB.`,
+          },
+          { status: 413 },
+        );
+      }
+      totalFileBytes += f.size;
+      if (totalFileBytes > MAX_REQUEST_BYTES) {
+        return Response.json(
+          {
+            ok: false,
+            error: "Total ukuran berkas terlalu besar. Kurangi ukuran berkas Anda lalu coba lagi.",
+          },
+          { status: 413 },
+        );
+      }
+    }
+
     const files: PublicUploadedFileInput[] = [];
     for (let i = 0; i < rawFiles.length; i++) {
       const f = rawFiles[i];

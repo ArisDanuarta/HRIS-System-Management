@@ -277,6 +277,25 @@ export async function submitPublicApplication(
   });
 
   const targetCandidateId = existingCandidate?.id ?? crypto.randomUUID();
+  if (existingCandidate) {
+    const existingAppPreCheck = await prisma.application.findUnique({
+      where: {
+        candidateId_jobOpeningId: {
+          candidateId: existingCandidate.id,
+          jobOpeningId: job.id,
+        },
+      },
+      select: { id: true },
+    });
+    if (existingAppPreCheck) {
+      return {
+        ok: false as const,
+        error:
+          "Anda sudah pernah mengirimkan lamaran untuk posisi ini dengan alamat email tersebut. Hubungi tim rekrutmen PSPK apabila perlu memperbarui berkas.",
+      };
+    }
+  }
+
   const storage = getStorageProvider();
   const uploadedKeys: string[] = [];
 
@@ -340,6 +359,20 @@ export async function submitPublicApplication(
     };
 
     const txResult = await prisma.$transaction(async (tx) => {
+      // Pastikan tidak ada lamaran ganda sebelum memodifikasi profil kandidat atau membuat Application
+      const existingApp = await tx.application.findUnique({
+        where: {
+          candidateId_jobOpeningId: {
+            candidateId: targetCandidateId,
+            jobOpeningId: job.id,
+          },
+        },
+        select: { id: true },
+      });
+      if (existingApp) {
+        return { duplicate: true as const, applicationId: existingApp.id, skippedKeys: [] as string[] };
+      }
+
       if (existingCandidate) {
         // Anti-overwrite identitas (nama/telepon/domisili/catatan HR),
         // namun tetap melengkapi field karir yang kosong & menggabungkan tag/riwayat baru.
@@ -465,49 +498,21 @@ export async function submitPublicApplication(
         });
       }
 
-      // Dedupe lamaran ke lowongan yang sama: tautkan ke Application yang ada
-      const existingApp = await tx.application.findUnique({
-        where: {
-          candidateId_jobOpeningId: {
-            candidateId: targetCandidateId,
-            jobOpeningId: job.id,
-          },
+      const createdApp = await tx.application.create({
+        data: {
+          jobOpeningId: job.id,
+          candidateId: targetCandidateId,
+          stage: "APPLIED",
+          stageChangedAt: now,
+          answers: answersPayload as unknown as Prisma.InputJsonValue,
+          formVersion: job.formVersion,
+          submittedAt: now,
+          consentGivenAt: now,
+          consentVersion: consentConfig.consentVersion,
         },
         select: { id: true },
       });
-
-      let applicationId: string;
-      if (existingApp) {
-        const updatedApp = await tx.application.update({
-          where: { id: existingApp.id },
-          data: {
-            answers: answersPayload as unknown as Prisma.InputJsonValue,
-            formVersion: job.formVersion,
-            submittedAt: now,
-            readAt: null,
-            consentGivenAt: now,
-            consentVersion: consentConfig.consentVersion,
-          },
-          select: { id: true },
-        });
-        applicationId = updatedApp.id;
-      } else {
-        const createdApp = await tx.application.create({
-          data: {
-            jobOpeningId: job.id,
-            candidateId: targetCandidateId,
-            stage: "APPLIED",
-            stageChangedAt: now,
-            answers: answersPayload as unknown as Prisma.InputJsonValue,
-            formVersion: job.formVersion,
-            submittedAt: now,
-            consentGivenAt: now,
-            consentVersion: consentConfig.consentVersion,
-          },
-          select: { id: true },
-        });
-        applicationId = createdApp.id;
-      }
+      const applicationId = createdApp.id;
 
       // Simpan dokumen dengan dedupe sha256 per kandidat
       const skippedKeys: string[] = [];
@@ -537,8 +542,19 @@ export async function submitPublicApplication(
         });
       }
 
-      return { applicationId, skippedKeys };
+      return { duplicate: false as const, applicationId, skippedKeys };
     });
+
+    if (txResult.duplicate) {
+      for (const uk of uploadedKeys) {
+        await storage.delete(uk).catch(() => {});
+      }
+      return {
+        ok: false as const,
+        error:
+          "Anda sudah pernah mengirimkan lamaran untuk posisi ini dengan alamat email tersebut. Hubungi tim rekrutmen PSPK apabila perlu memperbarui berkas.",
+      };
+    }
 
     // Bersihkan berkas duplikat sha256 yang tidak disimpan di DB
     for (const sk of txResult.skippedKeys) {
