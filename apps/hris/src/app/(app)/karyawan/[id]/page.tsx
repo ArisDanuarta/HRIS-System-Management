@@ -63,17 +63,10 @@ import { EmployeeAttendanceTab } from "@/components/karyawan/tabs/employee-atten
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
-  const { id } = await params;
-  const employee = await getEmployeeById(id).catch(() => null);
-  const name = employee?.fullName ?? "Karyawan";
+export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: `${name} - Profil Karyawan 360° | HRIS PSPK`,
-    description: `Detail profil karyawan ${name} di sistem HRIS PSPK`,
+    title: "Profil Karyawan 360° | HRIS PSPK",
+    description: "Detail profil karyawan di sistem HRIS PSPK",
     robots: { index: false, follow: false },
   };
 }
@@ -96,13 +89,56 @@ export default async function EmployeeDetailPage({
     redirect("/login");
   }
 
+  const [actorProfile, targetScope] = await Promise.all([
+    getUserProfile(session.user.id),
+    prisma.employee.findUnique({
+      where: { id },
+      select: { id: true, managerId: true, currentDepartmentId: true },
+    }),
+  ]);
+
+  if (!targetScope) {
+    notFound();
+  }
+
+  const actorRoleKeys = actorProfile?.roles.map((r) => r.role.key) || [];
+  const isSuperAdmin = actorRoleKeys.includes("super_admin");
+  const isAdminIt = actorRoleKeys.includes("admin_it");
+  const isAdminHr = actorRoleKeys.includes("admin_hr");
+  const isManager = actorRoleKeys.includes("manager");
+  const isHrOrAdmin = isSuperAdmin || isAdminHr;
+  const canManageAccount = isHrOrAdmin || isAdminIt;
+
+  const currentActorEmployee = actorProfile?.employee || null;
+
+  // Proteksi akses sebelum mengambil & mendekripsi data sensitif pegawai
+  if (isManager && !isHrOrAdmin && !isAdminIt) {
+    const managerTeamInfo = currentActorEmployee
+      ? await getManagerTeamInfo(currentActorEmployee.id)
+      : null;
+    const isSelf = currentActorEmployee?.id === targetScope.id;
+    const isDirectReport = targetScope.managerId === currentActorEmployee?.id;
+    const isSameDepartment =
+      Boolean(managerTeamInfo?.currentDepartmentId) &&
+      targetScope.currentDepartmentId === managerTeamInfo?.currentDepartmentId;
+
+    if (!isSelf && !isDirectReport && !isSameDepartment) {
+      redirect("/karyawan?view=team");
+    }
+  } else if (!isSuperAdmin && !isAdminHr && !isAdminIt && !isManager) {
+    if (currentActorEmployee?.id === targetScope.id) {
+      redirect("/profil");
+    } else {
+      redirect("/dashboard");
+    }
+  }
+
   // Waktu saat ini untuk absensi & cuti
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
 
   const [
-    actorProfile,
     employee,
     departments,
     managers,
@@ -110,7 +146,6 @@ export default async function EmployeeDetailPage({
     activeEmploymentTypes,
     attendanceOverview,
   ] = await Promise.all([
-    getUserProfile(session.user.id),
     getEmployeeById(id),
     getOrgStructureData(),
     getManagersList(),
@@ -123,18 +158,9 @@ export default async function EmployeeDetailPage({
     notFound();
   }
 
-  const actorRoleKeys = actorProfile?.roles.map((r) => r.role.key) || [];
-  const isSuperAdmin = actorRoleKeys.includes("super_admin");
-  const isAdminIt = actorRoleKeys.includes("admin_it");
-  const isAdminHr = actorRoleKeys.includes("admin_hr");
-  const isManager = actorRoleKeys.includes("manager");
-  const isHrOrAdmin = isSuperAdmin || isAdminHr;
-
-  const currentActorEmployee = actorProfile?.employee || null;
   const isAssetAssignmentActive = isModuleActive(moduleFlags, "asset_assignment");
 
   const [
-    managerTeamInfo,
     rawAssetAssignments,
     gradesList,
     masterSalaryComps,
@@ -142,7 +168,6 @@ export default async function EmployeeDetailPage({
     payrollSettingsData,
     empGradeMeta,
   ] = await Promise.all([
-    isManager && currentActorEmployee ? getManagerTeamInfo(currentActorEmployee.id) : null,
     isAssetAssignmentActive
       ? prisma.assetAssignment.findMany({
           where: { employeeId: id },
@@ -211,29 +236,6 @@ export default async function EmployeeDetailPage({
       },
     }));
 
-  // Proteksi Akses Berbasis Peran:
-  // 1. Super Admin, Admin HR, dan Admin IT memiliki akses institusi penuh
-  // 2. Manajer hanya boleh melihat profil dirinya sendiri, bawahan langsungnya, atau pegawai di divisi yang dipimpinnya
-  if (isManager && !isHrOrAdmin && !isAdminIt) {
-    const isSelf = currentActorEmployee?.id === employee.id;
-    const isDirectReport = employee.managerId === currentActorEmployee?.id;
-    const isSameDepartment =
-      Boolean(managerTeamInfo?.currentDepartmentId) &&
-      employee.currentDepartmentId === managerTeamInfo?.currentDepartmentId;
-
-    if (!isSelf && !isDirectReport && !isSameDepartment) {
-      redirect("/karyawan?view=team");
-    }
-  } else if (!isSuperAdmin && !isAdminHr && !isAdminIt && !isManager) {
-    // Pengguna Staff biasa diarahkan ke profil sendiri jika melihat diri sendiri, atau ke dashboard
-    if (currentActorEmployee?.id === employee.id) {
-      redirect("/profil");
-    } else {
-      redirect("/dashboard");
-    }
-  }
-
-  // Sanitasi Tab: Tab yang valid
   const VALID_TABS = [
     "ringkasan",
     "biodata",
@@ -247,7 +249,9 @@ export default async function EmployeeDetailPage({
   ];
   let effectiveTab = VALID_TABS.includes(tab) ? tab : "ringkasan";
 
-  if (!isHrOrAdmin && (effectiveTab === "sensitif" || effectiveTab === "akun")) {
+  if (!isHrOrAdmin && effectiveTab === "sensitif") {
+    effectiveTab = "ringkasan";
+  } else if (!canManageAccount && effectiveTab === "akun") {
     effectiveTab = "ringkasan";
   } else if (effectiveTab === "aset" && !isAssetAssignmentActive) {
     effectiveTab = "ringkasan";
@@ -492,24 +496,28 @@ export default async function EmployeeDetailPage({
                 </Link>
               )}
 
-              {/* Divider + HR-only section */}
-              {isHrOrAdmin && (
+              {/* Divider + HR/IT Admin section */}
+              {canManageAccount && (
                 <>
                   <div className="my-1 border-t border-slate-100 mx-1" />
                   <div className="px-3 py-1">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">HR & Admin</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      {isHrOrAdmin ? "HR & Admin" : "Admin IT"}
+                    </span>
                   </div>
-                  <Link
-                    href={`/karyawan/${employee.id}?tab=sensitif`}
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                      effectiveTab === "sensitif"
-                        ? "bg-amber-50 text-amber-800 font-semibold"
-                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                    }`}
-                  >
-                    <Shield className={`w-3.5 h-3.5 shrink-0 ${effectiveTab === "sensitif" ? "text-amber-600" : "text-amber-500"}`} />
-                    <span className="flex-1 truncate">Data Sensitif & Pajak</span>
-                  </Link>
+                  {isHrOrAdmin && (
+                    <Link
+                      href={`/karyawan/${employee.id}?tab=sensitif`}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                        effectiveTab === "sensitif"
+                          ? "bg-amber-50 text-amber-800 font-semibold"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
+                      <Shield className={`w-3.5 h-3.5 shrink-0 ${effectiveTab === "sensitif" ? "text-amber-600" : "text-amber-500"}`} />
+                      <span className="flex-1 truncate">Data Sensitif & Pajak</span>
+                    </Link>
+                  )}
                   <Link
                     href={`/karyawan/${employee.id}?tab=akun`}
                     className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
@@ -1077,8 +1085,8 @@ export default async function EmployeeDetailPage({
             </div>
           )}
 
-          {/* TAB 9: AKUN & HAK AKSES (HR/Admin only) */}
-          {isHrOrAdmin && effectiveTab === "akun" && (
+          {/* TAB 9: AKUN & HAK AKSES (HR/Super Admin/Admin IT) */}
+          {canManageAccount && effectiveTab === "akun" && (
             <EmployeeAccountRoleCard
               employeeId={employee.id}
               fullName={employee.fullName}

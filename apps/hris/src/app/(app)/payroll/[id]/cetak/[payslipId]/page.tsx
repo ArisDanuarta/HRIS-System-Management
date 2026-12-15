@@ -1,7 +1,8 @@
 import React from "react";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { getPayslipById } from "@/server/queries/payroll.queries";
 import { buildPayslipDocumentData } from "@/lib/payslip-document-builder";
 import { PayslipDocument } from "@/components/payslip/payslip-document";
@@ -28,9 +29,8 @@ export default async function AdminPayslipCetakPage({ params, searchParams }: Pa
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
-  if (!roleKeys.includes("super_admin") && !roleKeys.includes("admin_hr")) {
+  const authCtx = await getAuthContext(session.user.id);
+  if (!authCtx || !can(authCtx, "hris.payroll.read:all")) {
     redirect("/forbidden");
   }
 
