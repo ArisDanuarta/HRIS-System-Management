@@ -43,44 +43,51 @@ vi.mock("@pspk/auth", () => ({
 
 vi.mock("@pspk/db", async () => {
   const actual = await vi.importActual<typeof import("@pspk/db")>("@pspk/db");
+  const prismaMock = {
+    documentCategory: {
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
+    document: {
+      count: vi.fn(),
+    },
+    assetType: {
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
+    assetLocation: {
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
+    asset: {
+      count: vi.fn(),
+    },
+    systemSetting: {
+      findMany: vi.fn(),
+      upsert: vi.fn(),
+    },
+    $transaction: vi.fn(),
+  };
+
+  prismaMock.$transaction.mockImplementation(async (callback: unknown) => {
+    if (Array.isArray(callback)) {
+      return Promise.all(callback);
+    }
+    if (typeof callback === "function") {
+      return (callback as (tx: typeof prismaMock) => unknown)(prismaMock);
+    }
+    return undefined;
+  });
+
   return {
     ...actual,
-    prisma: {
-      documentCategory: {
-        findUnique: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
-        delete: vi.fn(),
-      },
-      document: {
-        count: vi.fn(),
-      },
-      assetType: {
-        findUnique: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
-        delete: vi.fn(),
-      },
-      assetLocation: {
-        findUnique: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
-        delete: vi.fn(),
-      },
-      asset: {
-        count: vi.fn(),
-      },
-      systemSetting: {
-        findMany: vi.fn(),
-        upsert: vi.fn(),
-      },
-      $transaction: vi.fn(async (callback) => {
-        if (Array.isArray(callback)) {
-          return Promise.all(callback);
-        }
-        return callback();
-      }),
-    },
+    prisma: prismaMock,
     writeAudit: vi.fn().mockResolvedValue({}),
   };
 });
@@ -150,6 +157,7 @@ describe("settings.actions.ts", () => {
           entityType: "DocumentCategory",
           entityId: "cat-new",
         }),
+        prisma,
       );
     });
 
@@ -203,6 +211,7 @@ describe("settings.actions.ts", () => {
           action: "UPDATE",
           entityType: "DocumentCategory",
         }),
+        prisma,
       );
     });
 
@@ -228,6 +237,7 @@ describe("settings.actions.ts", () => {
           action: "UPDATE",
           entityType: "DocumentCategory",
         }),
+        prisma,
       );
     });
 
@@ -253,6 +263,7 @@ describe("settings.actions.ts", () => {
           action: "DELETE",
           entityType: "DocumentCategory",
         }),
+        prisma,
       );
     });
   });
@@ -282,6 +293,7 @@ describe("settings.actions.ts", () => {
           action: "CREATE",
           entityType: "AssetType",
         }),
+        prisma,
       );
     });
 
@@ -331,6 +343,7 @@ describe("settings.actions.ts", () => {
           action: "CREATE",
           entityType: "AssetLocation",
         }),
+        prisma,
       );
     });
 
@@ -386,6 +399,7 @@ describe("settings.actions.ts", () => {
           entityType: "SystemSetting",
           entityId: "SYSTEM_PREFERENCES",
         }),
+        prisma,
       );
     });
   });
@@ -444,7 +458,29 @@ describe("settings.actions.ts", () => {
           entityType: "SystemSetting",
           entityId: "TIMESHEET_SETTINGS",
         }),
+        prisma,
       );
+    });
+
+    it("harus menyamarkan pesan error database mentah saat terjadi kegagalan sistem", async () => {
+      const { prisma } = await import("@pspk/db");
+
+      vi.mocked(prisma.documentCategory.findUnique)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
+      vi.mocked(prisma.documentCategory.create).mockRejectedValueOnce(
+        new Error("Prisma P2002 raw internal SQL constraint violation"),
+      );
+
+      const res = await createDocumentCategoryAction({
+        name: "Kategori Baru",
+        codePrefix: "KBR-",
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toBe("Terjadi kesalahan sistem saat membuat kategori.");
+      expect(res.error).not.toContain("Prisma");
+      expect(res.error).not.toContain("SQL");
     });
   });
 });

@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma, writeAudit, TIMESHEET_SETTING_KEYS, DEFAULT_TIMESHEET_CONFIG } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
-import { assertCan } from "@pspk/rbac";
+import { assertCan, ForbiddenError } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
 import {
   createDocumentCategorySchema,
@@ -31,17 +31,32 @@ import {
   UpdateTimesheetSettingsInput,
 } from "../schemas/settings.schema";
 
+class SettingsActionValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SettingsActionValidationError";
+  }
+}
+
+function formatSettingsErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof SettingsActionValidationError || error instanceof ForbiddenError) {
+    return error.message;
+  }
+
+  return fallback;
+}
+
 async function getActorInfo() {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
 
   if (!session?.user) {
-    throw new Error("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
+    throw new SettingsActionValidationError("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
   }
 
   const authCtx = await getAuthContext(session.user.id);
   if (!authCtx) {
-    throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
+    throw new SettingsActionValidationError("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
   assertCan(authCtx, "sysmgmt.settings.manage");
@@ -75,44 +90,53 @@ export async function createDocumentCategoryAction(rawInput: CreateDocumentCateg
 
     const { name, codePrefix, description, color, isActive } = parsed.data;
 
-    // Cek duplikasi nama
-    const existingName = await prisma.documentCategory.findUnique({ where: { name } });
-    if (existingName) {
-      return { ok: false as const, error: `Kategori dengan nama "${name}" sudah terdaftar.` };
-    }
+    const category = await prisma.$transaction(async (tx) => {
+      // Cek duplikasi nama
+      const existingName = await tx.documentCategory.findUnique({ where: { name } });
+      if (existingName) {
+        throw new SettingsActionValidationError(`Kategori dengan nama "${name}" sudah terdaftar.`);
+      }
 
-    // Cek duplikasi prefix
-    const existingPrefix = await prisma.documentCategory.findUnique({ where: { codePrefix } });
-    if (existingPrefix) {
-      return { ok: false as const, error: `Prefix kode "${codePrefix}" sudah digunakan oleh kategori lain.` };
-    }
+      // Cek duplikasi prefix
+      const existingPrefix = await tx.documentCategory.findUnique({ where: { codePrefix } });
+      if (existingPrefix) {
+        throw new SettingsActionValidationError(
+          `Prefix kode "${codePrefix}" sudah digunakan oleh kategori lain.`,
+        );
+      }
 
-    const category = await prisma.documentCategory.create({
-      data: {
-        name,
-        codePrefix,
-        description: description ?? null,
-        color: color ?? "blue",
-        isActive: isActive ?? true,
-      },
-    });
+      const created = await tx.documentCategory.create({
+        data: {
+          name,
+          codePrefix,
+          description: description ?? null,
+          color: color ?? "blue",
+          isActive: isActive ?? true,
+        },
+      });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "CREATE",
-      entityType: "DocumentCategory",
-      entityId: category.id,
-      after: {
-        id: category.id,
-        name: category.name,
-        codePrefix: category.codePrefix,
-        color: category.color,
-        isActive: category.isActive,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "CREATE",
+          entityType: "DocumentCategory",
+          entityId: created.id,
+          after: {
+            id: created.id,
+            name: created.name,
+            codePrefix: created.codePrefix,
+            color: created.color,
+            isActive: created.isActive,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return created;
     });
 
     revalidatePath("/pengaturan");
@@ -123,7 +147,10 @@ export async function createDocumentCategoryAction(rawInput: CreateDocumentCateg
     console.error("Gagal membuat kategori dokumen:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat membuat kategori.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat membuat kategori.",
+      ),
     };
   }
 }
@@ -142,59 +169,68 @@ export async function updateDocumentCategoryAction(rawInput: UpdateDocumentCateg
 
     const { id, name, codePrefix, description, color, isActive } = parsed.data;
 
-    const existing = await prisma.documentCategory.findUnique({ where: { id } });
-    if (!existing) {
-      return { ok: false as const, error: "Kategori dokumen tidak ditemukan." };
-    }
-
-    // Cek duplikasi nama jika berubah
-    if (name !== existing.name) {
-      const duplicateName = await prisma.documentCategory.findUnique({ where: { name } });
-      if (duplicateName) {
-        return { ok: false as const, error: `Kategori dengan nama "${name}" sudah terdaftar.` };
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.documentCategory.findUnique({ where: { id } });
+      if (!existing) {
+        throw new SettingsActionValidationError("Kategori dokumen tidak ditemukan.");
       }
-    }
 
-    // Cek duplikasi prefix jika berubah
-    if (codePrefix !== existing.codePrefix) {
-      const duplicatePrefix = await prisma.documentCategory.findUnique({ where: { codePrefix } });
-      if (duplicatePrefix) {
-        return { ok: false as const, error: `Prefix kode "${codePrefix}" sudah digunakan oleh kategori lain.` };
+      // Cek duplikasi nama jika berubah
+      if (name !== existing.name) {
+        const duplicateName = await tx.documentCategory.findUnique({ where: { name } });
+        if (duplicateName) {
+          throw new SettingsActionValidationError(`Kategori dengan nama "${name}" sudah terdaftar.`);
+        }
       }
-    }
 
-    const updated = await prisma.documentCategory.update({
-      where: { id },
-      data: {
-        name,
-        codePrefix,
-        description: description ?? null,
-        color: color ?? existing.color,
-        isActive: isActive !== undefined ? isActive : existing.isActive,
-      },
-    });
+      // Cek duplikasi prefix jika berubah
+      if (codePrefix !== existing.codePrefix) {
+        const duplicatePrefix = await tx.documentCategory.findUnique({ where: { codePrefix } });
+        if (duplicatePrefix) {
+          throw new SettingsActionValidationError(
+            `Prefix kode "${codePrefix}" sudah digunakan oleh kategori lain.`,
+          );
+        }
+      }
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "DocumentCategory",
-      entityId: id,
-      before: {
-        name: existing.name,
-        codePrefix: existing.codePrefix,
-        color: existing.color,
-        isActive: existing.isActive,
-      },
-      after: {
-        name: updated.name,
-        codePrefix: updated.codePrefix,
-        color: updated.color,
-        isActive: updated.isActive,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      const nextCategory = await tx.documentCategory.update({
+        where: { id },
+        data: {
+          name,
+          codePrefix,
+          description: description ?? null,
+          color: color ?? existing.color,
+          isActive: isActive !== undefined ? isActive : existing.isActive,
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "DocumentCategory",
+          entityId: id,
+          before: {
+            name: existing.name,
+            codePrefix: existing.codePrefix,
+            color: existing.color,
+            isActive: existing.isActive,
+          },
+          after: {
+            name: nextCategory.name,
+            codePrefix: nextCategory.codePrefix,
+            color: nextCategory.color,
+            isActive: nextCategory.isActive,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextCategory;
     });
 
     revalidatePath("/pengaturan");
@@ -205,7 +241,10 @@ export async function updateDocumentCategoryAction(rawInput: UpdateDocumentCateg
     console.error("Gagal memperbarui kategori dokumen:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat memperbarui kategori.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat memperbarui kategori.",
+      ),
     };
   }
 }
@@ -219,27 +258,34 @@ export async function toggleDocumentCategoryStatusAction(input: { id: string }) 
       return { ok: false as const, error: "ID kategori dokumen wajib disertakan." };
     }
 
-    const existing = await prisma.documentCategory.findUnique({ where: { id: parsed.data.id } });
-    if (!existing) {
-      return { ok: false as const, error: "Kategori dokumen tidak ditemukan." };
-    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.documentCategory.findUnique({ where: { id: parsed.data.id } });
+      if (!existing) {
+        throw new SettingsActionValidationError("Kategori dokumen tidak ditemukan.");
+      }
 
-    const updated = await prisma.documentCategory.update({
-      where: { id: existing.id },
-      data: { isActive: !existing.isActive },
-    });
+      const nextCategory = await tx.documentCategory.update({
+        where: { id: existing.id },
+        data: { isActive: !existing.isActive },
+      });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "DocumentCategory",
-      entityId: existing.id,
-      before: { isActive: existing.isActive },
-      after: { isActive: updated.isActive },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "DocumentCategory",
+          entityId: existing.id,
+          before: { isActive: existing.isActive },
+          after: { isActive: nextCategory.isActive },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextCategory;
     });
 
     revalidatePath("/pengaturan");
@@ -250,7 +296,10 @@ export async function toggleDocumentCategoryStatusAction(input: { id: string }) 
     console.error("Gagal mengubah status kategori:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat mengubah status kategori.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat mengubah status kategori.",
+      ),
     };
   }
 }
@@ -264,61 +313,70 @@ export async function deleteDocumentCategoryAction(input: { id: string }) {
       return { ok: false as const, error: "ID kategori dokumen wajib disertakan." };
     }
 
-    const existing = await prisma.documentCategory.findUnique({
-      where: { id: parsed.data.id },
-      include: {
-        _count: {
-          select: { documents: true },
+    const deletedId = await prisma.$transaction(async (tx) => {
+      const existing = await tx.documentCategory.findUnique({
+        where: { id: parsed.data.id },
+        include: {
+          _count: {
+            select: { documents: true },
+          },
         },
-      },
-    });
+      });
 
-    if (!existing) {
-      return { ok: false as const, error: "Kategori dokumen tidak ditemukan." };
-    }
+      if (!existing) {
+        throw new SettingsActionValidationError("Kategori dokumen tidak ditemukan.");
+      }
 
-    // Cek keterikatan dokumen
-    const legacyDocCount = await prisma.document.count({
-      where: {
-        OR: [{ categoryId: existing.id }, { category: existing.name }],
-      },
-    });
+      // Cek keterikatan dokumen
+      const legacyDocCount = await tx.document.count({
+        where: {
+          OR: [{ categoryId: existing.id }, { category: existing.name }],
+        },
+      });
 
-    if (existing._count.documents > 0 || legacyDocCount > 0) {
-      const count = Math.max(existing._count.documents, legacyDocCount);
-      return {
-        ok: false as const,
-        error: `Kategori "${existing.name}" tidak dapat dihapus karena masih digunakan oleh ${count} dokumen. Anda dapat menonaktifkannya agar tidak muncul di form dokumen baru.`,
-      };
-    }
+      if (existing._count.documents > 0 || legacyDocCount > 0) {
+        const count = Math.max(existing._count.documents, legacyDocCount);
+        throw new SettingsActionValidationError(
+          `Kategori "${existing.name}" tidak dapat dihapus karena masih digunakan oleh ${count} dokumen. Anda dapat menonaktifkannya agar tidak muncul di form dokumen baru.`,
+        );
+      }
 
-    await prisma.documentCategory.delete({ where: { id: existing.id } });
+      await tx.documentCategory.delete({ where: { id: existing.id } });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "DELETE",
-      entityType: "DocumentCategory",
-      entityId: existing.id,
-      before: {
-        id: existing.id,
-        name: existing.name,
-        codePrefix: existing.codePrefix,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "DELETE",
+          entityType: "DocumentCategory",
+          entityId: existing.id,
+          before: {
+            id: existing.id,
+            name: existing.name,
+            codePrefix: existing.codePrefix,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return existing.id;
     });
 
     revalidatePath("/pengaturan");
     revalidatePath("/dokumen");
 
-    return { ok: true as const, id: existing.id };
+    return { ok: true as const, id: deletedId };
   } catch (error) {
     console.error("Gagal menghapus kategori dokumen:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat menghapus kategori dokumen.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat menghapus kategori dokumen.",
+      ),
     };
   }
 }
@@ -341,35 +399,42 @@ export async function createAssetTypeAction(rawInput: CreateAssetTypeInput) {
 
     const { name, category, description, isActive } = parsed.data;
 
-    const existing = await prisma.assetType.findUnique({ where: { name } });
-    if (existing) {
-      return { ok: false as const, error: `Tipe aset "${name}" sudah terdaftar.` };
-    }
+    const created = await prisma.$transaction(async (tx) => {
+      const existing = await tx.assetType.findUnique({ where: { name } });
+      if (existing) {
+        throw new SettingsActionValidationError(`Tipe aset "${name}" sudah terdaftar.`);
+      }
 
-    const created = await prisma.assetType.create({
-      data: {
-        name,
-        category,
-        description: description ?? null,
-        isActive: isActive ?? true,
-      },
-    });
+      const nextAssetType = await tx.assetType.create({
+        data: {
+          name,
+          category,
+          description: description ?? null,
+          isActive: isActive ?? true,
+        },
+      });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "CREATE",
-      entityType: "AssetType",
-      entityId: created.id,
-      after: {
-        id: created.id,
-        name: created.name,
-        category: created.category,
-        isActive: created.isActive,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "CREATE",
+          entityType: "AssetType",
+          entityId: nextAssetType.id,
+          after: {
+            id: nextAssetType.id,
+            name: nextAssetType.name,
+            category: nextAssetType.category,
+            isActive: nextAssetType.isActive,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextAssetType;
     });
 
     revalidatePath("/pengaturan");
@@ -380,7 +445,10 @@ export async function createAssetTypeAction(rawInput: CreateAssetTypeInput) {
     console.error("Gagal membuat tipe aset:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat membuat tipe aset.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat membuat tipe aset.",
+      ),
     };
   }
 }
@@ -399,47 +467,54 @@ export async function updateAssetTypeAction(rawInput: UpdateAssetTypeInput) {
 
     const { id, name, category, description, isActive } = parsed.data;
 
-    const existing = await prisma.assetType.findUnique({ where: { id } });
-    if (!existing) {
-      return { ok: false as const, error: "Tipe aset tidak ditemukan." };
-    }
-
-    if (name !== existing.name) {
-      const duplicate = await prisma.assetType.findUnique({ where: { name } });
-      if (duplicate) {
-        return { ok: false as const, error: `Tipe aset "${name}" sudah terdaftar.` };
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.assetType.findUnique({ where: { id } });
+      if (!existing) {
+        throw new SettingsActionValidationError("Tipe aset tidak ditemukan.");
       }
-    }
 
-    const updated = await prisma.assetType.update({
-      where: { id },
-      data: {
-        name,
-        category,
-        description: description ?? null,
-        isActive: isActive !== undefined ? isActive : existing.isActive,
-      },
-    });
+      if (name !== existing.name) {
+        const duplicate = await tx.assetType.findUnique({ where: { name } });
+        if (duplicate) {
+          throw new SettingsActionValidationError(`Tipe aset "${name}" sudah terdaftar.`);
+        }
+      }
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "AssetType",
-      entityId: id,
-      before: {
-        name: existing.name,
-        category: existing.category,
-        isActive: existing.isActive,
-      },
-      after: {
-        name: updated.name,
-        category: updated.category,
-        isActive: updated.isActive,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      const nextAssetType = await tx.assetType.update({
+        where: { id },
+        data: {
+          name,
+          category,
+          description: description ?? null,
+          isActive: isActive !== undefined ? isActive : existing.isActive,
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "AssetType",
+          entityId: id,
+          before: {
+            name: existing.name,
+            category: existing.category,
+            isActive: existing.isActive,
+          },
+          after: {
+            name: nextAssetType.name,
+            category: nextAssetType.category,
+            isActive: nextAssetType.isActive,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextAssetType;
     });
 
     revalidatePath("/pengaturan");
@@ -450,7 +525,10 @@ export async function updateAssetTypeAction(rawInput: UpdateAssetTypeInput) {
     console.error("Gagal memperbarui tipe aset:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat memperbarui tipe aset.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat memperbarui tipe aset.",
+      ),
     };
   }
 }
@@ -464,27 +542,34 @@ export async function toggleAssetTypeStatusAction(input: { id: string }) {
       return { ok: false as const, error: "ID tipe aset wajib disertakan." };
     }
 
-    const existing = await prisma.assetType.findUnique({ where: { id: parsed.data.id } });
-    if (!existing) {
-      return { ok: false as const, error: "Tipe aset tidak ditemukan." };
-    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.assetType.findUnique({ where: { id: parsed.data.id } });
+      if (!existing) {
+        throw new SettingsActionValidationError("Tipe aset tidak ditemukan.");
+      }
 
-    const updated = await prisma.assetType.update({
-      where: { id: existing.id },
-      data: { isActive: !existing.isActive },
-    });
+      const nextAssetType = await tx.assetType.update({
+        where: { id: existing.id },
+        data: { isActive: !existing.isActive },
+      });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "AssetType",
-      entityId: existing.id,
-      before: { isActive: existing.isActive },
-      after: { isActive: updated.isActive },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "AssetType",
+          entityId: existing.id,
+          before: { isActive: existing.isActive },
+          after: { isActive: nextAssetType.isActive },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextAssetType;
     });
 
     revalidatePath("/pengaturan");
@@ -495,7 +580,10 @@ export async function toggleAssetTypeStatusAction(input: { id: string }) {
     console.error("Gagal mengubah status tipe aset:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat mengubah status tipe aset.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat mengubah status tipe aset.",
+      ),
     };
   }
 }
@@ -509,45 +597,54 @@ export async function deleteAssetTypeAction(input: { id: string }) {
       return { ok: false as const, error: "ID tipe aset wajib disertakan." };
     }
 
-    const existing = await prisma.assetType.findUnique({ where: { id: parsed.data.id } });
-    if (!existing) {
-      return { ok: false as const, error: "Tipe aset tidak ditemukan." };
-    }
+    const deletedId = await prisma.$transaction(async (tx) => {
+      const existing = await tx.assetType.findUnique({ where: { id: parsed.data.id } });
+      if (!existing) {
+        throw new SettingsActionValidationError("Tipe aset tidak ditemukan.");
+      }
 
-    const assetCount = await prisma.asset.count({
-      where: { type: existing.name },
-    });
+      const assetCount = await tx.asset.count({
+        where: { type: existing.name },
+      });
 
-    if (assetCount > 0) {
-      return {
-        ok: false as const,
-        error: `Tipe aset "${existing.name}" tidak dapat dihapus karena tercatat pada ${assetCount} inventaris aset aktif. Anda dapat menonaktifkannya.`,
-      };
-    }
+      if (assetCount > 0) {
+        throw new SettingsActionValidationError(
+          `Tipe aset "${existing.name}" tidak dapat dihapus karena tercatat pada ${assetCount} inventaris aset aktif. Anda dapat menonaktifkannya.`,
+        );
+      }
 
-    await prisma.assetType.delete({ where: { id: existing.id } });
+      await tx.assetType.delete({ where: { id: existing.id } });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "DELETE",
-      entityType: "AssetType",
-      entityId: existing.id,
-      before: { id: existing.id, name: existing.name, category: existing.category },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "DELETE",
+          entityType: "AssetType",
+          entityId: existing.id,
+          before: { id: existing.id, name: existing.name, category: existing.category },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return existing.id;
     });
 
     revalidatePath("/pengaturan");
     revalidatePath("/aset");
 
-    return { ok: true as const, id: existing.id };
+    return { ok: true as const, id: deletedId };
   } catch (error) {
     console.error("Gagal menghapus tipe aset:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat menghapus tipe aset.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat menghapus tipe aset.",
+      ),
     };
   }
 }
@@ -570,37 +667,44 @@ export async function createAssetLocationAction(rawInput: CreateAssetLocationInp
 
     const { name, building, floor, description, isActive } = parsed.data;
 
-    const existing = await prisma.assetLocation.findUnique({ where: { name } });
-    if (existing) {
-      return { ok: false as const, error: `Lokasi/ruangan "${name}" sudah terdaftar.` };
-    }
+    const created = await prisma.$transaction(async (tx) => {
+      const existing = await tx.assetLocation.findUnique({ where: { name } });
+      if (existing) {
+        throw new SettingsActionValidationError(`Lokasi/ruangan "${name}" sudah terdaftar.`);
+      }
 
-    const created = await prisma.assetLocation.create({
-      data: {
-        name,
-        building: building ?? null,
-        floor: floor ?? null,
-        description: description ?? null,
-        isActive: isActive ?? true,
-      },
-    });
+      const nextLocation = await tx.assetLocation.create({
+        data: {
+          name,
+          building: building ?? null,
+          floor: floor ?? null,
+          description: description ?? null,
+          isActive: isActive ?? true,
+        },
+      });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "CREATE",
-      entityType: "AssetLocation",
-      entityId: created.id,
-      after: {
-        id: created.id,
-        name: created.name,
-        building: created.building,
-        floor: created.floor,
-        isActive: created.isActive,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "CREATE",
+          entityType: "AssetLocation",
+          entityId: nextLocation.id,
+          after: {
+            id: nextLocation.id,
+            name: nextLocation.name,
+            building: nextLocation.building,
+            floor: nextLocation.floor,
+            isActive: nextLocation.isActive,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextLocation;
     });
 
     revalidatePath("/pengaturan");
@@ -611,7 +715,10 @@ export async function createAssetLocationAction(rawInput: CreateAssetLocationInp
     console.error("Gagal membuat lokasi aset:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat membuat lokasi aset.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat membuat lokasi aset.",
+      ),
     };
   }
 }
@@ -630,48 +737,55 @@ export async function updateAssetLocationAction(rawInput: UpdateAssetLocationInp
 
     const { id, name, building, floor, description, isActive } = parsed.data;
 
-    const existing = await prisma.assetLocation.findUnique({ where: { id } });
-    if (!existing) {
-      return { ok: false as const, error: "Lokasi aset tidak ditemukan." };
-    }
-
-    if (name !== existing.name) {
-      const duplicate = await prisma.assetLocation.findUnique({ where: { name } });
-      if (duplicate) {
-        return { ok: false as const, error: `Lokasi/ruangan "${name}" sudah terdaftar.` };
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.assetLocation.findUnique({ where: { id } });
+      if (!existing) {
+        throw new SettingsActionValidationError("Lokasi aset tidak ditemukan.");
       }
-    }
 
-    const updated = await prisma.assetLocation.update({
-      where: { id },
-      data: {
-        name,
-        building: building ?? null,
-        floor: floor ?? null,
-        description: description ?? null,
-        isActive: isActive !== undefined ? isActive : existing.isActive,
-      },
-    });
+      if (name !== existing.name) {
+        const duplicate = await tx.assetLocation.findUnique({ where: { name } });
+        if (duplicate) {
+          throw new SettingsActionValidationError(`Lokasi/ruangan "${name}" sudah terdaftar.`);
+        }
+      }
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "AssetLocation",
-      entityId: id,
-      before: {
-        name: existing.name,
-        building: existing.building,
-        isActive: existing.isActive,
-      },
-      after: {
-        name: updated.name,
-        building: updated.building,
-        isActive: updated.isActive,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      const nextLocation = await tx.assetLocation.update({
+        where: { id },
+        data: {
+          name,
+          building: building ?? null,
+          floor: floor ?? null,
+          description: description ?? null,
+          isActive: isActive !== undefined ? isActive : existing.isActive,
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "AssetLocation",
+          entityId: id,
+          before: {
+            name: existing.name,
+            building: existing.building,
+            isActive: existing.isActive,
+          },
+          after: {
+            name: nextLocation.name,
+            building: nextLocation.building,
+            isActive: nextLocation.isActive,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextLocation;
     });
 
     revalidatePath("/pengaturan");
@@ -682,7 +796,10 @@ export async function updateAssetLocationAction(rawInput: UpdateAssetLocationInp
     console.error("Gagal memperbarui lokasi aset:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat memperbarui lokasi aset.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat memperbarui lokasi aset.",
+      ),
     };
   }
 }
@@ -696,27 +813,34 @@ export async function toggleAssetLocationStatusAction(input: { id: string }) {
       return { ok: false as const, error: "ID lokasi aset wajib disertakan." };
     }
 
-    const existing = await prisma.assetLocation.findUnique({ where: { id: parsed.data.id } });
-    if (!existing) {
-      return { ok: false as const, error: "Lokasi aset tidak ditemukan." };
-    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.assetLocation.findUnique({ where: { id: parsed.data.id } });
+      if (!existing) {
+        throw new SettingsActionValidationError("Lokasi aset tidak ditemukan.");
+      }
 
-    const updated = await prisma.assetLocation.update({
-      where: { id: existing.id },
-      data: { isActive: !existing.isActive },
-    });
+      const nextLocation = await tx.assetLocation.update({
+        where: { id: existing.id },
+        data: { isActive: !existing.isActive },
+      });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "AssetLocation",
-      entityId: existing.id,
-      before: { isActive: existing.isActive },
-      after: { isActive: updated.isActive },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "AssetLocation",
+          entityId: existing.id,
+          before: { isActive: existing.isActive },
+          after: { isActive: nextLocation.isActive },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextLocation;
     });
 
     revalidatePath("/pengaturan");
@@ -727,7 +851,10 @@ export async function toggleAssetLocationStatusAction(input: { id: string }) {
     console.error("Gagal mengubah status lokasi aset:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat mengubah status lokasi aset.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat mengubah status lokasi aset.",
+      ),
     };
   }
 }
@@ -741,45 +868,54 @@ export async function deleteAssetLocationAction(input: { id: string }) {
       return { ok: false as const, error: "ID lokasi aset wajib disertakan." };
     }
 
-    const existing = await prisma.assetLocation.findUnique({ where: { id: parsed.data.id } });
-    if (!existing) {
-      return { ok: false as const, error: "Lokasi aset tidak ditemukan." };
-    }
+    const deletedId = await prisma.$transaction(async (tx) => {
+      const existing = await tx.assetLocation.findUnique({ where: { id: parsed.data.id } });
+      if (!existing) {
+        throw new SettingsActionValidationError("Lokasi aset tidak ditemukan.");
+      }
 
-    const assetCount = await prisma.asset.count({
-      where: { location: existing.name },
-    });
+      const assetCount = await tx.asset.count({
+        where: { location: existing.name },
+      });
 
-    if (assetCount > 0) {
-      return {
-        ok: false as const,
-        error: `Lokasi "${existing.name}" tidak dapat dihapus karena tercatat pada ${assetCount} inventaris aset. Anda dapat menonaktifkannya.`,
-      };
-    }
+      if (assetCount > 0) {
+        throw new SettingsActionValidationError(
+          `Lokasi "${existing.name}" tidak dapat dihapus karena tercatat pada ${assetCount} inventaris aset. Anda dapat menonaktifkannya.`,
+        );
+      }
 
-    await prisma.assetLocation.delete({ where: { id: existing.id } });
+      await tx.assetLocation.delete({ where: { id: existing.id } });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "DELETE",
-      entityType: "AssetLocation",
-      entityId: existing.id,
-      before: { id: existing.id, name: existing.name, building: existing.building },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "DELETE",
+          entityType: "AssetLocation",
+          entityId: existing.id,
+          before: { id: existing.id, name: existing.name, building: existing.building },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return existing.id;
     });
 
     revalidatePath("/pengaturan");
     revalidatePath("/aset");
 
-    return { ok: true as const, id: existing.id };
+    return { ok: true as const, id: deletedId };
   } catch (error) {
     console.error("Gagal menghapus lokasi aset:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat menghapus lokasi aset.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat menghapus lokasi aset.",
+      ),
     };
   }
 }
@@ -802,75 +938,80 @@ export async function updateSystemPreferencesAction(rawInput: UpdateSystemPrefer
 
     const { maxUploadMb, auditRetentionDays, sessionTimeoutMins } = parsed.data;
 
-    // Ambil preferensi lama
-    const oldSettings = await prisma.systemSetting.findMany({
-      where: {
-        key: {
-          in: ["system.max_upload_mb", "system.audit_retention_days", "system.session_timeout_mins"],
+    await prisma.$transaction(async (tx) => {
+      // Ambil preferensi lama
+      const oldSettings = await tx.systemSetting.findMany({
+        where: {
+          key: {
+            in: [
+              "system.max_upload_mb",
+              "system.audit_retention_days",
+              "system.session_timeout_mins",
+            ],
+          },
         },
-      },
-    });
+      });
 
-    const oldMap = new Map<string, string>();
-    for (const s of oldSettings) {
-      oldMap.set(s.key, s.value);
-    }
+      const oldMap = new Map<string, string>();
+      for (const s of oldSettings) {
+        oldMap.set(s.key, s.value);
+      }
 
-    await prisma.$transaction([
-      prisma.systemSetting.upsert({
-        where: { key: "system.max_upload_mb" },
-        update: { value: String(maxUploadMb), updatedBy: actor.email },
-        create: {
+      const preferenceSpecs = [
+        {
           key: "system.max_upload_mb",
           value: String(maxUploadMb),
-          category: "PREFERENCE",
           description: "Batas ukuran maksimal berkas yang diunggah (MB)",
-          updatedBy: actor.email,
         },
-      }),
-      prisma.systemSetting.upsert({
-        where: { key: "system.audit_retention_days" },
-        update: { value: String(auditRetentionDays), updatedBy: actor.email },
-        create: {
+        {
           key: "system.audit_retention_days",
           value: String(auditRetentionDays),
-          category: "PREFERENCE",
           description: "Masa retensi penyimpanan log audit sistem (Hari)",
-          updatedBy: actor.email,
         },
-      }),
-      prisma.systemSetting.upsert({
-        where: { key: "system.session_timeout_mins" },
-        update: { value: String(sessionTimeoutMins), updatedBy: actor.email },
-        create: {
+        {
           key: "system.session_timeout_mins",
           value: String(sessionTimeoutMins),
-          category: "PREFERENCE",
           description: "Masa aktif kedaluwarsa sesi login pengguna (Menit)",
-          updatedBy: actor.email,
         },
-      }),
-    ]);
+      ];
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "SystemSetting",
-      entityId: "SYSTEM_PREFERENCES",
-      before: {
-        maxUploadMb: oldMap.get("system.max_upload_mb") ?? "25",
-        auditRetentionDays: oldMap.get("system.audit_retention_days") ?? "365",
-        sessionTimeoutMins: oldMap.get("system.session_timeout_mins") ?? "1440",
-      },
-      after: {
-        maxUploadMb: String(maxUploadMb),
-        auditRetentionDays: String(auditRetentionDays),
-        sessionTimeoutMins: String(sessionTimeoutMins),
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      for (const spec of preferenceSpecs) {
+        await tx.systemSetting.upsert({
+          where: { key: spec.key },
+          update: { value: spec.value, updatedBy: actor.email },
+          create: {
+            key: spec.key,
+            value: spec.value,
+            category: "PREFERENCE",
+            description: spec.description,
+            updatedBy: actor.email,
+          },
+        });
+      }
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "SystemSetting",
+          entityId: "SYSTEM_PREFERENCES",
+          before: {
+            maxUploadMb: oldMap.get("system.max_upload_mb") ?? "25",
+            auditRetentionDays: oldMap.get("system.audit_retention_days") ?? "365",
+            sessionTimeoutMins: oldMap.get("system.session_timeout_mins") ?? "1440",
+          },
+          after: {
+            maxUploadMb: String(maxUploadMb),
+            auditRetentionDays: String(auditRetentionDays),
+            sessionTimeoutMins: String(sessionTimeoutMins),
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
     });
 
     revalidatePath("/pengaturan");
@@ -883,7 +1024,10 @@ export async function updateSystemPreferencesAction(rawInput: UpdateSystemPrefer
     console.error("Gagal memperbarui preferensi sistem:", error);
     return {
       ok: false as const,
-      error: error instanceof Error ? error.message : "Terjadi kesalahan sistem saat memperbarui preferensi.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat memperbarui preferensi.",
+      ),
     };
   }
 }
@@ -940,20 +1084,20 @@ export async function updateTimesheetSettingsAction(rawInput: UpdateTimesheetSet
       },
     ];
 
-    const oldSettings = await prisma.systemSetting.findMany({
-      where: {
-        key: { in: settingSpecs.map((s) => s.key) },
-      },
-    });
+    await prisma.$transaction(async (tx) => {
+      const oldSettings = await tx.systemSetting.findMany({
+        where: {
+          key: { in: settingSpecs.map((s) => s.key) },
+        },
+      });
 
-    const oldMap = new Map<string, string>();
-    for (const s of oldSettings) {
-      oldMap.set(s.key, s.value);
-    }
+      const oldMap = new Map<string, string>();
+      for (const s of oldSettings) {
+        oldMap.set(s.key, s.value);
+      }
 
-    await prisma.$transaction(
-      settingSpecs.map((spec) =>
-        prisma.systemSetting.upsert({
+      for (const spec of settingSpecs) {
+        await tx.systemSetting.upsert({
           where: { key: spec.key },
           update: { value: spec.value, updatedBy: actor.email },
           create: {
@@ -963,38 +1107,44 @@ export async function updateTimesheetSettingsAction(rawInput: UpdateTimesheetSet
             description: spec.description,
             updatedBy: actor.email,
           },
-        }),
-      ),
-    );
+        });
+      }
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "SystemSetting",
-      entityId: "TIMESHEET_SETTINGS",
-      before: {
-        cutoffDay: oldMap.get(TIMESHEET_SETTING_KEYS.CUTOFF_DAY) ?? String(DEFAULT_TIMESHEET_CONFIG.cutoffDay),
-        backdateDays:
-          oldMap.get(TIMESHEET_SETTING_KEYS.BACKDATE_DAYS) ?? String(DEFAULT_TIMESHEET_CONFIG.backdateDays),
-        maxAttachmentsPerEntry:
-          oldMap.get(TIMESHEET_SETTING_KEYS.MAX_ATTACHMENTS_PER_ENTRY) ??
-          String(DEFAULT_TIMESHEET_CONFIG.maxAttachmentsPerEntry),
-        maxAttachmentMb:
-          oldMap.get(TIMESHEET_SETTING_KEYS.MAX_ATTACHMENT_MB) ??
-          String(DEFAULT_TIMESHEET_CONFIG.maxAttachmentMb),
-        timezone: oldMap.get(TIMESHEET_SETTING_KEYS.TIMEZONE) ?? DEFAULT_TIMESHEET_CONFIG.timezone,
-      },
-      after: {
-        cutoffDay: String(cutoffDay),
-        backdateDays: String(backdateDays),
-        maxAttachmentsPerEntry: String(maxAttachmentsPerEntry),
-        maxAttachmentMb: String(maxAttachmentMb),
-        timezone,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "SystemSetting",
+          entityId: "TIMESHEET_SETTINGS",
+          before: {
+            cutoffDay:
+              oldMap.get(TIMESHEET_SETTING_KEYS.CUTOFF_DAY) ??
+              String(DEFAULT_TIMESHEET_CONFIG.cutoffDay),
+            backdateDays:
+              oldMap.get(TIMESHEET_SETTING_KEYS.BACKDATE_DAYS) ??
+              String(DEFAULT_TIMESHEET_CONFIG.backdateDays),
+            maxAttachmentsPerEntry:
+              oldMap.get(TIMESHEET_SETTING_KEYS.MAX_ATTACHMENTS_PER_ENTRY) ??
+              String(DEFAULT_TIMESHEET_CONFIG.maxAttachmentsPerEntry),
+            maxAttachmentMb:
+              oldMap.get(TIMESHEET_SETTING_KEYS.MAX_ATTACHMENT_MB) ??
+              String(DEFAULT_TIMESHEET_CONFIG.maxAttachmentMb),
+            timezone: oldMap.get(TIMESHEET_SETTING_KEYS.TIMEZONE) ?? DEFAULT_TIMESHEET_CONFIG.timezone,
+          },
+          after: {
+            cutoffDay: String(cutoffDay),
+            backdateDays: String(backdateDays),
+            maxAttachmentsPerEntry: String(maxAttachmentsPerEntry),
+            maxAttachmentMb: String(maxAttachmentMb),
+            timezone,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
     });
 
     revalidatePath("/pengaturan");
@@ -1007,10 +1157,10 @@ export async function updateTimesheetSettingsAction(rawInput: UpdateTimesheetSet
     console.error("Gagal memperbarui pengaturan timesheet:", error);
     return {
       ok: false as const,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Terjadi kesalahan sistem saat memperbarui pengaturan timesheet.",
+      error: formatSettingsErrorMessage(
+        error,
+        "Terjadi kesalahan sistem saat memperbarui pengaturan timesheet.",
+      ),
     };
   }
 }
