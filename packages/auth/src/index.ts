@@ -5,6 +5,22 @@ import { cleanIpAddress } from "@pspk/shared";
 
 const authCookieDomain = process.env.AUTH_COOKIE_DOMAIN?.trim();
 
+export function resolveAuthSecret(): string {
+  const secret = process.env.BETTER_AUTH_SECRET?.trim() || process.env.AUTH_SECRET?.trim();
+  if (secret) {
+    return secret;
+  }
+
+  const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
+  if (process.env.NODE_ENV === "production" && !isBuildPhase) {
+    throw new Error(
+      "Konfigurasi keamanan tidak lengkap: BETTER_AUTH_SECRET atau AUTH_SECRET wajib diatur di environment produksi.",
+    );
+  }
+
+  return "development-and-build-secret-key-minimum-32-chars";
+}
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
@@ -41,10 +57,7 @@ export const auth = betterAuth({
       },
     },
   },
-  secret:
-    process.env.BETTER_AUTH_SECRET ||
-    process.env.AUTH_SECRET ||
-    "development-and-build-secret-key-minimum-32-chars",
+  secret: resolveAuthSecret(),
   baseURL: process.env.HRIS_URL || process.env.NEXT_PUBLIC_HRIS_URL || "http://localhost:3001",
   trustedOrigins: Array.from(
     new Set(
@@ -59,15 +72,15 @@ export const auth = betterAuth({
     ),
   ),
   advanced: {
+    defaultCookieAttributes: {
+      sameSite: "lax" as const,
+      secure: process.env.NODE_ENV === "production",
+    },
     ...(authCookieDomain
       ? {
           crossSubDomainCookies: {
             enabled: true,
             domain: authCookieDomain,
-          },
-          defaultCookieAttributes: {
-            sameSite: "lax" as const,
-            secure: process.env.NODE_ENV === "production",
           },
         }
       : {}),

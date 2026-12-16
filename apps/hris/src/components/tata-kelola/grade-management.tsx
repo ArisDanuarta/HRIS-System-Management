@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
-import { Plus, Edit2, Trash2, Award, AlertCircle, CheckCircle2, X, ExternalLink } from "lucide-react";
+import { Plus, Edit2, Trash2, Award, AlertCircle, CheckCircle2, ExternalLink } from "lucide-react";
 import { formatRupiah } from "@pspk/shared";
 import { CurrencyInput } from "@pspk/ui";
 import { GradeItem } from "@/server/queries/grade.queries";

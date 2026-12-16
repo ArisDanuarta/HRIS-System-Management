@@ -21,20 +21,23 @@ function getWorkspaceRoot(): string {
 
 export class LocalDiskStorage implements StorageProvider {
   private baseDir: string;
+  private allowLegacyReadFallback: boolean;
 
   constructor(baseDir?: string) {
     if (baseDir) {
       this.baseDir = path.resolve(baseDir);
+      this.allowLegacyReadFallback = false;
     } else {
       const rawDir = process.env.STORAGE_LOCAL_DIR || "./.data/uploads";
       this.baseDir = path.isAbsolute(rawDir) ? rawDir : path.resolve(getWorkspaceRoot(), rawDir);
+      this.allowLegacyReadFallback = true;
     }
   }
 
   /**
    * Sanitizes key to strictly prevent path traversal vulnerabilities.
    */
-  private resolveSafePath(key: string, writeMode = false): string {
+  private resolveSafePath(key: string, allowLegacyFallback = false): string {
     if (!key || key.includes("\0") || path.isAbsolute(key) || /(^|[/\\])\.\.([/\\]|$)/.test(key)) {
       throw new Error(`Potensi path traversal terdeteksi pada key: ${key}`);
     }
@@ -42,24 +45,28 @@ export class LocalDiskStorage implements StorageProvider {
     const normalizedKey = path.normalize(key);
     const fullPath = path.resolve(this.baseDir, normalizedKey);
 
-    // If reading and file does not exist in baseDir, check legacy directory apps/hris/.data/uploads
-    if (!writeMode && !existsSync(fullPath)) {
-      const legacyPath = path.resolve(getWorkspaceRoot(), "apps/hris/.data/uploads", normalizedKey);
-      if (existsSync(legacyPath)) {
-        return legacyPath;
-      }
-    }
-
     // Ensure resolved path is strictly within baseDir
     if (!fullPath.startsWith(this.baseDir + path.sep) && fullPath !== this.baseDir) {
       throw new Error(`Akses di luar root direktori penyimpanan dilarang: ${key}`);
+    }
+
+    // Legacy read-only fallback for files previously uploaded to apps/hris/.data/uploads
+    if (allowLegacyFallback && this.allowLegacyReadFallback && !existsSync(fullPath)) {
+      const legacyBase = path.resolve(getWorkspaceRoot(), "apps/hris/.data/uploads");
+      const legacyPath = path.resolve(legacyBase, normalizedKey);
+      if (
+        (legacyPath.startsWith(legacyBase + path.sep) || legacyPath === legacyBase) &&
+        existsSync(legacyPath)
+      ) {
+        return legacyPath;
+      }
     }
 
     return fullPath;
   }
 
   async put(key: string, body: Buffer | Readable, opts: PutOptions): Promise<PutResult> {
-    const fullPath = this.resolveSafePath(key, true);
+    const fullPath = this.resolveSafePath(key, false);
     await fs.mkdir(path.dirname(fullPath), { recursive: true });
 
     const hash = crypto.createHash("sha256");
@@ -97,7 +104,7 @@ export class LocalDiskStorage implements StorageProvider {
   }
 
   async get(key: string): Promise<GetResult> {
-    const fullPath = this.resolveSafePath(key);
+    const fullPath = this.resolveSafePath(key, true);
     const metaPath = `${fullPath}.meta.json`;
 
     const stat = await fs.stat(fullPath);
@@ -123,12 +130,12 @@ export class LocalDiskStorage implements StorageProvider {
   }
 
   async getBuffer(key: string): Promise<Buffer> {
-    const fullPath = this.resolveSafePath(key);
+    const fullPath = this.resolveSafePath(key, true);
     return await fs.readFile(fullPath);
   }
 
   async delete(key: string): Promise<void> {
-    const fullPath = this.resolveSafePath(key);
+    const fullPath = this.resolveSafePath(key, false);
     const metaPath = `${fullPath}.meta.json`;
 
     if (existsSync(fullPath)) {
@@ -140,7 +147,7 @@ export class LocalDiskStorage implements StorageProvider {
   }
 
   async exists(key: string): Promise<boolean> {
-    const fullPath = this.resolveSafePath(key);
+    const fullPath = this.resolveSafePath(key, true);
     return existsSync(fullPath);
   }
 }
