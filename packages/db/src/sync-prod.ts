@@ -4,6 +4,9 @@ import { resolveStatutorySourceUrl } from "@pspk/shared";
 import { SYSTEM_MODULE_DEFINITIONS } from "./modules";
 import {
   BASE_STATUTORY_RATES,
+  DEFAULT_ASSET_LOCATIONS,
+  DEFAULT_ASSET_TYPES,
+  DEFAULT_DOCUMENT_CATEGORIES,
   DEFAULT_EMPLOYMENT_TYPES,
   DEFAULT_LEAVE_TYPES,
   DEFAULT_PAYROLL_SETTING,
@@ -27,6 +30,9 @@ export interface SyncProdSummary {
   salaryComponentsSynced: number;
   statutoryRatesCreated: number;
   statutoryRateUrlsBackfilled: number;
+  documentCategoriesCreated: number;
+  assetTypesCreated: number;
+  assetLocationsCreated: number;
 }
 
 /**
@@ -55,6 +61,9 @@ export async function syncProductionData(
     salaryComponentsSynced: 0,
     statutoryRatesCreated: 0,
     statutoryRateUrlsBackfilled: 0,
+    documentCategoriesCreated: 0,
+    assetTypesCreated: 0,
+    assetLocationsCreated: 0,
   };
 
   // 1. Sinkronisasi Permissions (core.permissions)
@@ -329,6 +338,74 @@ export async function syncProductionData(
   }
   log(
     `📊 StatutoryRate tersinkron (+${summary.statutoryRatesCreated} baru, ${summary.statutoryRateUrlsBackfilled} tautan diperbarui).`,
+  );
+
+  // 7. Master Referensi Dasar SysMgmt (hanya tambah jika belum ada, tidak menimpa perubahan admin)
+  const existingDocCategories = await db.documentCategory.findMany({
+    select: { name: true, codePrefix: true },
+  });
+  const existingDocCatNames = new Set(existingDocCategories.map((c) => c.name));
+  const existingDocCatPrefixes = new Set(existingDocCategories.map((c) => c.codePrefix));
+  const missingDocCategories = DEFAULT_DOCUMENT_CATEGORIES.filter(
+    (cat) => !existingDocCatNames.has(cat.name) && !existingDocCatPrefixes.has(cat.codePrefix),
+  );
+  if (missingDocCategories.length > 0) {
+    const res = await db.documentCategory.createMany({
+      data: missingDocCategories.map((cat) => ({
+        name: cat.name,
+        codePrefix: cat.codePrefix,
+        color: cat.color,
+        description: cat.description,
+        isActive: true,
+      })),
+      skipDuplicates: true,
+    });
+    summary.documentCategoriesCreated = res.count;
+  }
+
+  const existingAssetTypes = await db.assetType.findMany({
+    select: { name: true },
+  });
+  const existingAssetTypeNames = new Set(existingAssetTypes.map((t) => t.name));
+  const missingAssetTypes = DEFAULT_ASSET_TYPES.filter(
+    (at) => !existingAssetTypeNames.has(at.name),
+  );
+  if (missingAssetTypes.length > 0) {
+    const res = await db.assetType.createMany({
+      data: missingAssetTypes.map((at) => ({
+        name: at.name,
+        category: at.category,
+        description: at.description,
+        isActive: true,
+      })),
+      skipDuplicates: true,
+    });
+    summary.assetTypesCreated = res.count;
+  }
+
+  const existingAssetLocations = await db.assetLocation.findMany({
+    select: { name: true },
+  });
+  const existingAssetLocationNames = new Set(existingAssetLocations.map((l) => l.name));
+  const missingAssetLocations = DEFAULT_ASSET_LOCATIONS.filter(
+    (loc) => !existingAssetLocationNames.has(loc.name),
+  );
+  if (missingAssetLocations.length > 0) {
+    const res = await db.assetLocation.createMany({
+      data: missingAssetLocations.map((loc) => ({
+        name: loc.name,
+        building: loc.building,
+        floor: loc.floor,
+        description: loc.description,
+        isActive: true,
+      })),
+      skipDuplicates: true,
+    });
+    summary.assetLocationsCreated = res.count;
+  }
+
+  log(
+    `🗂️ Master SysMgmt tersinkron: +${summary.documentCategoriesCreated} kategori dokumen, +${summary.assetTypesCreated} tipe aset, +${summary.assetLocationsCreated} lokasi aset.`,
   );
 
   return summary;

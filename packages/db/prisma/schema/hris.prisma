@@ -539,6 +539,7 @@ model Employee {
   annualTaxProfiles   EmployeeAnnualTaxProfile[]
   assignedApplications Application[]             @relation("ApplicationAssignedReviewer")
 
+  @@index([deletedAt, status])
   @@index([status])
   @@index([managerId])
   @@index([currentDepartmentId])
@@ -560,9 +561,9 @@ model EmploymentHistory {
   documentKey  String?   @map("document_key")
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  position   Position?   @relation(fields: [positionId], references: [id], onDelete: SetNull)
-  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  position   Position   @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
 
   @@index([employeeId])
   @@index([positionId])

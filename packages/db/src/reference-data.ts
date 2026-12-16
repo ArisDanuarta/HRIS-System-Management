@@ -1,4 +1,5 @@
 import {
+  AssetCategory,
   EmploymentType,
   JkkRiskClass,
   SalaryCalcType,
@@ -701,5 +702,124 @@ export const BASE_STATUTORY_RATES: StatutoryRateSeedItem[] = [
     effectiveFrom: new Date("2015-07-01"),
     note: "JKM porsi Yayasan 0,30%",
     sourceRef: "PP 44/2015",
+  },
+];
+
+export const DEFAULT_DOCUMENT_CATEGORIES: Array<{
+  name: string;
+  codePrefix: string;
+  color: string;
+  description: string;
+}> = [
+  {
+    name: "Kebijakan Lembaga",
+    codePrefix: "KBJ-",
+    color: "amber",
+    description: "Surat Keputusan, Kebijakan Direksi, dan Regulasi Internal PSPK",
+  },
+  {
+    name: "SOP HR & Kepegawaian",
+    codePrefix: "SOP-HR-",
+    color: "blue",
+    description: "Standar Operasional Prosedur Divisi SDM & Budaya Organisasi",
+  },
+  {
+    name: "SOP IT & Keamanan Siber",
+    codePrefix: "SOP-IT-",
+    color: "indigo",
+    description: "Standar Operasional Prosedur Infrastruktur TI & Keamanan Siber",
+  },
+  {
+    name: "SOP Keuangan & Anggaran",
+    codePrefix: "SOP-KEU-",
+    color: "emerald",
+    description: "Standar Operasional Prosedur Finansial, Perpajakan & Pengadaan",
+  },
+  {
+    name: "SOP Operasional & Umum",
+    codePrefix: "SOP-UMUM-",
+    color: "slate",
+    description: "Standar Operasional Prosedur Fasilitas, Logistik & Tata Kelola Kantor",
+  },
+];
+
+export const DEFAULT_ASSET_TYPES: Array<{
+  name: string;
+  category: AssetCategory;
+  description: string;
+}> = [
+  { name: "Laptop", category: "IT", description: "Laptop operasional staf/peneliti riset" },
+  {
+    name: "Monitor Eksternal",
+    category: "IT",
+    description: "Layar monitor eksternal meja kerja",
+  },
+  {
+    name: "Smartphone Uji",
+    category: "IT",
+    description: "Perangkat smartphone uji aplikasi mobile & QA",
+  },
+  {
+    name: "Printer & Scanner",
+    category: "IT",
+    description: "Perangkat cetak dan pemindai dokumen kantor",
+  },
+  {
+    name: "Meja Kerja",
+    category: "NON_IT",
+    description: "Meja kerja workstation staf ergonomis",
+  },
+  {
+    name: "Kursi Ergonomis",
+    category: "NON_IT",
+    description: "Kursi kerja ergonomis beroda",
+  },
+  {
+    name: "Proyektor Rapat",
+    category: "NON_IT",
+    description: "Proyektor ruang meeting dan presentasi",
+  },
+  {
+    name: "Kendaraan Operasional",
+    category: "NON_IT",
+    description: "Kendaraan operasional dinas lembaga",
+  },
+];
+
+export const DEFAULT_ASSET_LOCATIONS: Array<{
+  name: string;
+  building: string;
+  floor: string;
+  description: string;
+}> = [
+  {
+    name: "Ruang Kerja Utama Lt. 3",
+    building: "Gedung Edukasi",
+    floor: "Lt. 3",
+    description: "Area kerja terbuka staf dan tim riset kebijakan",
+  },
+  {
+    name: "Ruang Rapat Riset",
+    building: "Gedung Edukasi",
+    floor: "Lt. 3",
+    description: "Ruang rapat utama kapasitas 12 orang dengan proyektor",
+  },
+  {
+    name: "Ruang Server & IT",
+    building: "Gedung Edukasi",
+    floor: "Lt. 3",
+    description: "Ruang infrastruktur jaringan, server, dan perangkat TI",
+  },
+  {
+    name: "Ruang Finansial & HR",
+    building: "Gedung Edukasi",
+    floor: "Lt. 3",
+    description: "Ruang kerja divisi keuangan dan tata kelola SDM",
+  },
+  {
+    name: "Gudang Logistik & Inventaris",
+    building: "Gedung Edukasi",
+    floor: "Lt. 1",
+    description: "Tempat penyimpanan stok aset dan fasilitas operasional",
   },
 ];

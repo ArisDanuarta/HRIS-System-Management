@@ -1,6 +1,11 @@
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { syncProductionData } from "../src/sync-prod";
+import {
+  DEFAULT_ASSET_LOCATIONS,
+  DEFAULT_ASSET_TYPES,
+  DEFAULT_DOCUMENT_CATEGORIES,
+} from "../src/reference-data";
 import { seedDummyData } from "./seed-dummy";
 
 const prisma = new PrismaClient();
@@ -221,40 +226,7 @@ async function main() {
 
   // 4. Seed Kategori Dokumen Master
   console.log("📁 Menyiapkan master kategori dokumen...");
-  const defaultDocCategories = [
-    {
-      name: "Kebijakan Lembaga",
-      codePrefix: "KBJ-",
-      color: "amber",
-      description: "Surat Keputusan, Kebijakan Direksi, dan Regulasi Internal PSPK",
-    },
-    {
-      name: "SOP HR & Kepegawaian",
-      codePrefix: "SOP-HR-",
-      color: "blue",
-      description: "Standar Operasional Prosedur Divisi SDM & Budaya Organisasi",
-    },
-    {
-      name: "SOP IT & Keamanan Siber",
-      codePrefix: "SOP-IT-",
-      color: "indigo",
-      description: "Standar Operasional Prosedur Infrastruktur TI & Keamanan Siber",
-    },
-    {
-      name: "SOP Keuangan & Anggaran",
-      codePrefix: "SOP-KEU-",
-      color: "emerald",
-      description: "Standar Operasional Prosedur Finansial, Perpajakan & Pengadaan",
-    },
-    {
-      name: "SOP Operasional & Umum",
-      codePrefix: "SOP-UMUM-",
-      color: "slate",
-      description: "Standar Operasional Prosedur Fasilitas, Logistik & Tata Kelola Kantor",
-    },
-  ];
-
-  for (const cat of defaultDocCategories) {
+  for (const cat of DEFAULT_DOCUMENT_CATEGORIES) {
     await prisma.documentCategory.upsert({
       where: { name: cat.name },
       update: {
@@ -272,22 +244,11 @@ async function main() {
       },
     });
   }
-  console.log(`   ✓ ${defaultDocCategories.length} kategori dokumen master siap.`);
+  console.log(`   ✓ ${DEFAULT_DOCUMENT_CATEGORIES.length} kategori dokumen master siap.`);
 
   // 5. Seed Master Tipe Aset (IT & Non-IT)
   console.log("🏷️ Menyiapkan master tipe inventaris aset...");
-  const defaultAssetTypes = [
-    { name: "Laptop", category: "IT" as const, description: "Laptop operasional staf/peneliti riset" },
-    { name: "Monitor Eksternal", category: "IT" as const, description: "Layar monitor eksternal meja kerja" },
-    { name: "Smartphone Uji", category: "IT" as const, description: "Perangkat smartphone uji aplikasi mobile & QA" },
-    { name: "Printer & Scanner", category: "IT" as const, description: "Perangkat cetak dan pemindai dokumen kantor" },
-    { name: "Meja Kerja", category: "NON_IT" as const, description: "Meja kerja workstation staf ergonomis" },
-    { name: "Kursi Ergonomis", category: "NON_IT" as const, description: "Kursi kerja ergonomis beroda" },
-    { name: "Proyektor Rapat", category: "NON_IT" as const, description: "Proyektor ruang meeting dan presentasi" },
-    { name: "Kendaraan Operasional", category: "NON_IT" as const, description: "Kendaraan operasional dinas lembaga" },
-  ];
-
-  for (const at of defaultAssetTypes) {
+  for (const at of DEFAULT_ASSET_TYPES) {
     await prisma.assetType.upsert({
       where: { name: at.name },
       update: {
@@ -303,44 +264,11 @@ async function main() {
       },
     });
   }
-  console.log(`   ✓ ${defaultAssetTypes.length} tipe inventaris aset (IT & Non-IT) siap.`);
+  console.log(`   ✓ ${DEFAULT_ASSET_TYPES.length} tipe inventaris aset (IT & Non-IT) siap.`);
 
   // 6. Seed Master Lokasi / Ruangan Aset
   console.log("📍 Menyiapkan master lokasi / ruangan kantor...");
-  const defaultLocations = [
-    {
-      name: "Ruang Kerja Utama Lt. 3",
-      building: "Gedung Edukasi",
-      floor: "Lt. 3",
-      description: "Area kerja terbuka staf dan tim riset kebijakan",
-    },
-    {
-      name: "Ruang Rapat Riset",
-      building: "Gedung Edukasi",
-      floor: "Lt. 3",
-      description: "Ruang rapat utama kapasitas 12 orang dengan proyektor",
-    },
-    {
-      name: "Ruang Server & IT",
-      building: "Gedung Edukasi",
-      floor: "Lt. 3",
-      description: "Ruang infrastruktur jaringan, server, dan perangkat TI",
-    },
-    {
-      name: "Ruang Finansial & HR",
-      building: "Gedung Edukasi",
-      floor: "Lt. 3",
-      description: "Ruang kerja divisi keuangan dan tata kelola SDM",
-    },
-    {
-      name: "Gudang Logistik & Inventaris",
-      building: "Gedung Edukasi",
-      floor: "Lt. 1",
-      description: "Tempat penyimpanan stok aset dan fasilitas operasional",
-    },
-  ];
-
-  for (const loc of defaultLocations) {
+  for (const loc of DEFAULT_ASSET_LOCATIONS) {
     await prisma.assetLocation.upsert({
       where: { name: loc.name },
       update: {
@@ -358,7 +286,7 @@ async function main() {
       },
     });
   }
-  console.log(`   ✓ ${defaultLocations.length} lokasi/ruangan kantor PSPK siap.`);
+  console.log(`   ✓ ${DEFAULT_ASSET_LOCATIONS.length} lokasi/ruangan kantor PSPK siap.`);
 
   if (process.env.SEED_DEMO === "true") {
     console.log("🚀 Variabel SEED_DEMO=true terdeteksi, menjalankan seeding data dummy...");
