@@ -1,7 +1,8 @@
 import React from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { SYSTEM_MODULE_DEFINITIONS } from "@pspk/db";
 import { resolveAppUrl } from "@pspk/shared";
 import { getAllUsers, getUserStats, getAllSystemRoles } from "@/server/queries/user.queries";
@@ -32,14 +33,23 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
+  const [userProfile, authCtx] = await Promise.all([
+    getUserProfile(session.user.id),
+    getAuthContext(session.user.id),
+  ]);
 
-  const isSuperAdmin = roleKeys.includes("super_admin");
-  const isAdminIt = roleKeys.includes("admin_it");
+  if (!authCtx || !userProfile || !userProfile.isActive) {
+    redirect("/login");
+  }
 
-  // Jika bukan Super Admin atau Admin IT, tolak akses ke menu manajemen user
-  if (!isSuperAdmin && !isAdminIt) {
+  const roleKeys = userProfile.roles.map((r) => r.role.key);
+  const isSuperAdmin = authCtx.roles.includes("super_admin");
+  const isAdminIt = authCtx.roles.includes("admin_it") || roleKeys.includes("admin_it");
+
+  const canReadUsers = can(authCtx, "sysmgmt.user.read:all");
+  const canReadRoles = can(authCtx, "sysmgmt.role.read:all");
+
+  if (!canReadUsers && !canReadRoles) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto shadow-sm">
         <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-200">
@@ -63,7 +73,13 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
   const resolvedParams = searchParams ? await searchParams : {};
   const rawTab = resolvedParams.tab;
   const activeTab: UserGovernanceTab =
-    rawTab === "roles" ? "roles" : rawTab === "modules" ? "modules" : "users";
+    rawTab === "roles" && canReadRoles
+      ? "roles"
+      : rawTab === "modules"
+        ? "modules"
+        : canReadUsers
+          ? "users"
+          : "roles";
 
   // Muat data statistik bersama
   const [stats, allRoles] = await Promise.all([getUserStats(), getAllSystemRoles()]);
@@ -99,7 +115,11 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
               Wewenang Anda
             </span>
             <span className="text-xs font-bold text-[#102E50]">
-              {isSuperAdmin ? "Super Administrator (Root)" : "Administrator IT"}
+              {isSuperAdmin
+                ? "Super Administrator (Root)"
+                : isAdminIt
+                  ? "Administrator IT"
+                  : "Administrator Akses"}
             </span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-[#102E50]">

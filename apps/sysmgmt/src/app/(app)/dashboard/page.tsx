@@ -1,7 +1,8 @@
 import React from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { resolveAppUrl } from "@pspk/shared";
 import { getSysmgmtDashboardStats } from "@/server/queries/dashboard.queries";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
@@ -22,14 +23,20 @@ export default async function SysmgmtDashboardPage() {
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
+  const [userProfile, authCtx] = await Promise.all([
+    getUserProfile(session.user.id),
+    getAuthContext(session.user.id),
+  ]);
 
-  const isSuperAdmin = roleKeys.includes("super_admin");
-  const isAdminIt = roleKeys.includes("admin_it");
+  if (!authCtx || !userProfile || !userProfile.isActive) {
+    redirect("/login");
+  }
 
-  // Hanya Super Admin dan Admin IT yang memiliki wewenang akses ke portal ini
-  if (!isSuperAdmin && !isAdminIt) {
+  const roleKeys = userProfile.roles.map((r) => r.role.key);
+  const isSuperAdmin = authCtx.roles.includes("super_admin");
+  const isAdminIt = authCtx.roles.includes("admin_it") || roleKeys.includes("admin_it");
+
+  if (!can(authCtx, "sysmgmt.dashboard.read:all")) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto shadow-sm my-12">
         <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-200">
@@ -54,9 +61,13 @@ export default async function SysmgmtDashboardPage() {
 
   const currentUser = {
     id: session.user.id,
-    name: userProfile?.employee?.fullName || session.user.name || "Administrator PSPK",
+    name: userProfile.employee?.fullName || session.user.name || "Administrator PSPK",
     email: session.user.email,
-    roleTitle: isSuperAdmin ? "Super Administrator" : "Administrator IT",
+    roleTitle: isSuperAdmin
+      ? "Super Administrator"
+      : isAdminIt
+        ? "Administrator IT"
+        : "Administrator Sistem",
     isSuperAdmin,
   };
 

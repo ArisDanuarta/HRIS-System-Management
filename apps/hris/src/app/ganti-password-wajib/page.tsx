@@ -23,8 +23,12 @@ export default async function GantiPasswordWajibPage() {
 
   const userProfile = await getUserProfile(session.user.id);
 
+  if (!userProfile || !userProfile.isActive) {
+    redirect("/login");
+  }
+
   // Jika akun tidak berstatus wajib ganti password, kembalikan ke dashboard
-  if (!userProfile?.mustChangePassword) {
+  if (!userProfile.mustChangePassword) {
     redirect("/dashboard");
   }
 
