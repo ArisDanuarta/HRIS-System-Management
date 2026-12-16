@@ -11,7 +11,7 @@ import { AssetCheckoutModal } from "./asset-checkout-modal";
 import { AssetCheckinModal } from "./asset-checkin-modal";
 import { AssetExcelImporterModal } from "./asset-excel-importer-modal";
 import { exportAssetsToXlsx } from "@/lib/excel-asset-templates";
-import { formatRupiah } from "@pspk/shared";
+import { formatRupiah, sanitizeCsvField } from "@pspk/shared";
 import {
   Package,
   Laptop,
@@ -33,9 +33,91 @@ import {
   RotateCcw,
   Eye,
   FileSpreadsheet,
+  Download,
   Upload,
   X,
 } from "lucide-react";
+
+function formatAssetStatusLabel(status: SerializedAsset["status"]): string {
+  switch (status) {
+    case "IN_STOCK":
+      return "Tersedia di Gudang";
+    case "ASSIGNED":
+      return "Sedang Dipinjam";
+    case "MAINTENANCE":
+      return "Dalam Perbaikan";
+    case "RETIRED":
+      return "Dipensiunkan";
+    case "LOST":
+      return "Hilang";
+    default:
+      return String(status);
+  }
+}
+
+function exportAssetsToCsv(assets: SerializedAsset[]) {
+  if (assets.length === 0) return;
+
+  const headers = [
+    "Tag Aset",
+    "Nama Aset",
+    "Kategori",
+    "Tipe Aset",
+    "Merek",
+    "Model / Seri",
+    "Nomor Seri",
+    "Status",
+    "Pemegang Saat Ini",
+    "Tanggal Pembelian",
+    "Harga Perolehan (Rp)",
+    "Lokasi Fisik",
+    "Catatan",
+    "Tanggal Didaftarkan",
+  ];
+
+  const csvRows: string[] = [headers.map(sanitizeCsvField).join(",")];
+
+  for (const a of assets) {
+    const holder = a.activeAssignment?.employee
+      ? `${a.activeAssignment.employee.fullName} (${a.activeAssignment.employee.employeeNo})`
+      : "-";
+    const purchaseDateStr = a.purchaseDate
+      ? new Date(a.purchaseDate).toISOString().split("T")[0]
+      : "-";
+    const createdAtStr = new Date(a.createdAt).toISOString().split("T")[0];
+
+    const row = [
+      a.assetTag,
+      a.name,
+      a.category === "IT" ? "Perangkat IT" : "Aset Non-IT",
+      a.type,
+      a.brand || "-",
+      a.model || "-",
+      a.serialNumber || "-",
+      formatAssetStatusLabel(a.status),
+      holder,
+      purchaseDateStr,
+      a.purchasePrice !== null ? a.purchasePrice : "-",
+      a.location || "-",
+      a.notes || "-",
+      createdAtStr,
+    ];
+
+    csvRows.push(row.map(sanitizeCsvField).join(","));
+  }
+
+  const csvContent = `\uFEFF${csvRows.join("\r\n")}`;
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const dateStr = new Date().toISOString().split("T")[0];
+  link.href = url;
+  link.download = `Katalog_Aset_PSPK_${dateStr}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 
 interface AssetListViewProps {
   assetsData: {
@@ -242,7 +324,7 @@ export function AssetListView({
               >
                 <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Opsi Spreadsheet (.xlsx)
+                    Ekspor &amp; Impor Data
                   </span>
                 </div>
 
@@ -260,10 +342,33 @@ export function AssetListView({
                   </div>
                   <div>
                     <div className="text-xs font-bold text-slate-800 group-hover:text-[#102E50]">
-                      Ekspor Katalog Aset
+                      Ekspor Katalog Aset (.xlsx)
                     </div>
                     <div className="text-[11px] text-slate-500 leading-snug">
                       Unduh daftar {assets.length} unit terdaftar ke berkas Excel
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={assets.length === 0}
+                  onClick={() => {
+                    setIsExcelMenuOpen(false);
+                    exportAssetsToCsv(assets);
+                  }}
+                  className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 text-slate-700 hover:text-[#102E50] transition-colors group cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                    <Download className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-slate-800 group-hover:text-[#102E50]">
+                      Ekspor CSV (Halaman Aktif)
+                    </div>
+                    <div className="text-[11px] text-slate-500 leading-snug">
+                      Unduh {assets.length} unit yang tampil saat ini ke format CSV aman
                     </div>
                   </div>
                 </button>
