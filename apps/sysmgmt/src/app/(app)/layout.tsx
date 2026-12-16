@@ -1,7 +1,7 @@
 import React from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
 import { prisma, getModuleFlags } from "@pspk/db";
 import { resolveAppUrl } from "@pspk/shared";
 import { SysmgmtNavbar } from "@/components/shell/sysmgmt-navbar";
@@ -20,14 +20,21 @@ export default async function SysmgmtProtectedLayout({ children }: { children: R
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
+  const [userProfile, authCtx] = await Promise.all([
+    getUserProfile(session.user.id),
+    getAuthContext(session.user.id),
+  ]);
+
+  if (!authCtx || !userProfile || !userProfile.isActive) {
+    redirect("/login");
+  }
 
   // Proteksi: Pengguna berstatus wajib ganti kata sandi dilarang mengakses layout dashboard
-  if (userProfile?.mustChangePassword) {
+  if (userProfile.mustChangePassword) {
     redirect("/ganti-password-wajib");
   }
 
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
+  const roleKeys = userProfile.roles.map((r) => r.role.key);
 
   const isSuperAdmin = roleKeys.includes("super_admin");
   const isAdminIt = roleKeys.includes("admin_it");

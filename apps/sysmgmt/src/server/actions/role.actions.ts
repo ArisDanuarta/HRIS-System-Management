@@ -7,17 +7,61 @@ import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan, ForbiddenError, SYSTEM_ROLES } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
 
+class RoleActionValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RoleActionValidationError";
+  }
+}
+
+function formatRoleActionError(err: unknown, fallback: string): string {
+  if (err instanceof ForbiddenError || err instanceof RoleActionValidationError) {
+    return err.message;
+  }
+  return fallback;
+}
+
+function validateNonSuperAdminPermissionEscalation(
+  actor: { isSuperAdmin: boolean; authCtx: { permissions: ReadonlySet<string> } },
+  roleKey: string,
+  currentKeys: string[],
+  requestedKeys: string[],
+): string | null {
+  if (actor.isSuperAdmin) {
+    return null;
+  }
+
+  if (roleKey === "admin_hr") {
+    return "Hanya Super Admin yang berhak mengubah wewenang peran Admin HR.";
+  }
+
+  const currentSet = new Set(currentKeys);
+  const addedKeys = requestedKeys.filter((k) => !currentSet.has(k));
+
+  const forbiddenHrisAdd = addedKeys.find((k) => k.startsWith("hris."));
+  if (forbiddenHrisAdd) {
+    return `Anda tidak berhak menambahkan izin HRIS (${forbiddenHrisAdd}). Hanya Super Admin yang memiliki wewenang ini.`;
+  }
+
+  const unownedAdd = addedKeys.find((k) => !actor.authCtx.permissions.has(k));
+  if (unownedAdd) {
+    return `Anda tidak dapat memberikan izin (${unownedAdd}) yang tidak Anda miliki sendiri.`;
+  }
+
+  return null;
+}
+
 async function getActorInfo() {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
 
   if (!session?.user) {
-    throw new Error("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
+    throw new RoleActionValidationError("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
   }
 
   const authCtx = await getAuthContext(session.user.id);
   if (!authCtx) {
-    throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
+    throw new RoleActionValidationError("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
   // Wajib memiliki hak akses mengelola peran
@@ -80,6 +124,17 @@ export async function updateRolePermissionsAction(input: {
     const validPermissions = await prisma.permission.findMany({
       where: { key: { in: input.permissionKeys } },
     });
+    const validKeys = validPermissions.map((p) => p.key);
+
+    const escalationError = validateNonSuperAdminPermissionEscalation(
+      actor,
+      targetRole.key,
+      currentKeys,
+      validKeys,
+    );
+    if (escalationError) {
+      return { ok: false as const, error: escalationError };
+    }
 
     await prisma.$transaction(async (tx) => {
       // Hapus seluruh relasi permission lama untuk peran ini
@@ -132,13 +187,10 @@ export async function updateRolePermissionsAction(input: {
       message: `Wewenang peran "${targetRole.name}" berhasil diperbarui (${validPermissions.length} izin aktif).`,
     };
   } catch (err: unknown) {
-    if (err instanceof ForbiddenError) {
-      return { ok: false as const, error: err.message };
-    }
     console.error("updateRolePermissionsAction error:", err);
     return {
       ok: false as const,
-      error: err instanceof Error ? err.message : "Gagal memperbarui wewenang peran.",
+      error: formatRoleActionError(err, "Gagal memperbarui wewenang peran."),
     };
   }
 }
@@ -186,7 +238,24 @@ export async function batchUpdateRoleMatrixAction(input: {
     ]);
 
     const permMap = new Map(validPermissions.map((p) => [p.key, p.id]));
+    const permKeySet = new Set(validPermissions.map((p) => p.key));
     const roleMap = new Map(allRoles.map((r) => [r.key, r]));
+
+    for (const update of actionableUpdates) {
+      const role = roleMap.get(update.roleKey);
+      if (!role) continue;
+      const currentKeys = role.permissions.map((rp) => rp.permission.key);
+      const requestedValidKeys = update.permissionKeys.filter((k) => permKeySet.has(k));
+      const escalationError = validateNonSuperAdminPermissionEscalation(
+        actor,
+        role.key,
+        currentKeys,
+        requestedValidKeys,
+      );
+      if (escalationError) {
+        return { ok: false as const, error: escalationError };
+      }
+    }
 
     const updatedRoleNames: string[] = [];
 
@@ -196,7 +265,10 @@ export async function batchUpdateRoleMatrixAction(input: {
         if (!role) continue;
 
         const currentKeys = role.permissions.map((rp) => rp.permission.key);
-        const validIdsForThisRole = update.permissionKeys
+        const validKeysForThisRole = Array.from(
+          new Set(update.permissionKeys.filter((k) => permKeySet.has(k))),
+        );
+        const validIdsForThisRole = validKeysForThisRole
           .map((k) => permMap.get(k))
           .filter((id): id is string => Boolean(id));
 
@@ -233,7 +305,7 @@ export async function batchUpdateRoleMatrixAction(input: {
               roleKey: role.key,
               roleName: role.name,
               permissionCount: validIdsForThisRole.length,
-              permissions: update.permissionKeys,
+              permissions: validKeysForThisRole,
             },
             ip: actor.ip,
             userAgent: actor.userAgent,
@@ -252,13 +324,10 @@ export async function batchUpdateRoleMatrixAction(input: {
       message: `Berhasil menyimpan perubahan wewenang untuk peran: ${updatedRoleNames.join(", ")}.`,
     };
   } catch (err: unknown) {
-    if (err instanceof ForbiddenError) {
-      return { ok: false as const, error: err.message };
-    }
     console.error("batchUpdateRoleMatrixAction error:", err);
     return {
       ok: false as const,
-      error: err instanceof Error ? err.message : "Gagal menyimpan perubahan matriks peran.",
+      error: formatRoleActionError(err, "Gagal menyimpan perubahan matriks peran."),
     };
   }
 }
@@ -278,6 +347,14 @@ export async function resetRolePermissionsToDefaultAction(input?: { roleKey?: st
       return {
         ok: false as const,
         error: "Tidak ada peran yang dapat di-reset (Peran Super Admin terkunci otomatis).",
+      };
+    }
+
+    if (!actor.isSuperAdmin) {
+      return {
+        ok: false as const,
+        error:
+          "Hanya Super Admin yang berhak mengembalikan matriks wewenang peran ke standar awal sistem.",
       };
     }
 
@@ -352,13 +429,10 @@ export async function resetRolePermissionsToDefaultAction(input?: { roleKey?: st
         : "Seluruh wewenang peran operasional berhasil dikembalikan ke standar awal sistem PSPK.",
     };
   } catch (err: unknown) {
-    if (err instanceof ForbiddenError) {
-      return { ok: false as const, error: err.message };
-    }
     console.error("resetRolePermissionsToDefaultAction error:", err);
     return {
       ok: false as const,
-      error: err instanceof Error ? err.message : "Gagal mengembalikan wewenang ke default.",
+      error: formatRoleActionError(err, "Gagal mengembalikan wewenang ke default."),
     };
   }
 }
@@ -422,13 +496,10 @@ export async function updatePermissionDescriptionAction(input: {
       message: `Keterangan wewenang untuk "${permission.key}" berhasil diperbarui.`,
     };
   } catch (err: unknown) {
-    if (err instanceof ForbiddenError) {
-      return { ok: false as const, error: err.message };
-    }
     console.error("updatePermissionDescriptionAction error:", err);
     return {
       ok: false as const,
-      error: err instanceof Error ? err.message : "Gagal memperbarui keterangan izin.",
+      error: formatRoleActionError(err, "Gagal memperbarui keterangan izin."),
     };
   }
 }
