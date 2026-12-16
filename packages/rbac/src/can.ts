@@ -27,8 +27,11 @@ export function can(ctx: AuthContext, permission: string, resource?: Resource): 
   // Super admin check shortcut or wildcard
   if (ctx.roles.includes("super_admin")) return true;
 
-  // Exact match check (if full permission string with scope was passed directly)
-  if (ctx.permissions.has(permission)) return true;
+  // Exact match check: never short-circuit scoped (:own/:team) permissions when a target resource is provided
+  const isScopedPermission = /:(own|team)$/.test(permission);
+  if (!(isScopedPermission && resource !== undefined) && ctx.permissions.has(permission)) {
+    return true;
+  }
 
   // Resolve base permission (strip scope if passed e.g. "hris.attendance.read:own")
   const basePermission = permission.replace(/:(all|team|own)$/, "");

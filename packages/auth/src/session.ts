@@ -18,7 +18,7 @@ export async function getAuthContext(userId: string): Promise<AuthContext | null
     where: { id: userId },
     include: {
       employee: {
-        select: { id: true },
+        select: { id: true, deletedAt: true },
       },
       roles: {
         include: {
@@ -40,13 +40,14 @@ export async function getAuthContext(userId: string): Promise<AuthContext | null
     return null;
   }
 
-  let employeeId = user.employee?.id ?? null;
+  let employeeId = user.employee && !user.employee.deletedAt ? user.employee.id : null;
 
   // Auto-heal link jika employeeId belum terhubung tapi ada data pegawai dengan email yang cocok
   if (!employeeId && user.email) {
     try {
       const matchedEmp = await prisma.employee.findFirst({
         where: {
+          deletedAt: null,
           OR: [
             { workEmail: user.email },
             { personalEmail: user.email },
@@ -118,6 +119,7 @@ export async function getUserProfile(userId: string) {
           fullName: true,
           nickname: true,
           workEmail: true,
+          deletedAt: true,
           currentDepartmentId: true,
           currentPosition: {
             select: { title: true },
@@ -130,10 +132,29 @@ export async function getUserProfile(userId: string) {
     },
   });
 
-  if (profile && !profile.employee && profile.email) {
+  if (!profile) {
+    return null;
+  }
+
+  const activeLinkedEmployee =
+    profile.employee && !profile.employee.deletedAt
+      ? {
+          id: profile.employee.id,
+          employeeNo: profile.employee.employeeNo,
+          fullName: profile.employee.fullName,
+          nickname: profile.employee.nickname,
+          workEmail: profile.employee.workEmail,
+          currentDepartmentId: profile.employee.currentDepartmentId,
+          currentPosition: profile.employee.currentPosition,
+          currentDepartment: profile.employee.currentDepartment,
+        }
+      : null;
+
+  if (!activeLinkedEmployee && profile.email) {
     try {
       const matchedEmp = await prisma.employee.findFirst({
         where: {
+          deletedAt: null,
           OR: [
             { workEmail: profile.email },
             { personalEmail: profile.email },
@@ -182,7 +203,10 @@ export async function getUserProfile(userId: string) {
     }
   }
 
-  return profile;
+  return {
+    ...profile,
+    employee: activeLinkedEmployee,
+  };
 }
 
 export type UserProfile = NonNullable<Awaited<ReturnType<typeof getUserProfile>>>;

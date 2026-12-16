@@ -64,6 +64,24 @@ describe("RBAC can() & assertCan()", () => {
     }).toThrowError(ForbiddenError);
   });
 
+  it("evaluates resource ownership/team even when :own or :team suffix is passed explicitly", () => {
+    expect(can(staffContext, "hris.leave.read:own", { ownerEmployeeId: "emp-staff-1" })).toBe(true);
+    expect(can(staffContext, "hris.leave.read:own", { ownerEmployeeId: "emp-other" })).toBe(false);
+    expect(can(staffContext, "hris.leave.read:own", { ownerEmployeeId: null })).toBe(false);
+    expect(can(staffContext, "hris.leave.read:own")).toBe(true);
+
+    expect(
+      can(managerContext, "hris.leave.approve:team", { managerEmployeeId: "emp-mgr-1" }),
+    ).toBe(true);
+    expect(
+      can(managerContext, "hris.leave.approve:team", { managerEmployeeId: "emp-other-mgr" }),
+    ).toBe(false);
+    expect(can(managerContext, "hris.leave.approve:team")).toBe(true);
+
+    // :all scope should still grant access when caller checks with :own/:team and a resource
+    expect(can(adminContext, "hris.leave.read:own", { ownerEmployeeId: "emp-other" })).toBe(true);
+  });
+
   describe("System Management RBAC Permissions", () => {
     const itAdminContext: AuthContext = {
       userId: "u-it-1",
