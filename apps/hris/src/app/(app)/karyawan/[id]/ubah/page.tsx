@@ -1,7 +1,8 @@
 import React from "react";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import type { Metadata } from "next";
 import {
   getEmployeeById,
@@ -23,6 +24,29 @@ export async function generateMetadata({
 }: {
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
+  const reqHeaders = await headers();
+  const session = await getSession(reqHeaders);
+  if (!session?.user) {
+    return {
+      title: "Ubah Data Pegawai | HRIS PSPK",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const authCtx = await getAuthContext(session.user.id);
+  const canEditEmployee =
+    Boolean(authCtx) &&
+    (authCtx!.roles.includes("super_admin") ||
+      authCtx!.roles.includes("admin_hr") ||
+      can(authCtx!, "hris.employee.write:all"));
+
+  if (!canEditEmployee) {
+    return {
+      title: "Ubah Data Pegawai | HRIS PSPK",
+      robots: { index: false, follow: false },
+    };
+  }
+
   const { id } = await params;
   const employee = await getEmployeeById(id).catch(() => null);
   const name = employee?.fullName ?? "Pegawai";
@@ -46,9 +70,19 @@ export default async function UbahKaryawanPage({ params }: UbahKaryawanPageProps
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
-  const isHrOrAdmin = roleKeys.includes("super_admin") || roleKeys.includes("admin_hr");
+  const [userProfile, authCtx] = await Promise.all([
+    getUserProfile(session.user.id),
+    getAuthContext(session.user.id),
+  ]);
+  if (!authCtx || !userProfile || !userProfile.isActive) {
+    redirect("/login");
+  }
+
+  const roleKeys = userProfile.roles.map((r) => r.role.key);
+  const isHrOrAdmin =
+    roleKeys.includes("super_admin") ||
+    roleKeys.includes("admin_hr") ||
+    can(authCtx, "hris.employee.write:all");
 
   if (!isHrOrAdmin) {
     redirect(`/karyawan/${id}`);

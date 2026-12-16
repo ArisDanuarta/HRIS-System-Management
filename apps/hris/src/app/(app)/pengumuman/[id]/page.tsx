@@ -35,14 +35,73 @@ interface PengumumanDetailPageProps {
 export async function generateMetadata({
   params,
 }: PengumumanDetailPageProps): Promise<Metadata> {
+  const reqHeaders = await headers();
+  const session = await getSession(reqHeaders);
+  if (!session?.user) {
+    return { title: "Detail Pengumuman — HRIS PSPK" };
+  }
+
+  const authCtx = await getAuthContext(session.user.id);
+  if (!authCtx) {
+    return { title: "Detail Pengumuman — HRIS PSPK" };
+  }
+
   const { id } = await params;
+  if (!id) {
+    return { title: "Pengumuman Tidak Ditemukan" };
+  }
+
+  const canSendAll =
+    authCtx.roles.includes("super_admin") ||
+    authCtx.roles.includes("admin_hr") ||
+    can(authCtx, "hris.broadcast.send:all");
+
   const broadcast = await prisma.emailBroadcast.findUnique({
     where: { id },
-    select: { subject: true },
+    select: {
+      subject: true,
+      senderUserId: true,
+      recipients: {
+        select: {
+          email: true,
+          employeeId: true,
+          employee: { select: { userId: true } },
+        },
+      },
+    },
   });
 
   if (!broadcast) {
     return { title: "Pengumuman Tidak Ditemukan" };
+  }
+
+  const isAuthor = broadcast.senderUserId === session.user.id;
+  let hasAccess = isAuthor || canSendAll;
+
+  if (!hasAccess) {
+    const userEmployee = await prisma.employee.findFirst({
+      where: { userId: session.user.id, deletedAt: null },
+      select: { id: true, workEmail: true, personalEmail: true },
+    });
+    const viewerCandidateEmails = new Set(
+      [
+        normalizeOptionalEmail(userEmployee?.workEmail),
+        normalizeOptionalEmail(userEmployee?.personalEmail),
+        normalizeOptionalEmail(session.user.email),
+      ].filter((email): email is string => Boolean(email)),
+    );
+    hasAccess = broadcast.recipients.some((r) => {
+      const recipientEmail = normalizeOptionalEmail(r.email);
+      return (
+        (userEmployee && r.employeeId === userEmployee.id) ||
+        r.employee?.userId === session.user.id ||
+        Boolean(recipientEmail && viewerCandidateEmails.has(recipientEmail))
+      );
+    });
+  }
+
+  if (!hasAccess) {
+    return { title: "Detail Pengumuman — HRIS PSPK" };
   }
 
   return {
@@ -97,7 +156,7 @@ export default async function PengumumanDetailPage({
 
   // Cek apakah user yang sedang masuk adalah salah satu recipient
   const userEmployee = await prisma.employee.findFirst({
-    where: { userId: session.user.id },
+    where: { userId: session.user.id, deletedAt: null },
     select: { id: true, workEmail: true, personalEmail: true },
   });
 
