@@ -6,6 +6,7 @@ import {
   updateDocumentMetadataAction,
   archiveDocumentAction,
   deleteDocumentAction,
+  getNextDocumentCodeAction,
 } from "./document.actions";
 
 // Mock next/headers & next/cache
@@ -64,8 +65,12 @@ const mockTx = {
       title: "SOP Backup Data",
       currentVersionId: "ver-uuid-1",
     }),
+    delete: vi.fn().mockResolvedValue({
+      id: "e4a77918-2947-4977-8025-a1c6e144a29a",
+    }),
   },
   documentVersion: {
+    findFirst: vi.fn().mockResolvedValue({ versionNo: 1 }),
     create: vi.fn().mockResolvedValue({
       id: "ver-uuid-1",
       documentId: "e4a77918-2947-4977-8025-a1c6e144a29a",
@@ -81,6 +86,12 @@ vi.mock("@pspk/db", async () => {
   return {
     ...actual,
     prisma: {
+      systemSetting: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      documentCategory: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
       document: {
         findUnique: vi.fn(),
         findMany: vi.fn().mockResolvedValue([]),
@@ -103,6 +114,8 @@ vi.mock("@pspk/db", async () => {
 describe("document.actions.ts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthCtx.roles = ["admin_it"];
+    mockAuthCtx.permissions = new Set(["sysmgmt.document.manage:all", "sysmgmt.document.read:all"]);
   });
 
   describe("createDocumentAction", () => {
@@ -124,7 +137,7 @@ describe("document.actions.ts", () => {
         id: "existing-id",
       } as never);
 
-      const fakeFile = new File(["dummy content"], "sop.pdf", { type: "application/pdf" });
+      const fakeFile = new File(["%PDF-1.4 dummy content"], "sop.pdf", { type: "application/pdf" });
       const formData = new FormData();
       formData.set("code", "SOP-IT-001");
       formData.set("title", "SOP Backup Data");
@@ -141,7 +154,7 @@ describe("document.actions.ts", () => {
       const db = await import("@pspk/db");
       vi.mocked(db.prisma.document.findUnique).mockResolvedValueOnce(null);
 
-      const fakeFile = new File(["dummy pdf bytes"], "backup_sop.pdf", {
+      const fakeFile = new File(["%PDF-1.4 dummy pdf bytes"], "backup_sop.pdf", {
         type: "application/pdf",
       });
       const formData = new FormData();
@@ -160,7 +173,36 @@ describe("document.actions.ts", () => {
           action: "CREATE",
           entityType: "Document",
         }),
+        mockTx,
       );
+    });
+
+    it("menolak file dengan MIME type kosong atau magic bytes tidak valid", async () => {
+      const noMimeFile = new File(["%PDF-1.4 content"], "sop.pdf", { type: "" });
+      const fdNoMime = new FormData();
+      fdNoMime.set("code", "SOP-IT-002");
+      fdNoMime.set("title", "SOP Test");
+      fdNoMime.set("category", "SOP IT & Keamanan");
+      fdNoMime.set("visibility", "ALL_STAFF");
+      fdNoMime.set("file", noMimeFile);
+
+      const resNoMime = await createDocumentAction(fdNoMime);
+      expect(resNoMime.success).toBe(false);
+      expect(resNoMime.message).toContain("Format berkas tidak didukung");
+
+      const spoofedPdf = new File(["<script>alert(1)</script>"], "evil.pdf", {
+        type: "application/pdf",
+      });
+      const fdSpoof = new FormData();
+      fdSpoof.set("code", "SOP-IT-003");
+      fdSpoof.set("title", "SOP Spoof");
+      fdSpoof.set("category", "SOP IT & Keamanan");
+      fdSpoof.set("visibility", "ALL_STAFF");
+      fdSpoof.set("file", spoofedPdf);
+
+      const resSpoof = await createDocumentAction(fdSpoof);
+      expect(resSpoof.success).toBe(false);
+      expect(resSpoof.message).toContain("Validasi isi berkas gagal");
     });
   });
 
@@ -176,7 +218,7 @@ describe("document.actions.ts", () => {
         versions: [{ versionNo: 1 }],
       } as never);
 
-      const fakeFile = new File(["dummy pdf v2 bytes"], "backup_sop_v2.pdf", {
+      const fakeFile = new File(["%PDF-1.4 dummy pdf v2 bytes"], "backup_sop_v2.pdf", {
         type: "application/pdf",
       });
       const formData = new FormData();
@@ -207,6 +249,7 @@ describe("document.actions.ts", () => {
           action: "CREATE",
           entityType: "DocumentVersion",
         }),
+        mockTx,
       );
     });
   });
@@ -222,7 +265,7 @@ describe("document.actions.ts", () => {
         visibility: "ALL_STAFF",
       } as never);
 
-      vi.mocked(db.prisma.document.update).mockResolvedValueOnce({
+      mockTx.document.update.mockResolvedValueOnce({
         id: validDocId,
         code: "SOP-IT-001",
         title: "SOP Backup & Disaster Recovery",
@@ -241,13 +284,38 @@ describe("document.actions.ts", () => {
       const res = await updateDocumentMetadataAction(formData);
 
       expect(res.success).toBe(true);
-      expect(db.prisma.document.update).toHaveBeenCalledTimes(1);
+      expect(mockTx.document.update).toHaveBeenCalledTimes(1);
       expect(db.writeAudit).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "UPDATE",
           entityType: "Document",
         }),
+        mockTx,
       );
+    });
+
+    it("menolak admin_hr mengubah visibilitas dokumen menjadi IT_ONLY", async () => {
+      const db = await import("@pspk/db");
+      const validDocId = "e4a77918-2947-4977-8025-a1c6e144a29a";
+      mockAuthCtx.roles = ["admin_hr"];
+      mockAuthCtx.permissions = new Set(["sysmgmt.document.manage:hr"]);
+
+      vi.mocked(db.prisma.document.findUnique).mockResolvedValueOnce({
+        id: validDocId,
+        code: "SOP-HR-001",
+        visibility: "HR_ONLY",
+      } as never);
+
+      const formData = new FormData();
+      formData.set("id", validDocId);
+      formData.set("title", "SOP HR");
+      formData.set("category", "SOP HR");
+      formData.set("visibility", "IT_ONLY");
+      formData.set("status", "ACTIVE");
+
+      const res = await updateDocumentMetadataAction(formData);
+      expect(res.success).toBe(false);
+      expect(res.message).toContain("IT Only");
     });
   });
 
@@ -263,7 +331,7 @@ describe("document.actions.ts", () => {
         visibility: "ALL_STAFF",
       } as never);
 
-      vi.mocked(db.prisma.document.update).mockResolvedValueOnce({
+      mockTx.document.update.mockResolvedValueOnce({
         id: validDocId,
         status: "ARCHIVED",
       } as never);
@@ -271,12 +339,18 @@ describe("document.actions.ts", () => {
       const res = await archiveDocumentAction(validDocId, "Digantikan oleh kebijakan baru");
 
       expect(res.success).toBe(true);
-      expect(db.prisma.document.update).toHaveBeenCalledWith(
+      expect(mockTx.document.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: { status: DocumentStatus.ARCHIVED },
         }),
       );
-      expect(db.writeAudit).toHaveBeenCalledTimes(1);
+      expect(db.writeAudit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "UPDATE",
+          entityType: "Document",
+        }),
+        mockTx,
+      );
     });
   });
 
@@ -292,7 +366,7 @@ describe("document.actions.ts", () => {
         versions: [{ fileKey: "sysmgmt/documents/sop_it_001/v1.pdf" }],
       } as never);
 
-      vi.mocked(db.prisma.document.delete).mockResolvedValueOnce({
+      mockTx.document.delete.mockResolvedValueOnce({
         id: validDocId,
       } as never);
 
@@ -302,8 +376,23 @@ describe("document.actions.ts", () => {
       expect(mockStorageProvider.delete).toHaveBeenCalledWith(
         "sysmgmt/documents/sop_it_001/v1.pdf",
       );
-      expect(db.prisma.document.delete).toHaveBeenCalledTimes(1);
-      expect(db.writeAudit).toHaveBeenCalledTimes(1);
+      expect(mockTx.document.delete).toHaveBeenCalledTimes(1);
+      expect(db.writeAudit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "DELETE",
+          entityType: "Document",
+        }),
+        mockTx,
+      );
+    });
+  });
+
+  describe("getNextDocumentCodeAction", () => {
+    it("menolak pengguna tanpa izin dokumen", async () => {
+      mockAuthCtx.roles = ["staff"];
+      mockAuthCtx.permissions = new Set(["sysmgmt.document.read:own"]);
+
+      await expect(getNextDocumentCodeAction("SOP IT")).rejects.toThrow(/Akses ditolak/);
     });
   });
 });
