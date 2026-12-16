@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { LocalDiskStorage } from "./local";
 
@@ -85,7 +86,7 @@ describe("LocalDiskStorage", () => {
   it("does not allow delete() to fall back to legacy apps/hris/.data/uploads directory", async () => {
     const legacyDir = path.resolve("./apps/hris/.data/uploads");
     const legacyTestFile = path.join(legacyDir, "__vitest_legacy_guard__.txt");
-    const createdLegacyDir = !require("node:fs").existsSync(legacyDir);
+    const createdLegacyDir = !existsSync(legacyDir);
 
     await fs.mkdir(legacyDir, { recursive: true });
     await fs.writeFile(legacyTestFile, "legacy-content", "utf-8");
@@ -99,7 +100,7 @@ describe("LocalDiskStorage", () => {
         expect(await defaultStorage.exists("__vitest_legacy_guard__.txt")).toBe(true);
         // Delete must NOT touch the legacy file
         await defaultStorage.delete("__vitest_legacy_guard__.txt");
-        expect(require("node:fs").existsSync(legacyTestFile)).toBe(true);
+        expect(existsSync(legacyTestFile)).toBe(true);
       } finally {
         if (originalStorageDir === undefined) {
           delete process.env.STORAGE_LOCAL_DIR;
