@@ -292,15 +292,29 @@ export function generateSecureTemporaryPassword(): string {
   const numbers = "23456789";
   const symbols = "!@#$*&";
 
-  const pick = (chars: string) => chars[Math.floor(Math.random() * chars.length)];
+  const pick = (chars: string): string => chars[crypto.randomInt(0, chars.length)] ?? chars[0]!;
 
-  // Password acak aman: 'Pspk' + 1 simbol + 3 huruf besar + 3 huruf kecil + 2 angka (Total 13 karakter, >= 6 karakter)
-  let pwd = "Pspk" + pick(symbols);
-  for (let i = 0; i < 3; i++) pwd += pick(uppers);
-  for (let i = 0; i < 3; i++) pwd += pick(letters);
-  for (let i = 0; i < 2; i++) pwd += pick(numbers);
+  // Password acak aman: 'Pspk' + 1 simbol + 3 huruf besar + 3 huruf kecil + 2 angka (diacak dengan Fisher-Yates CSPRNG)
+  const chars = [
+    pick(symbols),
+    pick(uppers),
+    pick(uppers),
+    pick(uppers),
+    pick(letters),
+    pick(letters),
+    pick(letters),
+    pick(numbers),
+    pick(numbers),
+  ];
 
-  return pwd;
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    const tmp = chars[i]!;
+    chars[i] = chars[j]!;
+    chars[j] = tmp;
+  }
+
+  return `Pspk${chars.join("")}`;
 }
 
 export async function createEmployee(data: CreateEmployeeInput, actor: ActorContext) {

@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { deleteEmployee, reactivateEmployee, updateEmployee } from "./employee.service";
+import {
+  deleteEmployee,
+  generateSecureTemporaryPassword,
+  reactivateEmployee,
+  updateEmployee,
+} from "./employee.service";
 import { prisma } from "@pspk/db";
 
 const mockTx = {
@@ -302,5 +307,21 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
     expect(mockTx.session.deleteMany).toHaveBeenCalledWith({
       where: { userId: "user-3" },
     });
+  });
+
+  it("generateSecureTemporaryPassword HRIS memakai CSPRNG tanpa Math.random", () => {
+    const mathRandomSpy = vi.spyOn(Math, "random");
+    const pwd = generateSecureTemporaryPassword();
+
+    expect(pwd).toMatch(/^Pspk/);
+    expect(pwd.length).toBe(13);
+    const body = pwd.slice(4);
+    expect(body).toMatch(/[A-Z]/);
+    expect(body).toMatch(/[a-z]/);
+    expect(body).toMatch(/[2-9]/);
+    expect(body).toMatch(/[!@#$*&]/);
+    expect(mathRandomSpy).not.toHaveBeenCalled();
+
+    mathRandomSpy.mockRestore();
   });
 });
