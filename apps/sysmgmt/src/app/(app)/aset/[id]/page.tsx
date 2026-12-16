@@ -15,6 +15,25 @@ import { ShieldAlert } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const reqHeaders = await headers();
+  const session = await getSession(reqHeaders);
+  if (!session?.user) {
+    return { title: "Detail Aset - PSPK System Management" };
+  }
+
+  const [authCtx, moduleFlags] = await Promise.all([
+    getAuthContext(session.user.id),
+    getModuleFlags(prisma),
+  ]);
+
+  if (
+    !authCtx ||
+    !isModuleActive(moduleFlags, "asset_management") ||
+    !can(authCtx, "sysmgmt.asset.read:all")
+  ) {
+    return { title: "Detail Aset - PSPK System Management" };
+  }
+
   const { id } = await params;
   const asset = await getAssetById(id);
   if (!asset) return { title: "Aset Tidak Ditemukan - PSPK System Management" };

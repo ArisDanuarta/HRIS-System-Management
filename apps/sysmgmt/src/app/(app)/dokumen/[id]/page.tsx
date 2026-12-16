@@ -3,7 +3,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getSession, getAuthContext } from "@pspk/auth";
-import { can } from "@pspk/rbac";
+import { can, type AuthContext } from "@pspk/rbac";
 import { getDocumentById } from "@/server/queries/document.queries";
 import { getDocumentCategories } from "@/server/queries/settings.queries";
 import { DocumentDetailView } from "@/components/documents/document-detail-view";
@@ -11,13 +11,36 @@ import { ShieldAlert } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
+function canReadDocuments(authCtx: AuthContext): boolean {
+  return (
+    can(authCtx, "sysmgmt.document.read:own") ||
+    can(authCtx, "sysmgmt.document.read:team") ||
+    can(authCtx, "sysmgmt.document.read:all")
+  );
+}
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const reqHeaders = await headers();
+  const session = await getSession(reqHeaders);
+  if (!session?.user) {
+    return {
+      title: "Detail Dokumen - PSPK System Management",
+    };
+  }
+
+  const authCtx = await getAuthContext(session.user.id);
+  if (!authCtx || !canReadDocuments(authCtx)) {
+    return {
+      title: "Detail Dokumen - PSPK System Management",
+    };
+  }
+
   const { id } = await params;
-  const doc = await getDocumentById(id, ["super_admin"]);
+  const doc = await getDocumentById(id, authCtx.roles);
   if (!doc) {
     return {
       title: "Dokumen Tidak Ditemukan - PSPK System Management",
@@ -50,10 +73,7 @@ export default async function DocumentDetailPage({ params }: DocumentDetailPageP
   }
 
   // Periksa wewenang akses membaca repositori dokumen
-  const canRead =
-    can(authCtx, "sysmgmt.document.read:own") ||
-    can(authCtx, "sysmgmt.document.read:team") ||
-    can(authCtx, "sysmgmt.document.read:all");
+  const canRead = canReadDocuments(authCtx);
 
   const canManage =
     can(authCtx, "sysmgmt.document.manage:all") ||
