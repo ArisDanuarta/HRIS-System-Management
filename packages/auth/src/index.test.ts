@@ -1,5 +1,13 @@
-import { describe, it, expect } from "vitest";
-import { auth, hashPassword, authHandlers, getSession, getAuthContext, getUserProfile } from "./index";
+import { describe, it, expect, afterEach } from "vitest";
+import {
+  auth,
+  hashPassword,
+  authHandlers,
+  getSession,
+  getAuthContext,
+  getUserProfile,
+  resolveAuthSecret,
+} from "./index";
 
 describe("@pspk/auth configuration and exports", () => {
   it("harus mengekspor auth instance dengan properti handler yang valid", () => {
@@ -49,5 +57,41 @@ describe("@pspk/auth configuration and exports", () => {
     expect(additionalFields).toBeDefined();
     expect(additionalFields?.mustChangePassword).toBeDefined();
     expect(additionalFields?.mustChangePassword.type).toBe("boolean");
+  });
+
+  it("harus menerapkan defaultCookieAttributes sameSite lax secara konsisten", () => {
+    expect(auth.options.advanced?.defaultCookieAttributes?.sameSite).toBe("lax");
+  });
+
+  describe("resolveAuthSecret fail-closed behavior", () => {
+    const originalEnv = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...originalEnv };
+    });
+
+    it("menolak startup production tanpa BETTER_AUTH_SECRET atau AUTH_SECRET di luar fase build", () => {
+      const env = process.env as Record<string, string | undefined>;
+      env.NODE_ENV = "production";
+      delete env.BETTER_AUTH_SECRET;
+      delete env.AUTH_SECRET;
+      delete env.NEXT_PHASE;
+
+      expect(() => resolveAuthSecret()).toThrow(/BETTER_AUTH_SECRET/);
+    });
+
+    it("mengizinkan fase build Next.js tanpa secret runtime dan mengembalikan secret jika tersedia", () => {
+      const env = process.env as Record<string, string | undefined>;
+      env.NODE_ENV = "production";
+      delete env.BETTER_AUTH_SECRET;
+      delete env.AUTH_SECRET;
+      env.NEXT_PHASE = "phase-production-build";
+
+      expect(resolveAuthSecret().length).toBeGreaterThanOrEqual(32);
+
+      delete env.NEXT_PHASE;
+      env.BETTER_AUTH_SECRET = "super-secure-prod-secret-value-at-least-32-chars";
+      expect(resolveAuthSecret()).toBe("super-secure-prod-secret-value-at-least-32-chars");
+    });
   });
 });

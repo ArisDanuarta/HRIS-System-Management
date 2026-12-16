@@ -75,6 +75,43 @@ describe("LocalDiskStorage", () => {
       await expect(
         storage.put(key, Buffer.from("malicious"), { contentType: "text/plain" }),
       ).rejects.toThrow();
+      await expect(storage.get(key)).rejects.toThrow();
+      await expect(storage.getBuffer(key)).rejects.toThrow();
+      await expect(storage.delete(key)).rejects.toThrow();
+      await expect(storage.exists(key)).rejects.toThrow();
+    }
+  });
+
+  it("does not allow delete() to fall back to legacy apps/hris/.data/uploads directory", async () => {
+    const legacyDir = path.resolve("./apps/hris/.data/uploads");
+    const legacyTestFile = path.join(legacyDir, "__vitest_legacy_guard__.txt");
+    const createdLegacyDir = !require("node:fs").existsSync(legacyDir);
+
+    await fs.mkdir(legacyDir, { recursive: true });
+    await fs.writeFile(legacyTestFile, "legacy-content", "utf-8");
+
+    try {
+      const originalStorageDir = process.env.STORAGE_LOCAL_DIR;
+      process.env.STORAGE_LOCAL_DIR = TEST_DIR;
+      try {
+        const defaultStorage = new LocalDiskStorage();
+        // Read fallback works for legacy files
+        expect(await defaultStorage.exists("__vitest_legacy_guard__.txt")).toBe(true);
+        // Delete must NOT touch the legacy file
+        await defaultStorage.delete("__vitest_legacy_guard__.txt");
+        expect(require("node:fs").existsSync(legacyTestFile)).toBe(true);
+      } finally {
+        if (originalStorageDir === undefined) {
+          delete process.env.STORAGE_LOCAL_DIR;
+        } else {
+          process.env.STORAGE_LOCAL_DIR = originalStorageDir;
+        }
+      }
+    } finally {
+      await fs.rm(legacyTestFile, { force: true });
+      if (createdLegacyDir) {
+        await fs.rm(legacyDir, { recursive: true, force: true });
+      }
     }
   });
 });
