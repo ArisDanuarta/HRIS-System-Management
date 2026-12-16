@@ -9,17 +9,31 @@ import { assertCan, ForbiddenError } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
 import { generateSecureTemporaryPassword } from "../services/password.service";
 
+class UserActionValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UserActionValidationError";
+  }
+}
+
+function formatUserActionError(err: unknown, fallback: string): string {
+  if (err instanceof ForbiddenError || err instanceof UserActionValidationError) {
+    return err.message;
+  }
+  return fallback;
+}
+
 async function getActorInfo() {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
 
   if (!session?.user) {
-    throw new Error("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
+    throw new UserActionValidationError("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
   }
 
   const authCtx = await getAuthContext(session.user.id);
   if (!authCtx) {
-    throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
+    throw new UserActionValidationError("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
   const isSuperAdmin = authCtx.roles.includes("super_admin");
@@ -62,12 +76,18 @@ export async function updateUserRolesSysAction(input: { userId: string; roleKeys
       };
     }
 
-    // Admin IT cannot grant or revoke super_admin role
+    // Admin IT cannot grant or revoke super_admin / admin_hr role
     if (!actor.isSuperAdmin) {
       if (input.roleKeys.includes("super_admin")) {
         return {
           ok: false as const,
           error: "Hanya Super Admin yang berhak menugaskan peran Super Admin.",
+        };
+      }
+      if (input.roleKeys.includes("admin_hr")) {
+        return {
+          ok: false as const,
+          error: "Hanya Super Admin yang berhak menugaskan peran Admin HR.",
         };
       }
     }
@@ -89,30 +109,18 @@ export async function updateUserRolesSysAction(input: { userId: string; roleKeys
 
     const currentRoleKeys = targetUser.roles.map((r) => r.role.key);
 
-    // Admin IT tidak boleh mengubah peran dari akun yang saat ini adalah super_admin
+    // Admin IT tidak boleh mengubah peran dari akun Super Admin maupun Admin HR
     if (!actor.isSuperAdmin && currentRoleKeys.includes("super_admin")) {
       return {
         ok: false as const,
         error: "Administrator IT tidak dapat mengubah peran pengguna Super Admin.",
       };
     }
-
-    // Proteksi: Super Admin terakhir tidak boleh dicabut rolenya
-    if (currentRoleKeys.includes("super_admin") && !input.roleKeys.includes("super_admin")) {
-      const activeSuperAdminCount = await prisma.userRole.count({
-        where: {
-          role: { key: "super_admin" },
-          user: { isActive: true },
-        },
-      });
-
-      if (activeSuperAdminCount <= 1) {
-        return {
-          ok: false as const,
-          error:
-            "Tidak dapat mencabut peran Super Admin. Sistem wajib memiliki minimal satu Super Admin aktif.",
-        };
-      }
+    if (!actor.isSuperAdmin && currentRoleKeys.includes("admin_hr")) {
+      return {
+        ok: false as const,
+        error: "Administrator IT tidak dapat mengubah peran pengguna Admin HR.",
+      };
     }
 
     // Ambil valid roles dari DB
@@ -125,6 +133,22 @@ export async function updateUserRolesSysAction(input: { userId: string; roleKeys
     }
 
     await prisma.$transaction(async (tx) => {
+      // Proteksi: Super Admin terakhir tidak boleh dicabut rolenya (di dalam transaksi)
+      if (currentRoleKeys.includes("super_admin") && !input.roleKeys.includes("super_admin")) {
+        const activeSuperAdminCount = await tx.userRole.count({
+          where: {
+            role: { key: "super_admin" },
+            user: { isActive: true },
+          },
+        });
+
+        if (activeSuperAdminCount <= 1) {
+          throw new UserActionValidationError(
+            "Tidak dapat mencabut peran Super Admin. Sistem wajib memiliki minimal satu Super Admin aktif.",
+          );
+        }
+      }
+
       // Hapus roles lama
       await tx.userRole.deleteMany({
         where: { userId: targetUser.id },
@@ -163,13 +187,10 @@ export async function updateUserRolesSysAction(input: { userId: string; roleKeys
       message: `Peran untuk ${targetUser.name || targetUser.email} berhasil diperbarui menjadi: ${validRoles.map((r) => r.name).join(", ")}.`,
     };
   } catch (err: unknown) {
-    if (err instanceof ForbiddenError) {
-      return { ok: false as const, error: err.message };
-    }
     console.error("updateUserRolesSysAction error:", err);
     return {
       ok: false as const,
-      error: err instanceof Error ? err.message : "Gagal memperbarui peran pengguna.",
+      error: formatUserActionError(err, "Gagal memperbarui peran pengguna."),
     };
   }
 }
@@ -214,37 +235,50 @@ export async function toggleUserStatusAction(input: { userId: string; isActive: 
     }
 
     const isTargetSuperAdmin = targetUser.roles.some((r) => r.role.key === "super_admin");
+    const isTargetAdminHr = targetUser.roles.some((r) => r.role.key === "admin_hr");
 
-    // Admin IT tidak boleh menonaktifkan Super Admin
+    // Admin IT tidak boleh menonaktifkan/mengubah status Super Admin atau Admin HR
     if (!actor.isSuperAdmin && isTargetSuperAdmin) {
       return {
         ok: false as const,
         error: "Administrator IT tidak dapat menonaktifkan akun Super Admin.",
       };
     }
-
-    // Proteksi: Tidak boleh menonaktifkan Super Admin terakhir
-    if (isTargetSuperAdmin && !input.isActive) {
-      const activeSuperAdminCount = await prisma.userRole.count({
-        where: {
-          role: { key: "super_admin" },
-          user: { isActive: true },
-        },
-      });
-
-      if (activeSuperAdminCount <= 1) {
-        return {
-          ok: false as const,
-          error: "Tidak dapat menonaktifkan Super Admin terakhir yang masih aktif.",
-        };
-      }
+    if (!actor.isSuperAdmin && isTargetAdminHr) {
+      return {
+        ok: false as const,
+        error: "Administrator IT tidak dapat mengubah status akun Admin HR.",
+      };
     }
 
     await prisma.$transaction(async (tx) => {
+      // Proteksi: Tidak boleh menonaktifkan Super Admin terakhir (di dalam transaksi)
+      if (isTargetSuperAdmin && !input.isActive) {
+        const activeSuperAdminCount = await tx.userRole.count({
+          where: {
+            role: { key: "super_admin" },
+            user: { isActive: true },
+          },
+        });
+
+        if (activeSuperAdminCount <= 1) {
+          throw new UserActionValidationError(
+            "Tidak dapat menonaktifkan Super Admin terakhir yang masih aktif.",
+          );
+        }
+      }
+
       await tx.user.update({
         where: { id: targetUser.id },
         data: { isActive: input.isActive },
       });
+
+      // Cabut seluruh sesi aktif saat akun dinonaktifkan
+      if (!input.isActive) {
+        await tx.session.deleteMany({
+          where: { userId: targetUser.id },
+        });
+      }
 
       // Audit Log
       await writeAudit(
@@ -271,13 +305,10 @@ export async function toggleUserStatusAction(input: { userId: string; isActive: 
       message: `Akun ${targetUser.name || targetUser.email} berhasil ${input.isActive ? "diaktifkan" : "dinonaktifkan"}.`,
     };
   } catch (err: unknown) {
-    if (err instanceof ForbiddenError) {
-      return { ok: false as const, error: err.message };
-    }
     console.error("toggleUserStatusAction error:", err);
     return {
       ok: false as const,
-      error: err instanceof Error ? err.message : "Gagal mengubah status akun pengguna.",
+      error: formatUserActionError(err, "Gagal mengubah status akun pengguna."),
     };
   }
 }
@@ -314,12 +345,19 @@ export async function resetUserPasswordAction(input: { userId: string }) {
     }
 
     const isTargetSuperAdmin = targetUser.roles.some((r) => r.role.key === "super_admin");
+    const isTargetAdminHr = targetUser.roles.some((r) => r.role.key === "admin_hr");
 
-    // Admin IT tidak boleh mereset kata sandi Super Admin
+    // Admin IT tidak boleh mereset kata sandi Super Admin atau Admin HR
     if (!actor.isSuperAdmin && isTargetSuperAdmin) {
       return {
         ok: false as const,
         error: "Administrator IT tidak dapat mengatur ulang kata sandi akun Super Admin.",
+      };
+    }
+    if (!actor.isSuperAdmin && isTargetAdminHr) {
+      return {
+        ok: false as const,
+        error: "Administrator IT tidak dapat mengatur ulang kata sandi akun Admin HR.",
       };
     }
 
@@ -390,13 +428,10 @@ export async function resetUserPasswordAction(input: { userId: string }) {
       },
     };
   } catch (err: unknown) {
-    if (err instanceof ForbiddenError) {
-      return { ok: false as const, error: err.message };
-    }
     console.error("resetUserPasswordAction error:", err);
     return {
       ok: false as const,
-      error: err instanceof Error ? err.message : "Gagal mengatur ulang kata sandi pengguna.",
+      error: formatUserActionError(err, "Gagal mengatur ulang kata sandi pengguna."),
     };
   }
 }

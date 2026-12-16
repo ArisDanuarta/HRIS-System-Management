@@ -208,6 +208,77 @@ async function syncEmployeeSalaryComponentsInTx(
   }
 }
 
+function isOffboardingStatus(status: string): boolean {
+  return status === "RESIGNED" || status === "TERMINATED";
+}
+
+async function notifyAdminItOnEmployeeOffboarding(
+  tx: Prisma.TransactionClient,
+  params: {
+    employeeId: string;
+    fullName: string;
+    employeeNo: string;
+    status: string;
+  },
+) {
+  const [unreturnedAssets, managedCredentials] = await Promise.all([
+    tx.assetAssignment.findMany({
+      where: { employeeId: params.employeeId, returnedAt: null },
+      select: { asset: { select: { assetTag: true, name: true } } },
+    }),
+    tx.credential.findMany({
+      where: { picEmployeeId: params.employeeId, isActive: true },
+      select: { title: true },
+    }),
+  ]);
+
+  if (unreturnedAssets.length === 0 && managedCredentials.length === 0) {
+    return;
+  }
+
+  const adminItUsers = await tx.userRole.findMany({
+    where: {
+      role: { key: "admin_it" },
+      user: { isActive: true },
+    },
+    select: { userId: true },
+  });
+
+  const recipientUserIds = Array.from(new Set(adminItUsers.map((ur) => ur.userId)));
+  if (recipientUserIds.length === 0) {
+    return;
+  }
+
+  const pendingItems: string[] = [];
+  if (unreturnedAssets.length > 0) {
+    const assetPreview = unreturnedAssets
+      .slice(0, 3)
+      .map((a) => `${a.asset.name} (${a.asset.assetTag})`)
+      .join(", ");
+    pendingItems.push(`${unreturnedAssets.length} aset belum dikembalikan (${assetPreview})`);
+  }
+  if (managedCredentials.length > 0) {
+    const credPreview = managedCredentials
+      .slice(0, 3)
+      .map((c) => c.title)
+      .join(", ");
+    pendingItems.push(`${managedCredentials.length} kredensial aktif sebagai PIC (${credPreview})`);
+  }
+
+  const statusLabel = params.status === "RESIGNED" ? "mengundurkan diri (Resigned)" : "dinonaktifkan (Terminated)";
+  await tx.notification.createMany({
+    data: recipientUserIds.map((userId) => ({
+      userId,
+      title: "Tindak Lanjut Offboarding Pegawai",
+      message: `${params.fullName} (${params.employeeNo}) berstatus ${statusLabel} dengan tanggungan ${pendingItems.join(" dan ")}. Harap segera proses pengembalian aset dan rotasi kredensial.`,
+      type: "ACTION_REQUIRED",
+      category: "SYSTEM",
+      link: unreturnedAssets.length > 0 ? "/aset" : "/kredensial",
+      isRead: false,
+    })),
+  });
+}
+
 export type ActorContext = {
   id: string;
   email: string;
@@ -1419,15 +1490,29 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
       }
     }
 
-    // Sinkronkan status aktif akun login user jika terhubung
-    if (current.userId) {
-      const shouldBeActive =
-        data.status === "ACTIVE" ||
-        data.status === "PROBATION" ||
-        data.status === "ON_LEAVE";
+    // Sinkronkan status aktif akun login hanya saat transisi masuk/keluar RESIGNED/TERMINATED
+    // agar pemblokiran akun oleh Admin IT tidak tertimpa saat HR memperbarui profil rutin.
+    const wasOffboarded = isOffboardingStatus(current.status);
+    const willBeOffboarded = isOffboardingStatus(data.status);
+
+    if (current.userId && wasOffboarded !== willBeOffboarded) {
       await tx.user.update({
         where: { id: current.userId },
-        data: { isActive: shouldBeActive },
+        data: { isActive: !willBeOffboarded },
+      });
+      if (willBeOffboarded) {
+        await tx.session.deleteMany({
+          where: { userId: current.userId },
+        });
+      }
+    }
+
+    if (!wasOffboarded && willBeOffboarded) {
+      await notifyAdminItOnEmployeeOffboarding(tx, {
+        employeeId: updated.id,
+        fullName: updated.fullName,
+        employeeNo: updated.employeeNo,
+        status: data.status,
       });
     }
 
@@ -1504,13 +1589,23 @@ export async function deleteEmployee(id: string, actor: ActorContext) {
       },
     });
 
-    // Nonaktifkan akses login akun pengguna terkait jika ada
+    // Nonaktifkan akses login & cabut seluruh sesi aktif pengguna terkait jika ada
     if (current.userId) {
       await tx.user.update({
         where: { id: current.userId },
         data: { isActive: false },
       });
+      await tx.session.deleteMany({
+        where: { userId: current.userId },
+      });
     }
+
+    await notifyAdminItOnEmployeeOffboarding(tx, {
+      employeeId: id,
+      fullName: current.fullName,
+      employeeNo: current.employeeNo,
+      status: "TERMINATED",
+    });
 
     // Write audit log
     await writeAudit(

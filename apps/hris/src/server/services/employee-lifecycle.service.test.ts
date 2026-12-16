@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { deleteEmployee, reactivateEmployee } from "./employee.service";
+import { deleteEmployee, reactivateEmployee, updateEmployee } from "./employee.service";
 import { prisma } from "@pspk/db";
 
 const mockTx = {
@@ -10,9 +10,27 @@ const mockTx = {
     updateMany: vi.fn(),
     findFirst: vi.fn(),
     update: vi.fn(),
+    create: vi.fn(),
   },
   user: {
+    findUnique: vi.fn(),
     update: vi.fn(),
+  },
+  session: {
+    deleteMany: vi.fn(),
+  },
+  assetAssignment: {
+    findMany: vi.fn(),
+  },
+  credential: {
+    findMany: vi.fn(),
+  },
+  userRole: {
+    findMany: vi.fn(),
+  },
+  notification: {
+    create: vi.fn(),
+    createMany: vi.fn(),
   },
   auditLog: {
     create: vi.fn(),
@@ -37,6 +55,13 @@ vi.mock("@pspk/db", () => {
       $transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx)),
     },
     writeAudit: vi.fn(),
+    Religion: {},
+    Citizenship: { WNI: "WNI", WNA: "WNA" },
+    BloodType: {},
+    AddressType: { KTP: "KTP", DOMICILE: "DOMICILE" },
+    FamilyRelation: {},
+    EducationLevel: {},
+    Prisma: {},
   };
 });
 
@@ -50,6 +75,9 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTx.assetAssignment.findMany.mockResolvedValue([]);
+    mockTx.credential.findMany.mockResolvedValue([]);
+    mockTx.userRole.findMany.mockResolvedValue([]);
   });
 
   it("deleteEmployee harus mengubah status menjadi TERMINATED tanpa menghapus arsip (deletedAt tetap null)", async () => {
@@ -88,10 +116,13 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
       }),
     });
 
-    // Verifikasi akun user dinonaktifkan
+    // Verifikasi akun user dinonaktifkan dan sesi aktif dicabut
     expect(mockTx.user.update).toHaveBeenCalledWith({
       where: { id: "user-1" },
       data: { isActive: false },
+    });
+    expect(mockTx.session.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-1" },
     });
 
     expect(result.status).toBe("TERMINATED");
@@ -153,5 +184,127 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
 
     expect(result.status).toBe("ACTIVE");
     expect(result.deletedAt).toBeNull();
+  });
+
+  it("deleteEmployee mengirim notifikasi ke admin_it bila pegawai masih memegang aset atau kredensial aktif", async () => {
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce({
+      id: "emp-2",
+      fullName: "Siti Rahma",
+      employeeNo: "PSPK-202610-008",
+      status: "ACTIVE",
+      deletedAt: null,
+      userId: "user-2",
+    } as never);
+    mockTx.employee.update.mockResolvedValueOnce({
+      id: "emp-2",
+      status: "TERMINATED",
+      deletedAt: null,
+    });
+    mockTx.assetAssignment.findMany.mockResolvedValueOnce([
+      { asset: { assetTag: "PSPK-IT-2026-0001", name: "MacBook Pro" } },
+    ]);
+    mockTx.credential.findMany.mockResolvedValueOnce([{ title: "AWS Console" }]);
+    mockTx.userRole.findMany.mockResolvedValueOnce([{ userId: "admin-it-1" }]);
+
+    await deleteEmployee("emp-2", actor);
+
+    expect(mockTx.notification.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          userId: "admin-it-1",
+          type: "ACTION_REQUIRED",
+          message: expect.stringContaining("MacBook Pro"),
+        }),
+      ],
+    });
+  });
+
+  it("updateEmployee tidak menimpa blokir user.isActive saat edit profil rutin, namun menonaktifkan & cabut sesi saat transisi ke RESIGNED", async () => {
+    const baseEmployee = {
+      id: "emp-3",
+      employeeNo: "PSPK-2026-009",
+      fullName: "Dewi Lestari",
+      workEmail: "dewi@pspk.id",
+      personalEmail: "dewi@gmail.com",
+      status: "ACTIVE",
+      deletedAt: null,
+      userId: "user-3",
+      currentDepartmentId: "dept-1",
+      currentPositionId: "pos-1",
+      managerId: null,
+      ptkpStatus: "TK_0",
+      taxMethod: "GROSS",
+      timesheetEnabled: false,
+      nikEnc: null,
+      npwpEnc: null,
+      bankAccountEnc: null,
+      passportKitasEnc: null,
+      bpjsKesNoEnc: null,
+      bpjsTkNoEnc: null,
+      contracts: [],
+    };
+
+    const basePayload = {
+      id: "emp-3",
+      fullName: "Dewi Lestari",
+      employeeNo: "PSPK-2026-009",
+      workEmail: "dewi@pspk.id",
+      personalEmail: "dewi@gmail.com",
+      joinDate: "2026-01-01",
+      status: "ACTIVE" as const,
+      currentDepartmentId: "dept-1",
+      currentPositionId: "pos-1",
+      employmentType: "PERMANENT" as const,
+      wageType: "MONTHLY" as const,
+      ptkpStatus: "TK_0" as const,
+      taxMethod: "GROSS" as const,
+      citizenship: "WNI" as const,
+      createUserAccount: false,
+      accountRole: "staff" as const,
+      familyMembers: [],
+      educations: [],
+      trainings: [],
+      workExperiences: [],
+    };
+
+    // 1. Edit profil rutin ACTIVE -> ACTIVE: user.isActive tidak boleh disentuh
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(baseEmployee as never);
+    mockTx.user.findUnique.mockResolvedValueOnce({ id: "user-3", email: "dewi@pspk.id" });
+    mockTx.employmentContract.findFirst.mockResolvedValueOnce({
+      id: "ctr-3",
+      startDate: new Date("2026-01-01"),
+      notes: "",
+      contractNo: null,
+      documentKey: null,
+    });
+    mockTx.employee.update.mockResolvedValueOnce({ ...baseEmployee });
+
+    await updateEmployee(basePayload as never, actor);
+    expect(mockTx.user.update).not.toHaveBeenCalled();
+
+    // 2. Transisi ACTIVE -> RESIGNED: user.isActive = false + cabut sesi
+    vi.clearAllMocks();
+    mockTx.assetAssignment.findMany.mockResolvedValue([]);
+    mockTx.credential.findMany.mockResolvedValue([]);
+    mockTx.userRole.findMany.mockResolvedValue([]);
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(baseEmployee as never);
+    mockTx.user.findUnique.mockResolvedValueOnce({ id: "user-3", email: "dewi@pspk.id" });
+    mockTx.employmentContract.findFirst.mockResolvedValueOnce({
+      id: "ctr-3",
+      startDate: new Date("2026-01-01"),
+      notes: "",
+      contractNo: null,
+      documentKey: null,
+    });
+    mockTx.employee.update.mockResolvedValueOnce({ ...baseEmployee, status: "RESIGNED" });
+
+    await updateEmployee({ ...basePayload, status: "RESIGNED" } as never, actor);
+    expect(mockTx.user.update).toHaveBeenCalledWith({
+      where: { id: "user-3" },
+      data: { isActive: false },
+    });
+    expect(mockTx.session.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-3" },
+    });
   });
 });
