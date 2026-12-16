@@ -261,10 +261,6 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
       citizenship: "WNI" as const,
       createUserAccount: false,
       accountRole: "staff" as const,
-      familyMembers: [],
-      educations: [],
-      trainings: [],
-      workExperiences: [],
     };
 
     // 1. Edit profil rutin ACTIVE -> ACTIVE: user.isActive tidak boleh disentuh
