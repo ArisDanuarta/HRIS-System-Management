@@ -25,7 +25,14 @@ export function generateSecureTemporaryPassword(): string {
     return allChars[crypto.randomInt(0, allChars.length)];
   });
 
-  // Gabungkan dan acak urutannya
-  const passwordArray = [...mustHave, ...randomChars].sort(() => Math.random() - 0.5);
+  // Gabungkan dan acak urutannya menggunakan Fisher-Yates (CSPRNG)
+  const passwordArray = [...mustHave, ...randomChars];
+  for (let i = passwordArray.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    const tmp = passwordArray[i];
+    passwordArray[i] = passwordArray[j];
+    passwordArray[j] = tmp;
+  }
+
   return `Pspk&${passwordArray.join("")}`;
 }
