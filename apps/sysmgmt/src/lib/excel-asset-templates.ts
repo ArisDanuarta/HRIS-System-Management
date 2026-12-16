@@ -377,10 +377,10 @@ export async function exportAssetsToXlsx(assets: SerializedAsset[], customFilena
       : "-";
 
     const purchaseDateStr = a.purchaseDate
-      ? new Date(a.purchaseDate).toISOString().split("T")[0]
+      ? new Date(a.purchaseDate).toISOString().slice(0, 10)
       : "-";
 
-    const createdAtStr = new Date(a.createdAt).toISOString().split("T")[0];
+    const createdAtStr = new Date(a.createdAt).toISOString().slice(0, 10);
     const numericPrice = a.purchasePrice !== null ? Number(a.purchasePrice) : null;
 
     const values: (string | number)[] = [
