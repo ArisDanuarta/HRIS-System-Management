@@ -110,55 +110,78 @@ export async function updateDepartment(data: UpdateDepartmentInput, actor: Actor
 }
 
 export async function deleteDepartment(id: string, actor: ActorContext) {
-  const department = await prisma.department.findUnique({
-    where: { id },
-    include: {
-      _count: {
-        select: {
-          employees: { where: { deletedAt: null } },
-          positions: true,
-          children: true,
+  await prisma.$transaction(async (tx) => {
+    const department = await tx.department.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            employees: { where: { deletedAt: null } },
+            positions: true,
+            children: true,
+            histories: true,
+          },
         },
       },
-    },
-  });
+    });
 
-  if (!department) {
-    throw new Error("Data divisi tidak ditemukan.");
-  }
+    if (!department) {
+      throw new Error("Data divisi tidak ditemukan.");
+    }
 
-  // 1. Guard integritas: Tidak boleh menghapus divisi yang memiliki pegawai aktif
-  if (department._count.employees > 0) {
-    throw new Error(
-      `Tidak dapat menghapus divisi "${department.name}" karena masih memiliki ${department._count.employees} pegawai aktif. Harap mutasikan pegawai ke divisi lain terlebih dahulu.`,
-    );
-  }
+    // 1. Guard integritas: Tidak boleh menghapus divisi yang memiliki pegawai aktif
+    if (department._count.employees > 0) {
+      throw new Error(
+        `Tidak dapat menghapus divisi "${department.name}" karena masih memiliki ${department._count.employees} pegawai aktif. Harap mutasikan pegawai ke divisi lain terlebih dahulu.`,
+      );
+    }
 
-  // 2. Guard: Cek apakah ada sub-divisi
-  if (department._count.children > 0) {
-    throw new Error(
-      `Tidak dapat menghapus divisi "${department.name}" karena memiliki ${department._count.children} sub-divisi di bawahnya.`,
-    );
-  }
+    // 2. Guard: Cek apakah ada sub-divisi
+    if (department._count.children > 0) {
+      throw new Error(
+        `Tidak dapat menghapus divisi "${department.name}" karena memiliki ${department._count.children} sub-divisi di bawahnya.`,
+      );
+    }
 
-  // 3. Guard: Cek apakah jabatan di divisi ini masih memiliki pegawai aktif
-  const positionsWithEmployees = await prisma.position.findMany({
-    where: {
-      departmentId: id,
-      employees: { some: { deletedAt: null } },
-    },
-    select: { title: true },
-  });
+    // 3. Guard: Cek riwayat jabatan pada divisi ini (FK onDelete: Restrict)
+    if (department._count.histories > 0) {
+      throw new Error(
+        `Tidak dapat menghapus divisi "${department.name}" karena masih tercatat pada ${department._count.histories} riwayat jabatan pegawai.`,
+      );
+    }
 
-  if (positionsWithEmployees.length > 0) {
-    const posNames = positionsWithEmployees.map((p) => p.title).join(", ");
-    throw new Error(
-      `Tidak dapat menghapus divisi karena jabatan (${posNames}) masih diduduki pegawai aktif.`,
-    );
-  }
+    // 4. Guard: Cek apakah jabatan di divisi ini masih memiliki pegawai aktif atau riwayat jabatan
+    const positionsWithEmployees = await tx.position.findMany({
+      where: {
+        departmentId: id,
+        employees: { some: { deletedAt: null } },
+      },
+      select: { title: true },
+    });
 
-  // Bersihkan jabatan kosong di divisi ini lalu hapus divisi
-  await prisma.$transaction(async (tx) => {
+    if (positionsWithEmployees.length > 0) {
+      const posNames = positionsWithEmployees.map((p) => p.title).join(", ");
+      throw new Error(
+        `Tidak dapat menghapus divisi karena jabatan (${posNames}) masih diduduki pegawai aktif.`,
+      );
+    }
+
+    const positionsWithHistories = await tx.position.findMany({
+      where: {
+        departmentId: id,
+        histories: { some: {} },
+      },
+      select: { title: true },
+    });
+
+    if (positionsWithHistories.length > 0) {
+      const posNames = positionsWithHistories.map((p) => p.title).join(", ");
+      throw new Error(
+        `Tidak dapat menghapus divisi karena jabatan (${posNames}) masih tercatat pada riwayat jabatan pegawai.`,
+      );
+    }
+
+    // Bersihkan jabatan kosong di divisi ini lalu hapus divisi
     await tx.position.deleteMany({ where: { departmentId: id } });
     await tx.department.delete({ where: { id } });
 
@@ -296,42 +319,55 @@ export async function updatePosition(data: UpdatePositionInput, actor: ActorCont
 }
 
 export async function deletePosition(id: string, actor: ActorContext) {
-  const position = await prisma.position.findUnique({
-    where: { id },
-    include: {
-      _count: {
-        select: {
-          employees: { where: { deletedAt: null } },
+  await prisma.$transaction(async (tx) => {
+    const position = await tx.position.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            employees: { where: { deletedAt: null } },
+            histories: true,
+          },
         },
       },
-    },
-  });
+    });
 
-  if (!position) {
-    throw new Error("Data jabatan tidak ditemukan.");
-  }
+    if (!position) {
+      throw new Error("Data jabatan tidak ditemukan.");
+    }
 
-  // Guard integritas: Tidak boleh menghapus jabatan yang diduduki pegawai aktif
-  if (position._count.employees > 0) {
-    throw new Error(
-      `Tidak dapat menghapus jabatan "${position.title}" karena masih diduduki oleh ${position._count.employees} pegawai aktif. Harap lakukan penyesuaian posisi pegawai terlebih dahulu.`,
+    // Guard integritas: Tidak boleh menghapus jabatan yang diduduki pegawai aktif
+    if (position._count.employees > 0) {
+      throw new Error(
+        `Tidak dapat menghapus jabatan "${position.title}" karena masih diduduki oleh ${position._count.employees} pegawai aktif. Harap lakukan penyesuaian posisi pegawai terlebih dahulu.`,
+      );
+    }
+
+    // Guard integritas: Tidak boleh menghapus jabatan yang tercatat di riwayat jabatan (FK onDelete: Restrict)
+    if (position._count.histories > 0) {
+      throw new Error(
+        `Tidak dapat menghapus jabatan "${position.title}" karena masih tercatat pada ${position._count.histories} riwayat jabatan pegawai.`,
+      );
+    }
+
+    await tx.position.delete({
+      where: { id },
+    });
+
+    await writeAudit(
+      {
+        actorUserId: actor.id,
+        actorEmail: actor.email,
+        app: "hris",
+        action: "DELETE",
+        entityType: "Position",
+        entityId: id,
+        before: { title: position.title, departmentId: position.departmentId },
+        ip: actor.ip,
+        userAgent: actor.userAgent,
+      },
+      tx,
     );
-  }
-
-  await prisma.position.delete({
-    where: { id },
-  });
-
-  await writeAudit({
-    actorUserId: actor.id,
-    actorEmail: actor.email,
-    app: "hris",
-    action: "DELETE",
-    entityType: "Position",
-    entityId: id,
-    before: { title: position.title, departmentId: position.departmentId },
-    ip: actor.ip,
-    userAgent: actor.userAgent,
   });
 
   return { success: true };

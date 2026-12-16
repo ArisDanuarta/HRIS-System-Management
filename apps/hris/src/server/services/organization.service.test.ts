@@ -1,8 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { transferEmployeePosition } from "./organization.service";
+import {
+  deleteDepartment,
+  deletePosition,
+  transferEmployeePosition,
+} from "./organization.service";
 import { prisma } from "@pspk/db";
 
 const mockTx = {
+  department: {
+    findUnique: vi.fn(),
+    delete: vi.fn(),
+  },
+  position: {
+    findUnique: vi.fn(),
+    findMany: vi.fn(),
+    delete: vi.fn(),
+    deleteMany: vi.fn(),
+  },
   employmentHistory: {
     findFirst: vi.fn(),
     update: vi.fn(),
@@ -185,5 +199,41 @@ describe("organization.service.ts - transferEmployeePosition", () => {
     expect(result.newContract?.baseSalary).toBe(9500000);
     expect(result.newContract?.status).toBe("ACTIVE");
     expect(result.newContract?.endDate).toBeNull();
+  });
+
+  it("menolak penghapusan divisi jika masih tercatat di riwayat jabatan pegawai", async () => {
+    mockTx.department.findUnique.mockResolvedValueOnce({
+      id: "dept-1",
+      name: "Riset Literasi",
+      _count: {
+        employees: 0,
+        positions: 1,
+        children: 0,
+        histories: 2,
+      },
+    });
+
+    await expect(deleteDepartment("dept-1", actor)).rejects.toThrow(
+      "masih tercatat pada 2 riwayat jabatan pegawai",
+    );
+    expect(mockTx.position.deleteMany).not.toHaveBeenCalled();
+    expect(mockTx.department.delete).not.toHaveBeenCalled();
+  });
+
+  it("menolak penghapusan jabatan jika masih tercatat di riwayat jabatan pegawai", async () => {
+    mockTx.position.findUnique.mockResolvedValueOnce({
+      id: "pos-1",
+      title: "Peneliti Senior",
+      departmentId: "dept-1",
+      _count: {
+        employees: 0,
+        histories: 3,
+      },
+    });
+
+    await expect(deletePosition("pos-1", actor)).rejects.toThrow(
+      "masih tercatat pada 3 riwayat jabatan pegawai",
+    );
+    expect(mockTx.position.delete).not.toHaveBeenCalled();
   });
 });
