@@ -1,14 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  inviteUserAction,
   resetUserPasswordAction,
   toggleUserStatusAction,
   updateUserRolesSysAction,
 } from "./user.actions";
-import { prisma } from "@pspk/db";
+import { prisma, writeAudit } from "@pspk/db";
 
 const mockTx = {
   user: {
+    findFirst: vi.fn(),
+    create: vi.fn(),
     update: vi.fn(),
+  },
+  role: {
+    findMany: vi.fn(),
   },
   userRole: {
     count: vi.fn(),
@@ -141,5 +147,70 @@ describe("SysMgmt User Actions", () => {
     const dbErrRes = await toggleUserStatusAction({ userId: "user-staff-1", isActive: false });
     expect(dbErrRes.ok).toBe(false);
     expect(dbErrRes.error).toBe("Gagal mengubah status akun pengguna.");
+  });
+
+  it("inviteUserAction membuat user, akun credential, role, audit log, dan menolak duplikat/eskalasi non-super_admin", async () => {
+    // 1. Admin IT dilarang menugaskan super_admin atau admin_hr
+    const escRes = await inviteUserAction({
+      name: "Calon HR",
+      email: "calon.hr@pspk.id",
+      roleKeys: ["admin_hr"],
+    });
+    expect(escRes.ok).toBe(false);
+    expect(escRes.error).toContain("Admin HR");
+    expect(mockTx.user.create).not.toHaveBeenCalled();
+
+    // 2. Tolak email duplikat (case-insensitive)
+    mockTx.user.findFirst.mockResolvedValueOnce({ id: "existing-1" });
+    const dupRes = await inviteUserAction({
+      name: "Staf Duplikat",
+      email: "Staff@pspk.id",
+      roleKeys: ["staff"],
+    });
+    expect(dupRes.ok).toBe(false);
+    expect(dupRes.error).toContain("sudah terdaftar");
+
+    // 3. Sukses membuat user baru dengan credential & mustChangePassword
+    mockTx.user.findFirst.mockResolvedValueOnce(null);
+    mockTx.role.findMany.mockResolvedValueOnce([{ id: "role-staff", key: "staff", name: "Staf" }]);
+    mockTx.user.create.mockResolvedValueOnce({
+      id: "user-new-1",
+      name: "Nadia Larasati",
+      email: "nadia@pspk.id",
+      isActive: true,
+      emailVerified: true,
+      mustChangePassword: true,
+    });
+
+    const okRes = await inviteUserAction({
+      name: "Nadia Larasati",
+      email: "Nadia@pspk.id",
+      roleKeys: ["staff"],
+    });
+
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.credentials.email).toBe("nadia@pspk.id");
+      expect(okRes.credentials.temporaryPassword).toMatch(/^Pspk&/);
+    }
+    expect(mockTx.account.create).toHaveBeenCalledWith({
+      data: {
+        userId: "user-new-1",
+        accountId: "user-new-1",
+        providerId: "credential",
+        password: "hashed-pwd",
+      },
+    });
+    expect(mockTx.userRole.createMany).toHaveBeenCalledWith({
+      data: [{ userId: "user-new-1", roleId: "role-staff", assignedById: "actor-it-1" }],
+    });
+    expect(writeAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "CREATE",
+        entityType: "User",
+        entityId: "user-new-1",
+      }),
+      mockTx,
+    );
   });
 });

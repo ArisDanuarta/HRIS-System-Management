@@ -53,6 +53,163 @@ async function getActorInfo() {
   };
 }
 
+const inviteUserSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nama lengkap minimal 2 karakter.")
+    .max(120, "Nama lengkap maksimal 120 karakter."),
+  email: z
+    .string()
+    .trim()
+    .email("Format surel tidak valid.")
+    .transform((val) => val.toLowerCase()),
+  roleKeys: z
+    .array(z.string().trim().min(1))
+    .min(1, "Pengguna wajib memiliki minimal satu peran aktif."),
+});
+
+export interface InviteUserInput {
+  name: string;
+  email: string;
+  roleKeys: string[];
+}
+
+/**
+ * Server Action: Invite / Create New User Account with Temporary Password
+ */
+export async function inviteUserAction(input: InviteUserInput) {
+  try {
+    const actor = await getActorInfo();
+    assertCan(actor.authCtx, "sysmgmt.user.manage");
+
+    if (!actor.isSuperAdmin && !actor.isAdminIt) {
+      return {
+        ok: false as const,
+        error:
+          "Hanya Super Admin atau Administrator IT yang memiliki wewenang untuk menambah pengguna baru.",
+      };
+    }
+
+    const parsed = inviteUserSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false as const,
+        error: parsed.error.issues[0]?.message || "Data pengguna tidak valid.",
+      };
+    }
+
+    const { name, email } = parsed.data;
+    const uniqueRoleKeys = Array.from(new Set(parsed.data.roleKeys));
+
+    if (!actor.isSuperAdmin) {
+      if (uniqueRoleKeys.includes("super_admin")) {
+        return {
+          ok: false as const,
+          error: "Hanya Super Admin yang berhak menugaskan peran Super Admin.",
+        };
+      }
+      if (uniqueRoleKeys.includes("admin_hr")) {
+        return {
+          ok: false as const,
+          error: "Hanya Super Admin yang berhak menugaskan peran Admin HR.",
+        };
+      }
+    }
+
+    const temporaryPassword = generateSecureTemporaryPassword();
+    const hashedPassword = await hashPassword(temporaryPassword);
+
+    const createdUser = await prisma.$transaction(async (tx) => {
+      const existingUser = await tx.user.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+        select: { id: true },
+      });
+
+      if (existingUser) {
+        throw new UserActionValidationError(`Surel "${email}" sudah terdaftar pada akun lain.`);
+      }
+
+      const validRoles = await tx.role.findMany({
+        where: { key: { in: uniqueRoleKeys } },
+      });
+
+      if (validRoles.length !== uniqueRoleKeys.length) {
+        throw new UserActionValidationError(
+          "Terdapat peran sistem yang tidak valid atau tidak ditemukan.",
+        );
+      }
+
+      const nextUser = await tx.user.create({
+        data: {
+          name,
+          email,
+          isActive: true,
+          emailVerified: true,
+          mustChangePassword: true,
+        },
+      });
+
+      await tx.account.create({
+        data: {
+          userId: nextUser.id,
+          accountId: nextUser.id,
+          providerId: "credential",
+          password: hashedPassword,
+        },
+      });
+
+      await tx.userRole.createMany({
+        data: validRoles.map((r) => ({
+          userId: nextUser.id,
+          roleId: r.id,
+          assignedById: actor.userId,
+        })),
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "CREATE",
+          entityType: "User",
+          entityId: nextUser.id,
+          after: {
+            id: nextUser.id,
+            name: nextUser.name,
+            email: nextUser.email,
+            roles: validRoles.map((r) => r.key),
+            mustChangePassword: true,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return nextUser;
+    });
+
+    revalidatePath("/pengguna");
+
+    return {
+      ok: true as const,
+      message: `Akun pengguna ${createdUser.name} berhasil dibuat.`,
+      credentials: {
+        email: createdUser.email,
+        temporaryPassword,
+      },
+    };
+  } catch (err: unknown) {
+    console.error("inviteUserAction error:", err);
+    return {
+      ok: false as const,
+      error: formatUserActionError(err, "Gagal menambahkan akun pengguna baru."),
+    };
+  }
+}
+
 /**
  * Server Action: Update User Roles in System Management (RBAC)
  */

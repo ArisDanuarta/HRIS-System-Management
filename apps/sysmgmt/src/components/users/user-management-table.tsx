@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Users,
   UserCheck,
+  UserPlus,
   ShieldAlert,
   Search,
   Key,
@@ -22,6 +24,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import {
+  inviteUserAction,
   updateUserRolesSysAction,
   toggleUserStatusAction,
   resetUserPasswordAction,
@@ -106,6 +109,20 @@ export function UserManagementTable({
   // Modal State: Toggle Status
   const [statusConfirmUser, setStatusConfirmUser] = useState<UserItem | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+
+  // Modal State: Tambah / Undang Pengguna
+  const router = useRouter();
+  const defaultInviteRoleKey = allRoles.some((r) => r.key === "staff") ? ["staff"] : [];
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteName, setInviteName] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRoleKeys, setInviteRoleKeys] = useState<string[]>(defaultInviteRoleKey);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteResult, setInviteResult] = useState<{
+    email: string;
+    temporaryPassword: string;
+  } | null>(null);
+  const [copiedInvitePassword, setCopiedInvitePassword] = useState(false);
 
   const [isPending, startTransition] = useTransition();
 
@@ -227,6 +244,78 @@ export function UserManagementTable({
         setStatusConfirmUser(null);
       }
     });
+  };
+
+  // Handler Tambah / Undang Pengguna
+  const handleOpenInviteModal = () => {
+    setInviteName("");
+    setInviteEmail("");
+    setInviteRoleKeys(allRoles.some((r) => r.key === "staff") ? ["staff"] : []);
+    setInviteError(null);
+    setInviteResult(null);
+    setCopiedInvitePassword(false);
+    setInviteModalOpen(true);
+  };
+
+  const handleCloseInviteModal = () => {
+    setInviteModalOpen(false);
+    setInviteResult(null);
+    setInviteError(null);
+    setCopiedInvitePassword(false);
+  };
+
+  const handleToggleInviteRoleKey = (key: string) => {
+    setInviteError(null);
+    setInviteRoleKeys((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
+    );
+  };
+
+  const handleSubmitInvite = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isPending) return;
+
+    const trimmedName = inviteName.trim();
+    const trimmedEmail = inviteEmail.trim();
+
+    if (trimmedName.length < 2) {
+      setInviteError("Nama lengkap minimal 2 karakter.");
+      return;
+    }
+
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setInviteError("Masukkan alamat surel yang valid.");
+      return;
+    }
+
+    if (inviteRoleKeys.length === 0) {
+      setInviteError("Pilih minimal satu peran sistem untuk pengguna baru.");
+      return;
+    }
+
+    setInviteError(null);
+    startTransition(async () => {
+      const res = await inviteUserAction({
+        name: trimmedName,
+        email: trimmedEmail,
+        roleKeys: inviteRoleKeys,
+      });
+
+      if (!res.ok) {
+        setInviteError(res.error);
+      } else {
+        setInviteResult(res.credentials);
+        router.refresh();
+      }
+    });
+  };
+
+  const handleCopyInvitePassword = () => {
+    if (inviteResult?.temporaryPassword) {
+      navigator.clipboard.writeText(inviteResult.temporaryPassword);
+      setCopiedInvitePassword(true);
+      setTimeout(() => setCopiedInvitePassword(false), 2000);
+    }
   };
 
   // Helper badge warna role
@@ -361,7 +450,7 @@ export function UserManagementTable({
           />
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Filter Peran */}
           <div className="flex items-center gap-2">
             <label className="text-xs font-medium text-slate-500 whitespace-nowrap">Peran:</label>
@@ -398,6 +487,17 @@ export function UserManagementTable({
               <option value="INACTIVE">Nonaktif</option>
             </select>
           </div>
+
+          {(isSuperAdmin || isAdminIt) && (
+            <button
+              type="button"
+              onClick={handleOpenInviteModal}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#102E50] hover:bg-[#1a4473] transition-colors shadow-xs cursor-pointer active:scale-95"
+            >
+              <UserPlus className="w-3.5 h-3.5 text-[#F2AF3E]" />
+              <span>Tambah Pengguna</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -427,8 +527,10 @@ export function UserManagementTable({
               ) : (
                 paginatedUsers.map((u) => {
                   const isCurrentActor = u.id === currentUserId;
-                  const isTargetSuperAdmin = u.roles.some((r) => r.role.key === "super_admin");
-                  const canManageThisUser = isSuperAdmin || (isAdminIt && !isTargetSuperAdmin);
+                  const isTargetProtectedRole = u.roles.some(
+                    (r) => r.role.key === "super_admin" || r.role.key === "admin_hr",
+                  );
+                  const canManageThisUser = isSuperAdmin || (isAdminIt && !isTargetProtectedRole);
 
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/60 transition-colors group">
@@ -699,8 +801,8 @@ export function UserManagementTable({
 
               {allRoles.map((r) => {
                 const isChecked = selectedRoleKeys.includes(r.key);
-                const isSuperAdminRole = r.key === "super_admin";
-                const isRestrictedForAdminIt = !isSuperAdmin && isSuperAdminRole;
+                const isProtectedRole = r.key === "super_admin" || r.key === "admin_hr";
+                const isRestrictedForAdminIt = !isSuperAdmin && isProtectedRole;
 
                 return (
                   <label
@@ -966,6 +1068,208 @@ export function UserManagementTable({
                 <span>{statusConfirmUser.isActive ? "Ya, Nonaktifkan" : "Ya, Aktifkan"}</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 7. MODAL: TAMBAH / UNDANG PENGGUNA BARU */}
+      {/* ========================================================================= */}
+      {inviteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl p-6 relative animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#102E50]/10 text-[#102E50] border border-[#102E50]/20 flex items-center justify-center">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">Tambah / Undang Pengguna</h3>
+                  <p className="text-xs text-slate-500">
+                    Buat akun login baru dengan kata sandi sementara acak
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseInviteModal}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                aria-label="Tutup dialog"
+              >
+                ✕
+              </button>
+            </div>
+
+            {inviteError && (
+              <div className="p-3 mb-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                <span>{inviteError}</span>
+              </div>
+            )}
+
+            {!inviteResult ? (
+              <form onSubmit={handleSubmitInvite} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="invite-user-name"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Nama Lengkap
+                  </label>
+                  <input
+                    id="invite-user-name"
+                    type="text"
+                    required
+                    value={inviteName}
+                    onChange={(e) => setInviteName(e.target.value)}
+                    placeholder="Contoh: Nadia Larasati"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="invite-user-email"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Surel Kerja (Login)
+                  </label>
+                  <input
+                    id="invite-user-email"
+                    type="email"
+                    required
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="nama@pspk.id"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#102E50]/20 focus:border-[#102E50]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                    Penugasan Peran Sistem (RBAC):
+                  </label>
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {allRoles.map((r) => {
+                      const isChecked = inviteRoleKeys.includes(r.key);
+                      const isProtectedRole = r.key === "super_admin" || r.key === "admin_hr";
+                      const isRestrictedForAdminIt = !isSuperAdmin && isProtectedRole;
+
+                      return (
+                        <label
+                          key={r.id}
+                          className={`flex items-start gap-3 p-3 rounded-xl border transition-all ${
+                            isRestrictedForAdminIt
+                              ? "bg-slate-100/60 border-slate-200 opacity-60 cursor-not-allowed"
+                              : isChecked
+                                ? "bg-amber-50/40 border-amber-300 ring-1 ring-amber-300/40 cursor-pointer"
+                                : "bg-white border-slate-200 hover:border-slate-300 cursor-pointer"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={isRestrictedForAdminIt || isPending}
+                            checked={isChecked}
+                            onChange={() => handleToggleInviteRoleKey(r.key)}
+                            className="mt-0.5 w-4 h-4 rounded text-[#102E50] border-slate-300 focus:ring-[#102E50]"
+                          />
+                          <div className="flex-1 text-xs">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-800">{r.name}</span>
+                              <span className="font-mono text-[10px] text-slate-400">{r.key}</span>
+                            </div>
+                            <p className="text-slate-500 mt-0.5 text-[11px] leading-relaxed">
+                              {r.description || "Peran fungsional operasional sistem PSPK."}
+                            </p>
+                            {isRestrictedForAdminIt && (
+                              <p className="text-[10px] text-amber-700 font-medium mt-1">
+                                Hanya Super Admin yang berhak menugaskan peran ini.
+                              </p>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={handleCloseInviteModal}
+                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isPending || inviteRoleKeys.length === 0}
+                    className="px-5 py-2 text-xs font-semibold text-white bg-[#102E50] hover:bg-[#1a4473] disabled:opacity-50 rounded-lg transition-all shadow-xs flex items-center gap-2"
+                  >
+                    {isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Buat Akun & Hasilkan Sandi</span>
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div>
+                <div className="p-3 mb-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                  <span>
+                    Akun pengguna berhasil dibuat! Salin kata sandi sementara berikut — kata sandi
+                    hanya ditampilkan satu kali dan pengguna wajib menggantinya saat masuk pertama
+                    kali.
+                  </span>
+                </div>
+
+                <div className="bg-slate-900 text-slate-100 p-4 rounded-xl font-mono text-xs space-y-3 mb-6">
+                  <div>
+                    <span className="text-slate-400 text-[10px] block uppercase tracking-wider">
+                      Surel Akun:
+                    </span>
+                    <span className="text-emerald-400 font-bold">{inviteResult.email}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[10px] block uppercase tracking-wider">
+                      Kata Sandi Sementara:
+                    </span>
+                    <div className="flex items-center justify-between mt-1 bg-slate-800/80 px-3 py-2 rounded-lg border border-slate-700">
+                      <span className="text-amber-300 font-bold text-sm tracking-wider">
+                        {inviteResult.temporaryPassword}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyInvitePassword}
+                        className="inline-flex items-center gap-1 text-[11px] px-2 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded font-sans transition-colors"
+                      >
+                        {copiedInvitePassword ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <span className="text-emerald-400">Tersalin!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Salin</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={handleCloseInviteModal}
+                    className="px-5 py-2 text-xs font-semibold text-white bg-[#102E50] hover:bg-[#1a4473] rounded-lg transition-colors shadow-xs"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
