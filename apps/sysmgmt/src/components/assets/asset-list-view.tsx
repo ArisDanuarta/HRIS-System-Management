@@ -59,6 +59,7 @@ function exportAssetsToCsv(assets: SerializedAsset[]) {
   if (assets.length === 0) return;
 
   const headers = [
+    "No",
     "Tag Aset",
     "Nama Aset",
     "Kategori",
@@ -77,7 +78,7 @@ function exportAssetsToCsv(assets: SerializedAsset[]) {
 
   const csvRows: string[] = [headers.map(sanitizeCsvField).join(",")];
 
-  for (const a of assets) {
+  assets.forEach((a, index) => {
     const holder = a.activeAssignment?.employee
       ? `${a.activeAssignment.employee.fullName} (${a.activeAssignment.employee.employeeNo})`
       : "-";
@@ -87,6 +88,7 @@ function exportAssetsToCsv(assets: SerializedAsset[]) {
     const createdAtStr = new Date(a.createdAt).toISOString().split("T")[0];
 
     const row = [
+      index + 1,
       a.assetTag,
       a.name,
       a.category === "IT" ? "Perangkat IT" : "Aset Non-IT",
@@ -104,7 +106,7 @@ function exportAssetsToCsv(assets: SerializedAsset[]) {
     ];
 
     csvRows.push(row.map(sanitizeCsvField).join(","));
-  }
+  });
 
   const csvContent = `\uFEFF${csvRows.join("\r\n")}`;
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -331,11 +333,12 @@ export function AssetListView({
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={assets.length === 0}
                   onClick={() => {
                     setIsExcelMenuOpen(false);
-                    exportAssetsToXlsx(assets);
+                    void exportAssetsToXlsx(assets);
                   }}
-                  className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 text-slate-700 hover:text-[#102E50] transition-colors group cursor-pointer"
+                  className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 text-slate-700 hover:text-[#102E50] transition-colors group cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
                     <FileSpreadsheet className="w-3.5 h-3.5" />

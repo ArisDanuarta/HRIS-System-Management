@@ -137,4 +137,48 @@ describe("GET /api/audit/export", () => {
       }),
     );
   });
+
+  it("harus mengizinkan ekspor format Excel (.xlsx) dengan ?format=xlsx", async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      user: { id: "user-admin", email: "admin@pspk.id" },
+    } as unknown as MockSession);
+
+    vi.mocked(getAuthContext).mockResolvedValue({
+      userId: "user-admin",
+      employeeId: "emp-admin",
+      roles: ["admin_it"],
+      permissions: new Set(["sysmgmt.audit.export:all", "sysmgmt.audit.read:all"]),
+    } as unknown as MockAuthContext);
+
+    vi.mocked(prisma.auditLog.findMany).mockResolvedValue([
+      {
+        id: "log-10",
+        occurredAt: new Date("2026-10-13T10:00:00Z"),
+        app: "sysmgmt",
+        action: "CREATE",
+        actorEmail: "admin@pspk.id",
+        entityType: "Asset",
+        entityId: "asset-1",
+        ip: "127.0.0.1",
+        userAgent: "Chrome",
+      },
+    ] as unknown as MockAuditLog);
+
+    const req = createRequest("?format=xlsx");
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    expect(res.headers.get("Content-Disposition")).toContain(".xlsx");
+    const buf = Buffer.from(await res.arrayBuffer());
+    expect(buf.slice(0, 2).toString("utf8")).toBe("PK");
+    expect(writeAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "EXPORT",
+        after: expect.objectContaining({ exportType: "XLSX" }),
+      }),
+    );
+  });
 });

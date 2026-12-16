@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { AuditFilterOptions } from "@/server/queries/audit.queries";
 import {
   Search,
   RotateCcw,
   Download,
+  FileSpreadsheet,
+  ChevronDown,
 } from "lucide-react";
 
 interface AuditFilterToolbarProps {
@@ -45,6 +47,29 @@ export function AuditFilterToolbar({
   const [entityType, setEntityType] = useState(currentFilters.entityType);
   const [startDate, setStartDate] = useState(currentFilters.startDate);
   const [endDate, setEndDate] = useState(currentFilters.endDate);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setIsExportMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsExportMenuOpen(false);
+      }
+    }
+    if (isExportMenuOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isExportMenuOpen]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,7 +105,7 @@ export function AuditFilterToolbar({
     onApplyFilters(next);
   };
 
-  const handleExportCsv = () => {
+  const handleExport = (format: "csv" | "xlsx") => {
     const params = new URLSearchParams();
     if (currentFilters.q) params.set("q", currentFilters.q);
     if (currentFilters.app && currentFilters.app !== "ALL") params.set("app", currentFilters.app);
@@ -89,7 +114,9 @@ export function AuditFilterToolbar({
       params.set("entityType", currentFilters.entityType);
     if (currentFilters.startDate) params.set("startDate", currentFilters.startDate);
     if (currentFilters.endDate) params.set("endDate", currentFilters.endDate);
+    params.set("format", format);
 
+    setIsExportMenuOpen(false);
     window.open(`/api/audit/export?${params.toString()}`, "_blank");
   };
 
@@ -137,15 +164,69 @@ export function AuditFilterToolbar({
           )}
 
           {canExport && (
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 transition-colors shadow-2xs"
-              title="Unduh rekaman log audit dalam format file CSV (.csv)"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-600" />
-              <span>Ekspor Log (.CSV)</span>
-            </button>
+            <div className="relative" ref={exportMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                aria-expanded={isExportMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 transition-colors shadow-2xs cursor-pointer"
+                title="Pilih format ekspor buku besar audit log"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-600" />
+                <span>Ekspor Log</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                    isExportMenuOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {isExportMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-xl p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150"
+                >
+                  <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Pilih Format Ekspor
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleExport("xlsx")}
+                    className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-emerald-50/70 text-slate-700 hover:text-[#102E50] transition-colors cursor-pointer"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Ekspor Excel (.xlsx)</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">
+                        Laporan berformat PSPK &amp; ringkasan aktivitas
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleExport("csv")}
+                    className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 text-slate-700 hover:text-[#102E50] transition-colors cursor-pointer mt-0.5"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <Download className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Ekspor CSV (.csv)</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">
+                        Data terstruktur UTF-8 aman untuk spreadsheet
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
