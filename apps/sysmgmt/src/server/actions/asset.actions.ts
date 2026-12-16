@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma, writeAudit, getModuleFlags, isModuleActive } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
-import { assertCan } from "@pspk/rbac";
+import { assertCan, ForbiddenError } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
 import {
@@ -23,11 +23,21 @@ import {
   ImportAssetsBatchInput,
 } from "../schemas/asset.schema";
 
+class AssetActionValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AssetActionValidationError";
+  }
+}
+
 function formatAssetErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof z.ZodError) {
     return err.issues[0]?.message || err.errors[0]?.message || "Input data aset tidak valid.";
   }
-  return err instanceof Error ? err.message : fallback;
+  if (err instanceof ForbiddenError || err instanceof AssetActionValidationError) {
+    return err.message;
+  }
+  return fallback;
 }
 
 async function getActorInfo() {
@@ -35,12 +45,12 @@ async function getActorInfo() {
   const session = await getSession(reqHeaders);
 
   if (!session?.user) {
-    throw new Error("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
+    throw new AssetActionValidationError("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
   }
 
   const authCtx = await getAuthContext(session.user.id);
   if (!authCtx) {
-    throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
+    throw new AssetActionValidationError("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
   // Wajib memiliki izin tulis aset
@@ -78,40 +88,47 @@ export async function createAssetAction(rawInput: CreateAssetInput) {
       };
     }
 
-    const created = await prisma.asset.create({
-      data: {
-        category: parsed.category,
-        type: parsed.type,
-        name: parsed.name,
-        brand: parsed.brand || null,
-        model: parsed.model || null,
-        serialNumber: parsed.serialNumber || null,
-        assetTag: parsed.assetTag,
-        purchaseDate: parsed.purchaseDate ? new Date(parsed.purchaseDate) : null,
-        purchasePrice: parsed.purchasePrice !== undefined && parsed.purchasePrice !== null ? parsed.purchasePrice : null,
-        status: parsed.status || "IN_STOCK",
-        location: parsed.location || null,
-        notes: parsed.notes || null,
-        imageKey: parsed.imageKey || null,
-      },
-    });
+    const created = await prisma.$transaction(async (tx) => {
+      const asset = await tx.asset.create({
+        data: {
+          category: parsed.category,
+          type: parsed.type,
+          name: parsed.name,
+          brand: parsed.brand || null,
+          model: parsed.model || null,
+          serialNumber: parsed.serialNumber || null,
+          assetTag: parsed.assetTag,
+          purchaseDate: parsed.purchaseDate ? new Date(parsed.purchaseDate) : null,
+          purchasePrice: parsed.purchasePrice !== undefined && parsed.purchasePrice !== null ? parsed.purchasePrice : null,
+          status: parsed.status || "IN_STOCK",
+          location: parsed.location || null,
+          notes: parsed.notes || null,
+          imageKey: parsed.imageKey || null,
+        },
+      });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "CREATE",
-      entityType: "Asset",
-      entityId: created.id,
-      after: {
-        assetTag: created.assetTag,
-        name: created.name,
-        category: created.category,
-        status: created.status,
-        imageKey: created.imageKey,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "CREATE",
+          entityType: "Asset",
+          entityId: asset.id,
+          after: {
+            assetTag: asset.assetTag,
+            name: asset.name,
+            category: asset.category,
+            status: asset.status,
+            imageKey: asset.imageKey,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return asset;
     });
 
     revalidatePath("/aset");
@@ -156,26 +173,58 @@ export async function updateAssetAction(rawInput: UpdateAssetInput) {
       }
     }
 
-    const updated = await prisma.asset.update({
-      where: { id: parsed.id },
-      data: {
-        category: parsed.category,
-        type: parsed.type,
-        name: parsed.name,
-        brand: parsed.brand || null,
-        model: parsed.model || null,
-        serialNumber: parsed.serialNumber || null,
-        assetTag: parsed.assetTag,
-        purchaseDate: parsed.purchaseDate ? new Date(parsed.purchaseDate) : null,
-        purchasePrice: parsed.purchasePrice !== undefined && parsed.purchasePrice !== null ? parsed.purchasePrice : null,
-        status: parsed.status,
-        location: parsed.location || null,
-        notes: parsed.notes || null,
-        imageKey: parsed.imageKey !== undefined ? (parsed.imageKey || null) : existing.imageKey,
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const asset = await tx.asset.update({
+        where: { id: parsed.id },
+        data: {
+          category: parsed.category,
+          type: parsed.type,
+          name: parsed.name,
+          brand: parsed.brand || null,
+          model: parsed.model || null,
+          serialNumber: parsed.serialNumber || null,
+          assetTag: parsed.assetTag,
+          purchaseDate: parsed.purchaseDate ? new Date(parsed.purchaseDate) : null,
+          purchasePrice: parsed.purchasePrice !== undefined && parsed.purchasePrice !== null ? parsed.purchasePrice : null,
+          status: parsed.status,
+          location: parsed.location || null,
+          notes: parsed.notes || null,
+          imageKey: parsed.imageKey !== undefined ? (parsed.imageKey || null) : existing.imageKey,
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "UPDATE",
+          entityType: "Asset",
+          entityId: asset.id,
+          before: {
+            name: existing.name,
+            assetTag: existing.assetTag,
+            status: existing.status,
+            location: existing.location,
+            imageKey: existing.imageKey,
+          },
+          after: {
+            name: asset.name,
+            assetTag: asset.assetTag,
+            status: asset.status,
+            location: asset.location,
+            imageKey: asset.imageKey,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return asset;
     });
 
-    // Orphan file cleanup: jika foto aset diubah atau dihapus, bersihkan berkas fisik lama
+    // Orphan file cleanup: bersihkan berkas fisik lama setelah transaksi DB berhasil
     if (
       parsed.imageKey !== undefined &&
       existing.imageKey &&
@@ -188,31 +237,6 @@ export async function updateAssetAction(rawInput: UpdateAssetInput) {
         console.error("Gagal membersihkan berkas gambar lama di storage:", storageErr);
       }
     }
-
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "UPDATE",
-      entityType: "Asset",
-      entityId: updated.id,
-      before: {
-        name: existing.name,
-        assetTag: existing.assetTag,
-        status: existing.status,
-        location: existing.location,
-        imageKey: existing.imageKey,
-      },
-      after: {
-        name: updated.name,
-        assetTag: updated.assetTag,
-        status: updated.status,
-        location: updated.location,
-        imageKey: updated.imageKey,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
-    });
 
     revalidatePath("/aset");
     revalidatePath(`/aset/${parsed.id}`);
@@ -257,11 +281,33 @@ export async function deleteAssetAction(rawInput: DeleteAssetInput) {
       };
     }
 
-    await prisma.asset.delete({
-      where: { id: parsed.id },
+    await prisma.$transaction(async (tx) => {
+      await tx.asset.delete({
+        where: { id: parsed.id },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "DELETE",
+          entityType: "Asset",
+          entityId: existing.id,
+          before: {
+            name: existing.name,
+            assetTag: existing.assetTag,
+            serialNumber: existing.serialNumber,
+            imageKey: existing.imageKey,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
     });
 
-    // Orphan file cleanup: bersihkan foto fisik aset di storage jika ada
+    // Orphan file cleanup: bersihkan foto fisik aset setelah transaksi DB berhasil
     if (existing.imageKey) {
       try {
         const storage = getStorageProvider();
@@ -270,23 +316,6 @@ export async function deleteAssetAction(rawInput: DeleteAssetInput) {
         console.error("Gagal membersihkan berkas gambar aset yang dihapus di storage:", storageErr);
       }
     }
-
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "DELETE",
-      entityType: "Asset",
-      entityId: existing.id,
-      before: {
-        name: existing.name,
-        assetTag: existing.assetTag,
-        serialNumber: existing.serialNumber,
-        imageKey: existing.imageKey,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
-    });
 
     revalidatePath("/aset");
     revalidatePath("/dashboard");
@@ -319,34 +348,13 @@ export async function checkoutAssetAction(rawInput: CheckoutAssetInput) {
 
     const parsed = checkoutAssetSchema.parse(rawInput);
 
-    // Ambil aset
-    const asset = await prisma.asset.findUnique({
-      where: { id: parsed.assetId },
-      include: {
-        assignments: {
-          where: { returnedAt: null },
-        },
-      },
-    });
-
-    if (!asset) {
-      return { ok: false as const, error: "Aset tidak ditemukan." };
-    }
-
-    if (asset.assignments.length > 0 || asset.status === "ASSIGNED") {
-      return {
-        ok: false as const,
-        error: `Aset "${asset.name}" (${asset.assetTag}) sedang dipinjamkan kepada staf lain.`,
-      };
-    }
-
-    // Ambil pegawai penerima
+    // Ambil pegawai penerima (pastikan aktif dan tidak di-soft-delete)
     const employee = await prisma.employee.findUnique({
       where: { id: parsed.employeeId },
-      select: { id: true, fullName: true, status: true },
+      select: { id: true, fullName: true, status: true, deletedAt: true },
     });
 
-    if (!employee || employee.status !== "ACTIVE") {
+    if (!employee || employee.deletedAt !== null || employee.status !== "ACTIVE") {
       return {
         ok: false as const,
         error: "Pegawai penerima tidak ditemukan atau statusnya tidak aktif.",
@@ -355,8 +363,32 @@ export async function checkoutAssetAction(rawInput: CheckoutAssetInput) {
 
     const assignedDate = parsed.assignedAt ? new Date(parsed.assignedAt) : new Date();
 
-    const result = await prisma.$transaction(async (tx) => {
-      // 1. Buat record peminjaman
+    const txResult = await prisma.$transaction(async (tx) => {
+      const asset = await tx.asset.findUnique({
+        where: { id: parsed.assetId },
+        select: { id: true, name: true, assetTag: true, status: true },
+      });
+
+      if (!asset) {
+        throw new AssetActionValidationError("Aset tidak ditemukan.");
+      }
+
+      // Update bersyarat untuk mencegah race condition double-checkout
+      const updated = await tx.asset.updateMany({
+        where: {
+          id: asset.id,
+          status: { not: "ASSIGNED" },
+          assignments: { none: { returnedAt: null } },
+        },
+        data: { status: "ASSIGNED" },
+      });
+
+      if (updated.count === 0) {
+        throw new AssetActionValidationError(
+          `Aset "${asset.name}" (${asset.assetTag}) sedang dipinjamkan kepada staf lain.`,
+        );
+      }
+
       const assignment = await tx.assetAssignment.create({
         data: {
           assetId: asset.id,
@@ -367,42 +399,39 @@ export async function checkoutAssetAction(rawInput: CheckoutAssetInput) {
         },
       });
 
-      // 2. Update status aset ke ASSIGNED
-      await tx.asset.update({
-        where: { id: asset.id },
-        data: { status: "ASSIGNED" },
-      });
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "CHECKOUT",
+          entityType: "AssetAssignment",
+          entityId: assignment.id,
+          before: { assetStatus: asset.status },
+          after: {
+            assetId: asset.id,
+            assetTag: asset.assetTag,
+            employeeId: employee.id,
+            employeeName: employee.fullName,
+            conditionOut: parsed.conditionOut || "Baik / Normal",
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
 
-      return assignment;
-    });
-
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "CHECKOUT",
-      entityType: "AssetAssignment",
-      entityId: result.id,
-      before: { assetStatus: asset.status },
-      after: {
-        assetId: asset.id,
-        assetTag: asset.assetTag,
-        employeeId: employee.id,
-        employeeName: employee.fullName,
-        conditionOut: parsed.conditionOut || "Baik / Normal",
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      return { asset, assignment };
     });
 
     revalidatePath("/aset");
-    revalidatePath(`/aset/${asset.id}`);
+    revalidatePath(`/aset/${txResult.asset.id}`);
     revalidatePath("/dashboard");
 
     return {
       ok: true as const,
-      data: { assignmentId: result.id },
-      message: `Aset "${asset.name}" berhasil diserahkan kepada ${employee.fullName}.`,
+      data: { assignmentId: txResult.assignment.id },
+      message: `Aset "${txResult.asset.name}" berhasil diserahkan kepada ${employee.fullName}.`,
     };
   } catch (error: unknown) {
     return { ok: false as const, error: formatAssetErrorMessage(error, "Terjadi kesalahan saat serah terima aset.") };
@@ -426,62 +455,70 @@ export async function checkinAssetAction(rawInput: CheckinAssetInput) {
     }
 
     const parsed = checkinAssetSchema.parse(rawInput);
-
-    const assignment = await prisma.assetAssignment.findUnique({
-      where: { id: parsed.assignmentId },
-      include: {
-        asset: true,
-        employee: { select: { fullName: true } },
-      },
-    });
-
-    if (!assignment) {
-      return { ok: false as const, error: "Data serah terima tidak ditemukan." };
-    }
-
-    if (assignment.returnedAt !== null) {
-      return { ok: false as const, error: "Aset ini sudah tercatat telah dikembalikan sebelumnya." };
-    }
-
     const returnDate = parsed.returnedAt ? new Date(parsed.returnedAt) : new Date();
 
-    await prisma.$transaction(async (tx) => {
-      // 1. Tutup assignment dengan returnedAt & conditionIn
-      await tx.assetAssignment.update({
-        where: { id: assignment.id },
-        data: {
-          returnedAt: returnDate,
-          conditionIn: parsed.conditionIn || "Baik / Lengkap",
-          notes: parsed.notes ? `${assignment.notes ? assignment.notes + " | " : ""}${parsed.notes}` : assignment.notes,
+    const assignment = await prisma.$transaction(async (tx) => {
+      const existingAssignment = await tx.assetAssignment.findUnique({
+        where: { id: parsed.assignmentId },
+        include: {
+          asset: true,
+          employee: { select: { fullName: true } },
         },
       });
 
-      // 2. Update status aset (IN_STOCK / MAINTENANCE / RETIRED)
+      if (!existingAssignment) {
+        throw new AssetActionValidationError("Data serah terima tidak ditemukan.");
+      }
+
+      // Update bersyarat untuk mencegah race condition double-checkin
+      const updated = await tx.assetAssignment.updateMany({
+        where: {
+          id: existingAssignment.id,
+          returnedAt: null,
+        },
+        data: {
+          returnedAt: returnDate,
+          conditionIn: parsed.conditionIn || "Baik / Lengkap",
+          notes: parsed.notes
+            ? `${existingAssignment.notes ? existingAssignment.notes + " | " : ""}${parsed.notes}`
+            : existingAssignment.notes,
+        },
+      });
+
+      if (updated.count === 0) {
+        throw new AssetActionValidationError("Aset ini sudah tercatat telah dikembalikan sebelumnya.");
+      }
+
       await tx.asset.update({
-        where: { id: assignment.assetId },
+        where: { id: existingAssignment.assetId },
         data: { status: parsed.nextStatus },
       });
-    });
 
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "CHECKIN",
-      entityType: "AssetAssignment",
-      entityId: assignment.id,
-      before: {
-        assetStatus: assignment.asset.status,
-        returnedAt: null,
-      },
-      after: {
-        returnedAt: returnDate,
-        conditionIn: parsed.conditionIn || "Baik / Lengkap",
-        nextStatus: parsed.nextStatus,
-        employeeName: assignment.employee.fullName,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "CHECKIN",
+          entityType: "AssetAssignment",
+          entityId: existingAssignment.id,
+          before: {
+            assetStatus: existingAssignment.asset.status,
+            returnedAt: null,
+          },
+          after: {
+            returnedAt: returnDate,
+            conditionIn: parsed.conditionIn || "Baik / Lengkap",
+            nextStatus: parsed.nextStatus,
+            employeeName: existingAssignment.employee.fullName,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return existingAssignment;
     });
 
     revalidatePath("/aset");
@@ -649,43 +686,49 @@ export async function importAssetsBatchAction(rawInput: ImportAssetsBatchInput) 
       });
     }
 
-    // Eksekusi insert massal dalam satu batch createMany
-    let importedCount = 0;
-    if (validRowsToCreate.length > 0) {
-      const created = await prisma.asset.createMany({
-        data: validRowsToCreate.map((item) => ({
-          category: item.category,
-          type: item.type,
-          name: item.name,
-          brand: item.brand,
-          model: item.model,
-          serialNumber: item.serialNumber,
-          assetTag: item.assetTag,
-          purchaseDate: item.purchaseDate,
-          purchasePrice: item.purchasePrice,
-          status: item.status,
-          location: item.location,
-          notes: item.notes,
-        })),
-      });
-      importedCount = created.count;
-    }
+    // Eksekusi insert massal dan audit log dalam satu transaksi
+    const importedCount = await prisma.$transaction(async (tx) => {
+      let count = 0;
+      if (validRowsToCreate.length > 0) {
+        const created = await tx.asset.createMany({
+          data: validRowsToCreate.map((item) => ({
+            category: item.category,
+            type: item.type,
+            name: item.name,
+            brand: item.brand,
+            model: item.model,
+            serialNumber: item.serialNumber,
+            assetTag: item.assetTag,
+            purchaseDate: item.purchaseDate,
+            purchasePrice: item.purchasePrice,
+            status: item.status,
+            location: item.location,
+            notes: item.notes,
+          })),
+        });
+        count = created.count;
+      }
 
-    // Tulis Audit Log
-    await writeAudit({
-      actorUserId: actor.userId,
-      actorEmail: actor.email,
-      app: "sysmgmt",
-      action: "IMPORT",
-      entityType: "Asset",
-      entityId: "batch",
-      after: {
-        totalSubmitted: rows.length,
-        importedCount,
-        failedCount: failedRows.length,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.email,
+          app: "sysmgmt",
+          action: "IMPORT",
+          entityType: "Asset",
+          entityId: "batch",
+          after: {
+            totalSubmitted: rows.length,
+            importedCount: count,
+            failedCount: failedRows.length,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return count;
     });
 
     revalidatePath("/aset");

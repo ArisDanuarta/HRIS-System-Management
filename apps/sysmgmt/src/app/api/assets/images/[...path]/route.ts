@@ -28,10 +28,7 @@ export async function GET(
     // Seluruh pengguna internal dengan hak akses baca aset diizinkan melihat foto inventaris
     const canReadAsset =
       can(authCtx, "sysmgmt.asset.read:all") ||
-      can(authCtx, "sysmgmt.asset.read:own") ||
-      authCtx.roles.some((r) =>
-        ["super_admin", "admin_it", "admin_hr", "manager", "staff", "finance"].includes(r),
-      );
+      can(authCtx, "sysmgmt.asset.read:own");
 
     if (!canReadAsset) {
       return new Response(
@@ -76,12 +73,15 @@ export async function GET(
 
     const file = await storage.get(fullKey);
 
-    // Konversi node stream ke Web ReadableStream
+    // Konversi node stream ke Web ReadableStream dengan pembersihan stream saat cancel
     const webStream = new ReadableStream({
       start(controller) {
         file.stream.on("data", (chunk) => controller.enqueue(chunk));
         file.stream.on("end", () => controller.close());
         file.stream.on("error", (err) => controller.error(err));
+      },
+      cancel() {
+        file.stream.destroy();
       },
     });
 
@@ -98,7 +98,8 @@ export async function GET(
       headers: {
         "Content-Type": contentType,
         "Content-Length": String(file.size),
-        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=86400",
       },
     });
   } catch (error: unknown) {
