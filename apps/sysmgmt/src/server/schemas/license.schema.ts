@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const createLicenseSchema = z.object({
+const licenseBaseSchema = z.object({
   name: z.string().trim().min(2, "Nama lisensi / software wajib diisi, minimal 2 karakter"),
   vendor: z.string().trim().optional().nullable(),
   licenseKey: z.string().trim().optional().nullable(),
@@ -11,10 +11,25 @@ export const createLicenseSchema = z.object({
   notes: z.string().trim().optional().nullable(),
 });
 
-export const updateLicenseSchema = createLicenseSchema.extend({
-  id: z.string().min(1, "ID lisensi wajib diisi"),
-  clearLicenseKey: z.boolean().optional(),
-});
+const SEATS_USAGE_ERROR = "Jumlah kursi terpakai tidak boleh melebihi total kursi lisensi";
+
+export const createLicenseSchema = licenseBaseSchema.refine(
+  (data) => data.seatsUsed <= data.seatsTotal,
+  {
+    message: SEATS_USAGE_ERROR,
+    path: ["seatsUsed"],
+  },
+);
+
+export const updateLicenseSchema = licenseBaseSchema
+  .extend({
+    id: z.string().min(1, "ID lisensi wajib diisi"),
+    clearLicenseKey: z.boolean().optional(),
+  })
+  .refine((data) => data.seatsUsed <= data.seatsTotal, {
+    message: SEATS_USAGE_ERROR,
+    path: ["seatsUsed"],
+  });
 
 export const revealLicenseKeySchema = z.object({
   id: z.string().min(1, "ID lisensi wajib diisi"),

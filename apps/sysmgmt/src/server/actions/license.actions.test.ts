@@ -180,6 +180,19 @@ describe("license.actions.ts", () => {
         mockTx,
       );
     });
+
+    it("harus menolak pembaruan lisensi jika seatsUsed melebihi seatsTotal", async () => {
+      const res = await updateLicenseAction({
+        id: "lic-1",
+        name: "Figma Organization",
+        seatsTotal: 5,
+        seatsUsed: 8,
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("kursi terpakai");
+      expect(mockTx.softwareLicense.update).not.toHaveBeenCalled();
+    });
   });
 
   describe("revealLicenseKeyAction", () => {
