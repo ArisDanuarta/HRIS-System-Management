@@ -59,7 +59,7 @@ export function downloadAssetTemplateXlsx() {
       "Termasuk kabel USB-C bawaan pabrik",
     ],
     [
-      "PSPK-NON_IT-2026-0001",
+      "PSPK-NONIT-2026-0001",
       "Meja Kerja Ergonomis Standing Desk",
       "NON_IT",
       "Meja Kerja",
@@ -137,7 +137,7 @@ export function downloadAssetTemplateXlsx() {
       "Tag Aset",
       "Opsional",
       "Teks Unik",
-      "Kode inventaris unik aset. Jika dikosongkan, sistem PSPK akan otomatis membuatkan tag resmi (format: PSPK-IT-YYYY-XXXX atau PSPK-NON_IT-YYYY-XXXX). Jika diisi manual, pastikan belum pernah terdaftar.",
+      "Kode inventaris unik aset. Jika dikosongkan, sistem PSPK akan otomatis membuatkan tag resmi (format: PSPK-IT-YYYY-XXXX atau PSPK-NONIT-YYYY-XXXX). Jika diisi manual, pastikan belum pernah terdaftar.",
     ],
     [
       "Nama Aset",

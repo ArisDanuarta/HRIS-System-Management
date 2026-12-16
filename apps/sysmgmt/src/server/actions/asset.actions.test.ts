@@ -579,6 +579,20 @@ describe("asset.actions.ts", () => {
         expect(result.importedCount).toBe(2);
         expect(result.failedRows).toHaveLength(0);
         expect(mockTx.asset.createMany).toHaveBeenCalledTimes(1);
+        expect(mockTx.asset.createMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.arrayContaining([
+              expect.objectContaining({
+                category: "NON_IT",
+                assetTag: expect.stringMatching(/^PSPK-NONIT-\d{4}-0001$/),
+              }),
+              expect.objectContaining({
+                category: "IT",
+                assetTag: expect.stringMatching(/^PSPK-IT-\d{4}-0001$/),
+              }),
+            ]),
+          }),
+        );
         expect(db.writeAudit).toHaveBeenCalledWith(
           expect.objectContaining({
             action: "IMPORT",

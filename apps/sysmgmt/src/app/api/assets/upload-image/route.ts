@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import crypto from "node:crypto";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
+import { extractClientIp } from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
 import { writeAudit } from "@pspk/db";
 
@@ -78,10 +79,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Hanya pengguna dengan hak akses sysmgmt.asset.write:all (Admin IT & Super Admin) yang diizinkan mengunggah foto aset
-    const canWriteAsset =
-      can(authCtx, "sysmgmt.asset.write:all") ||
-      authCtx.roles.some((r) => ["super_admin", "admin_it"].includes(r));
+    // Hanya pengguna dengan hak akses sysmgmt.asset.write:all yang diizinkan mengunggah foto aset
+    const canWriteAsset = can(authCtx, "sysmgmt.asset.write:all");
 
     if (!canWriteAsset) {
       return Response.json(
@@ -143,7 +142,7 @@ export async function POST(request: NextRequest) {
     const storage = getStorageProvider();
     await storage.put(key, buffer, { contentType: file.type });
 
-    const ip = reqHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
+    const ip = extractClientIp(reqHeaders) || "127.0.0.1";
     const userAgent = reqHeaders.get("user-agent") || "unknown";
 
     await writeAudit({

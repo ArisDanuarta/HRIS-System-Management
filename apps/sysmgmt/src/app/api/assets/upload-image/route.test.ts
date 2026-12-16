@@ -239,4 +239,25 @@ describe("POST /api/assets/upload-image", () => {
     expect(mockStoragePut).toHaveBeenCalledTimes(1);
     expect(writeAudit).toHaveBeenCalledTimes(1);
   });
+
+  it("harus menolak (403) jika role admin_it tidak memiliki izin RBAC sysmgmt.asset.write:all", async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      user: { id: "user-it-noperm", email: "it@pspk.id", name: "Admin IT" },
+      session: { id: "sess-it", userId: "user-it-noperm", expiresAt: new Date() },
+    } as unknown as MockSession);
+
+    vi.mocked(getAuthContext).mockResolvedValue({
+      userId: "user-it-noperm",
+      employeeId: null,
+      roles: ["admin_it"],
+      permissions: new Set(["sysmgmt.asset.read:all"]),
+    });
+
+    const req = new NextRequest("http://localhost:3002/api/assets/upload-image", {
+      method: "POST",
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+  });
 });

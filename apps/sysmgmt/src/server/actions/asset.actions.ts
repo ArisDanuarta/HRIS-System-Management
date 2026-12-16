@@ -580,7 +580,7 @@ export async function importAssetsBatchAction(rawInput: ImportAssetsBatchInput) 
 
     // Kumpulkan sequence tertinggi terkini untuk auto-generate tag
     const prefixIt = `PSPK-IT-${currentYear}-`;
-    const prefixNonIt = `PSPK-NON_IT-${currentYear}-`;
+    const prefixNonIt = `PSPK-NONIT-${currentYear}-`;
 
     const [latestItTag, latestNonItTag] = await Promise.all([
       prisma.asset.findFirst({
