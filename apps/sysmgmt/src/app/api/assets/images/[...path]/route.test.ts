@@ -141,6 +141,28 @@ describe("GET /api/assets/images/[...path]", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("image/png");
     expect(res.headers.get("Content-Length")).toBe("17");
-    expect(res.headers.get("Cache-Control")).toContain("max-age=86400");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Cache-Control")).toBe("private, max-age=86400");
+  });
+
+  it("harus menolak (403) jika role tanpa izin RBAC sysmgmt.asset.read", async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      user: { id: "user-no-perm", email: "noperm@pspk.id" },
+      session: { id: "sess-1", userId: "user-no-perm", expiresAt: new Date() },
+    } as unknown as MockSession);
+
+    vi.mocked(getAuthContext).mockResolvedValue({
+      userId: "user-no-perm",
+      employeeId: "emp-1",
+      roles: ["staff"],
+      permissions: new Set(),
+    });
+
+    const req = createRequest("/api/assets/images/assets/images/laptop.png");
+    const res = await GET(req, {
+      params: Promise.resolve({ path: ["assets", "images", "laptop.png"] }),
+    });
+
+    expect(res.status).toBe(403);
   });
 });

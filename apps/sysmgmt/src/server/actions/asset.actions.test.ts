@@ -47,12 +47,20 @@ vi.mock("@pspk/auth", () => ({
 
 const mockTx = {
   assetAssignment: {
+    findUnique: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   },
   asset: {
+    findUnique: vi.fn(),
     create: vi.fn(),
+    createMany: vi.fn().mockImplementation(async ({ data }) => ({
+      count: Array.isArray(data) ? data.length : 0,
+    })),
     update: vi.fn(),
+    updateMany: vi.fn(),
+    delete: vi.fn(),
   },
 };
 
@@ -121,7 +129,7 @@ describe("asset.actions.ts", () => {
       const db = await import("@pspk/db");
 
       vi.mocked(db.prisma.asset.findUnique).mockResolvedValueOnce(null);
-      vi.mocked(db.prisma.asset.create).mockResolvedValueOnce({
+      mockTx.asset.create.mockResolvedValueOnce({
         id: "new-asset-id",
         assetTag: "PSPK-IT-2026-0002",
         name: "Dell UltraSharp 27",
@@ -146,6 +154,7 @@ describe("asset.actions.ts", () => {
           entityType: "Asset",
           entityId: "new-asset-id",
         }),
+        mockTx,
       );
     });
 
@@ -153,7 +162,7 @@ describe("asset.actions.ts", () => {
       const db = await import("@pspk/db");
 
       vi.mocked(db.prisma.asset.findUnique).mockResolvedValueOnce(null);
-      vi.mocked(db.prisma.asset.create).mockResolvedValueOnce({
+      mockTx.asset.create.mockResolvedValueOnce({
         id: "asset-with-image",
         assetTag: "PSPK-IT-2026-0003",
         name: "MacBook Air M2",
@@ -172,7 +181,7 @@ describe("asset.actions.ts", () => {
       });
 
       expect(result.ok).toBe(true);
-      expect(db.prisma.asset.create).toHaveBeenCalledWith(
+      expect(mockTx.asset.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
             imageKey: "assets/images/macbook-air.png",
@@ -195,7 +204,7 @@ describe("asset.actions.ts", () => {
         status: "IN_STOCK",
       } as never);
 
-      vi.mocked(db.prisma.asset.update).mockResolvedValueOnce({
+      mockTx.asset.update.mockResolvedValueOnce({
         id: "asset-update-1",
         assetTag: "PSPK-IT-2026-0001",
         name: "Laptop Baru",
@@ -220,6 +229,7 @@ describe("asset.actions.ts", () => {
           entityType: "Asset",
           entityId: "asset-update-1",
         }),
+        mockTx,
       );
     });
 
@@ -236,7 +246,7 @@ describe("asset.actions.ts", () => {
         imageKey: "assets/images/old-photo.jpg",
       } as never);
 
-      vi.mocked(db.prisma.asset.update).mockResolvedValueOnce({
+      mockTx.asset.update.mockResolvedValueOnce({
         id: "asset-img-1",
         assetTag: "PSPK-IT-2026-0001",
         name: "Laptop",
@@ -287,12 +297,12 @@ describe("asset.actions.ts", () => {
         assignments: [],
       } as never);
 
-      vi.mocked(db.prisma.asset.delete).mockResolvedValueOnce({} as never);
+      mockTx.asset.delete.mockResolvedValueOnce({} as never);
 
       const result = await deleteAssetAction({ id: "idle-asset-id" });
 
       expect(result.ok).toBe(true);
-      expect(db.prisma.asset.delete).toHaveBeenCalledWith({
+      expect(mockTx.asset.delete).toHaveBeenCalledWith({
         where: { id: "idle-asset-id" },
       });
       expect(db.writeAudit).toHaveBeenCalledWith(
@@ -300,6 +310,7 @@ describe("asset.actions.ts", () => {
           action: "DELETE",
           entityType: "Asset",
         }),
+        mockTx,
       );
     });
 
@@ -314,7 +325,7 @@ describe("asset.actions.ts", () => {
         imageKey: "assets/images/projector.jpg",
       } as never);
 
-      vi.mocked(db.prisma.asset.delete).mockResolvedValueOnce({} as never);
+      mockTx.asset.delete.mockResolvedValueOnce({} as never);
 
       const result = await deleteAssetAction({ id: "asset-with-img-delete" });
 
@@ -342,20 +353,20 @@ describe("asset.actions.ts", () => {
       const db = await import("@pspk/db");
 
       vi.mocked(db.isModuleActive).mockReturnValueOnce(true);
-      vi.mocked(db.prisma.asset.findUnique).mockResolvedValueOnce({
-        id: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
-        name: "MacBook Pro M3",
-        assetTag: "PSPK-IT-2026-0001",
-        status: "IN_STOCK",
-        assignments: [],
-      } as never);
-
       vi.mocked(db.prisma.employee.findUnique).mockResolvedValueOnce({
         id: "e1f2a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b",
         fullName: "Budi Santoso",
         status: "ACTIVE",
+        deletedAt: null,
       } as never);
 
+      mockTx.asset.findUnique.mockResolvedValueOnce({
+        id: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+        name: "MacBook Pro M3",
+        assetTag: "PSPK-IT-2026-0001",
+        status: "IN_STOCK",
+      } as never);
+      mockTx.asset.updateMany.mockResolvedValueOnce({ count: 1 });
       mockTx.assetAssignment.create.mockResolvedValueOnce({
         id: "ass-created-id",
       });
@@ -367,25 +378,79 @@ describe("asset.actions.ts", () => {
       });
 
       expect(result.ok).toBe(true);
-      expect(mockTx.assetAssignment.create).toHaveBeenCalled();
-      expect(mockTx.asset.update).toHaveBeenCalledWith(
+      expect(mockTx.asset.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: expect.objectContaining({
+            id: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+            status: { not: "ASSIGNED" },
+          }),
           data: { status: "ASSIGNED" },
         }),
       );
+      expect(mockTx.assetAssignment.create).toHaveBeenCalled();
+      expect(db.writeAudit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "CHECKOUT",
+          entityType: "AssetAssignment",
+        }),
+        mockTx,
+      );
+    });
+
+    it("harus menolak checkout jika terjadi race condition (updateMany count === 0) atau pegawai di-soft-delete", async () => {
+      const db = await import("@pspk/db");
+
+      vi.mocked(db.isModuleActive).mockReturnValueOnce(true);
+      vi.mocked(db.prisma.employee.findUnique).mockResolvedValueOnce({
+        id: "e1f2a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b",
+        fullName: "Pegawai Terhapus",
+        status: "ACTIVE",
+        deletedAt: new Date("2026-01-01"),
+      } as never);
+
+      const softDelRes = await checkoutAssetAction({
+        assetId: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+        employeeId: "e1f2a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b",
+      });
+      expect(softDelRes.ok).toBe(false);
+      expect(softDelRes.error).toContain("tidak aktif");
+
+      vi.mocked(db.isModuleActive).mockReturnValueOnce(true);
+      vi.mocked(db.prisma.employee.findUnique).mockResolvedValueOnce({
+        id: "e1f2a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b",
+        fullName: "Budi Santoso",
+        status: "ACTIVE",
+        deletedAt: null,
+      } as never);
+      mockTx.asset.findUnique.mockResolvedValueOnce({
+        id: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+        name: "MacBook Pro M3",
+        assetTag: "PSPK-IT-2026-0001",
+        status: "IN_STOCK",
+      } as never);
+      mockTx.asset.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      const raceRes = await checkoutAssetAction({
+        assetId: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+        employeeId: "e1f2a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b",
+      });
+      expect(raceRes.ok).toBe(false);
+      expect(raceRes.error).toContain("sedang dipinjamkan");
+      expect(mockTx.assetAssignment.create).not.toHaveBeenCalled();
     });
 
     it("harus berhasil checkin aset kembali ke gudang saat sub-modul aktif", async () => {
       const db = await import("@pspk/db");
 
       vi.mocked(db.isModuleActive).mockReturnValueOnce(true);
-      vi.mocked(db.prisma.assetAssignment.findUnique).mockResolvedValueOnce({
+      mockTx.assetAssignment.findUnique.mockResolvedValueOnce({
         id: "ass-1234-5678",
         assetId: "asset-123",
         returnedAt: null,
         asset: { id: "asset-123", name: "Lenovo ThinkPad", status: "ASSIGNED" },
         employee: { fullName: "Siti Rahma" },
       } as never);
+      mockTx.assetAssignment.updateMany.mockResolvedValueOnce({ count: 1 });
 
       const result = await checkinAssetAction({
         assignmentId: "33333333-3333-3333-3333-333333333333",
@@ -395,11 +460,22 @@ describe("asset.actions.ts", () => {
       });
 
       expect(result.ok).toBe(true);
-      expect(mockTx.assetAssignment.update).toHaveBeenCalled();
+      expect(mockTx.assetAssignment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: "ass-1234-5678", returnedAt: null }),
+        }),
+      );
       expect(mockTx.asset.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: { status: "IN_STOCK" },
         }),
+      );
+      expect(db.writeAudit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "CHECKIN",
+          entityType: "AssetAssignment",
+        }),
+        mockTx,
       );
     });
   });
@@ -502,12 +578,13 @@ describe("asset.actions.ts", () => {
       if (result.ok) {
         expect(result.importedCount).toBe(2);
         expect(result.failedRows).toHaveLength(0);
-        expect(db.prisma.asset.createMany).toHaveBeenCalledTimes(1);
+        expect(mockTx.asset.createMany).toHaveBeenCalledTimes(1);
         expect(db.writeAudit).toHaveBeenCalledWith(
           expect.objectContaining({
             action: "IMPORT",
             entityType: "Asset",
           }),
+          mockTx,
         );
       }
     });
