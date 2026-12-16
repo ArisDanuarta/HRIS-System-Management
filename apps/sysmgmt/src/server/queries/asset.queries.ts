@@ -310,7 +310,8 @@ export async function getAssetStats(): Promise<AssetStats> {
  */
 export async function getNextAssetTag(category: "IT" | "NON_IT"): Promise<string> {
   const year = new Date().getFullYear();
-  const prefix = `PSPK-${category}-${year}-`;
+  const categoryCode = category === "IT" ? "IT" : "NONIT";
+  const prefix = `PSPK-${categoryCode}-${year}-`;
 
   // Cari aset dengan prefix tahun & kategori ini
   const existingAssets = await prisma.asset.findMany({

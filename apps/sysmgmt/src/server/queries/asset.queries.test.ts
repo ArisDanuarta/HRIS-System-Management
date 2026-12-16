@@ -134,6 +134,21 @@ describe("asset.queries.ts", () => {
     expect(tag).toBe(`PSPK-IT-${currentYear}-0043`);
   });
 
+  it("getNextAssetTag harus memakai prefiks PSPK-NONIT- untuk kategori NON_IT", async () => {
+    const db = await import("@pspk/db");
+    const currentYear = new Date().getFullYear();
+
+    vi.mocked(db.prisma.asset.findMany).mockResolvedValueOnce([]);
+    const initialTag = await getNextAssetTag("NON_IT");
+    expect(initialTag).toBe(`PSPK-NONIT-${currentYear}-0001`);
+
+    vi.mocked(db.prisma.asset.findMany).mockResolvedValueOnce([
+      { assetTag: `PSPK-NONIT-${currentYear}-0007` } as never,
+    ]);
+    const nextTag = await getNextAssetTag("NON_IT");
+    expect(nextTag).toBe(`PSPK-NONIT-${currentYear}-0008`);
+  });
+
   it("getAssetById harus mengembalikan null jika aset tidak ditemukan", async () => {
     const db = await import("@pspk/db");
 
