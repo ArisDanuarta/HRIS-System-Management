@@ -35,6 +35,15 @@ vi.mock("@pspk/auth", () => ({
   getAuthContext: vi.fn().mockImplementation(() => Promise.resolve(mockAuthCtx)),
 }));
 
+const mockTx = {
+  softwareLicense: {
+    findUnique: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+  },
+};
+
 vi.mock("@pspk/db", async () => {
   const actual = await vi.importActual<typeof import("@pspk/db")>("@pspk/db");
   return {
@@ -47,6 +56,7 @@ vi.mock("@pspk/db", async () => {
         update: vi.fn(),
         delete: vi.fn(),
       },
+      $transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx)),
     },
     writeAudit: vi.fn().mockResolvedValue(undefined),
   };
@@ -64,7 +74,7 @@ describe("license.actions.ts", () => {
     it("harus membuat lisensi baru dan mengenkripsi kunci produk jika ada", async () => {
       const db = await import("@pspk/db");
 
-      vi.mocked(db.prisma.softwareLicense.create).mockResolvedValueOnce({
+      mockTx.softwareLicense.create.mockResolvedValueOnce({
         id: "lic-created-1",
         name: "Google Workspace Enterprise",
         vendor: "Google Cloud",
@@ -93,7 +103,7 @@ describe("license.actions.ts", () => {
       expect(res.data?.id).toBe("lic-created-1");
 
       // Verifikasi create dipanggil dengan licenseKeyEnc terisi
-      const createCall = vi.mocked(db.prisma.softwareLicense.create).mock.calls[0]![0];
+      const createCall = mockTx.softwareLicense.create.mock.calls[0]![0];
       expect(createCall.data.licenseKeyEnc).not.toBeNull();
       expect(createCall.data.licenseKeyEnc).not.toBe("PROD-KEY-1234-5678"); // Harus terenkripsi
 
@@ -104,13 +114,25 @@ describe("license.actions.ts", () => {
       expect(auditArg.entityType).toBe("SoftwareLicense");
       expect(JSON.stringify(auditArg.after)).not.toContain("PROD-KEY-1234-5678");
     });
+
+    it("harus menolak pembuatan lisensi jika seatsUsed melebihi seatsTotal", async () => {
+      const res = await createLicenseAction({
+        name: "Figma Pro",
+        seatsTotal: 5,
+        seatsUsed: 10,
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("kursi terpakai");
+      expect(mockTx.softwareLicense.create).not.toHaveBeenCalled();
+    });
   });
 
   describe("updateLicenseAction", () => {
     it("harus memperbarui data lisensi dan mengupdate kunci jika diberikan", async () => {
       const db = await import("@pspk/db");
 
-      vi.mocked(db.prisma.softwareLicense.findUnique).mockResolvedValueOnce({
+      mockTx.softwareLicense.findUnique.mockResolvedValueOnce({
         id: "lic-1",
         name: "Figma Old",
         vendor: "Figma",
@@ -124,7 +146,7 @@ describe("license.actions.ts", () => {
         updatedAt: new Date(),
       });
 
-      vi.mocked(db.prisma.softwareLicense.update).mockResolvedValueOnce({
+      mockTx.softwareLicense.update.mockResolvedValueOnce({
         id: "lic-1",
         name: "Figma Organization",
         vendor: "Figma Inc",
@@ -149,12 +171,13 @@ describe("license.actions.ts", () => {
       });
 
       expect(res.ok).toBe(true);
-      expect(db.prisma.softwareLicense.update).toHaveBeenCalledTimes(1);
+      expect(mockTx.softwareLicense.update).toHaveBeenCalledTimes(1);
       expect(db.writeAudit).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "UPDATE",
           entityType: "SoftwareLicense",
         }),
+        mockTx,
       );
     });
   });
@@ -167,7 +190,7 @@ describe("license.actions.ts", () => {
       const plainSecret = "SECRET-PRODUCT-KEY-XYZ";
       const encryptedSecret = encryptField(plainSecret);
 
-      vi.mocked(db.prisma.softwareLicense.findUnique).mockResolvedValueOnce({
+      mockTx.softwareLicense.findUnique.mockResolvedValueOnce({
         id: "lic-secret",
         name: "Zoom Pro Enterprise",
         vendor: "Zoom",
@@ -202,7 +225,7 @@ describe("license.actions.ts", () => {
     it("harus menolak jika lisensi tidak memiliki kunci tersimpan", async () => {
       const db = await import("@pspk/db");
 
-      vi.mocked(db.prisma.softwareLicense.findUnique).mockResolvedValueOnce({
+      mockTx.softwareLicense.findUnique.mockResolvedValueOnce({
         id: "lic-no-key",
         name: "Free Tool",
         vendor: "Free",
@@ -230,7 +253,7 @@ describe("license.actions.ts", () => {
     it("harus menghapus lisensi dan mencatat audit log DELETE", async () => {
       const db = await import("@pspk/db");
 
-      vi.mocked(db.prisma.softwareLicense.findUnique).mockResolvedValueOnce({
+      mockTx.softwareLicense.findUnique.mockResolvedValueOnce({
         id: "lic-del",
         name: "Old Software",
         vendor: "Old Vendor",
@@ -244,7 +267,7 @@ describe("license.actions.ts", () => {
         updatedAt: new Date(),
       });
 
-      vi.mocked(db.prisma.softwareLicense.delete).mockResolvedValueOnce({
+      mockTx.softwareLicense.delete.mockResolvedValueOnce({
         id: "lic-del",
         name: "Old Software",
         vendor: "Old Vendor",
@@ -261,7 +284,7 @@ describe("license.actions.ts", () => {
       const res = await deleteLicenseAction({ id: "lic-del" });
 
       expect(res.ok).toBe(true);
-      expect(db.prisma.softwareLicense.delete).toHaveBeenCalledWith({
+      expect(mockTx.softwareLicense.delete).toHaveBeenCalledWith({
         where: { id: "lic-del" },
       });
       expect(db.writeAudit).toHaveBeenCalledWith(
@@ -269,6 +292,7 @@ describe("license.actions.ts", () => {
           action: "DELETE",
           entityType: "SoftwareLicense",
         }),
+        mockTx,
       );
     });
   });

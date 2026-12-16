@@ -41,11 +41,26 @@ vi.mock("@pspk/auth", () => ({
   getAuthContext: vi.fn().mockImplementation(() => Promise.resolve(mockAuthCtx)),
 }));
 
+const mockTx = {
+  employee: {
+    findUnique: vi.fn(),
+  },
+  credential: {
+    findUnique: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+  },
+};
+
 vi.mock("@pspk/db", async () => {
   const actual = await vi.importActual<typeof import("@pspk/db")>("@pspk/db");
   return {
     ...actual,
     prisma: {
+      employee: {
+        findUnique: vi.fn(),
+      },
       credential: {
         findUnique: vi.fn(),
         findMany: vi.fn().mockResolvedValue([]),
@@ -53,6 +68,7 @@ vi.mock("@pspk/db", async () => {
         update: vi.fn(),
         delete: vi.fn(),
       },
+      $transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx)),
     },
     writeAudit: vi.fn().mockResolvedValue(undefined),
   };
@@ -86,9 +102,14 @@ describe("credential.actions.ts", () => {
 
   describe("createCredentialAction", () => {
     it("harus berhasil membuat kredensial baru dengan password terenkripsi", async () => {
-      const { prisma, writeAudit } = await import("@pspk/db");
+      const { writeAudit } = await import("@pspk/db");
 
-      vi.mocked(prisma.credential.create).mockResolvedValue(sampleCredential);
+      mockTx.employee.findUnique.mockResolvedValueOnce({
+        id: "emp-1",
+        status: "ACTIVE",
+        deletedAt: null,
+      });
+      mockTx.credential.create.mockResolvedValue(sampleCredential);
 
       const res = await createCredentialAction({
         title: "Instagram Resmi PSPK",
@@ -112,7 +133,7 @@ describe("credential.actions.ts", () => {
       }
 
       // Verifikasi create dipanggil dengan passwordEnc terenkripsi (bukan plaintext)
-      const createCall = vi.mocked(prisma.credential.create).mock.calls[0]?.[0];
+      const createCall = mockTx.credential.create.mock.calls[0]?.[0];
       expect(createCall?.data.passwordEnc).not.toBe("SuperSecretPassword123!");
       expect(createCall?.data.passwordEnc).toBeDefined();
 
@@ -124,6 +145,28 @@ describe("credential.actions.ts", () => {
       expect((auditCall?.after as Record<string, unknown>)?.hasPassword).toBe(true);
       // Memastikan plaintext password tidak bocor ke log
       expect(JSON.stringify(auditCall)).not.toContain("SuperSecretPassword123!");
+    });
+
+    it("harus menolak picEmployeeId yang tidak aktif atau sudah di-soft-delete", async () => {
+      mockTx.employee.findUnique.mockResolvedValueOnce({
+        id: "emp-resigned",
+        status: "RESIGNED",
+        deletedAt: null,
+      });
+
+      const res = await createCredentialAction({
+        title: "Akun Canva Tim",
+        category: "SAAS_TOOL",
+        username: "canva@pspk.id",
+        password: "Password123!",
+        picEmployeeId: "emp-resigned",
+      });
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toContain("Pegawai PIC");
+      }
+      expect(mockTx.credential.create).not.toHaveBeenCalled();
     });
 
     it("harus menolak input jika username dan email sama-sama kosong", async () => {
@@ -144,10 +187,10 @@ describe("credential.actions.ts", () => {
 
   describe("updateCredentialAction", () => {
     it("harus berhasil memperbarui metadata dan merotasi password baru", async () => {
-      const { prisma, writeAudit } = await import("@pspk/db");
+      const { writeAudit } = await import("@pspk/db");
 
-      vi.mocked(prisma.credential.findUnique).mockResolvedValue(sampleCredential);
-      vi.mocked(prisma.credential.update).mockResolvedValue({
+      mockTx.credential.findUnique.mockResolvedValue(sampleCredential);
+      mockTx.credential.update.mockResolvedValue({
         ...sampleCredential,
         title: "Instagram Resmi PSPK (Updated)",
         passwordEnc: "enc:new:password",
@@ -162,23 +205,24 @@ describe("credential.actions.ts", () => {
       });
 
       expect(res.ok).toBe(true);
-      expect(prisma.credential.update).toHaveBeenCalledTimes(1);
+      expect(mockTx.credential.update).toHaveBeenCalledTimes(1);
       expect(writeAudit).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "UPDATE",
           entityType: "Credential",
           entityId: "cred-123",
         }),
+        mockTx,
       );
     });
   });
 
   describe("revealCredentialPasswordAction", () => {
     it("harus berhasil mendekripsi password dan mencatat audit log", async () => {
-      const { prisma, writeAudit } = await import("@pspk/db");
+      const { writeAudit } = await import("@pspk/db");
       const encryptedSecret = encryptField("RahasiaNegara2026!");
 
-      vi.mocked(prisma.credential.findUnique).mockResolvedValue({
+      mockTx.credential.findUnique.mockResolvedValue({
         ...sampleCredential,
         id: "cred-999",
         title: "cPanel Hosting",
@@ -223,9 +267,7 @@ describe("credential.actions.ts", () => {
     });
 
     it("harus menangani kegagalan dekripsi secara aman jika ciphertext tidak valid", async () => {
-      const { prisma } = await import("@pspk/db");
-
-      vi.mocked(prisma.credential.findUnique).mockResolvedValueOnce({
+      mockTx.credential.findUnique.mockResolvedValueOnce({
         ...sampleCredential,
         id: "cred-corrupted",
         passwordEnc: "corrupted:invalid:cipher",
@@ -242,9 +284,9 @@ describe("credential.actions.ts", () => {
 
   describe("deleteCredentialAction", () => {
     it("harus berhasil menghapus kredensial dan mencatat audit log", async () => {
-      const { prisma, writeAudit } = await import("@pspk/db");
+      const { writeAudit } = await import("@pspk/db");
 
-      vi.mocked(prisma.credential.findUnique).mockResolvedValue({
+      mockTx.credential.findUnique.mockResolvedValue({
         ...sampleCredential,
         id: "cred-del-1",
         title: "Twitter Lama",
@@ -253,18 +295,19 @@ describe("credential.actions.ts", () => {
         email: null,
       });
 
-      vi.mocked(prisma.credential.delete).mockResolvedValue(sampleCredential);
+      mockTx.credential.delete.mockResolvedValue(sampleCredential);
 
       const res = await deleteCredentialAction({ id: "cred-del-1" });
 
       expect(res.ok).toBe(true);
-      expect(prisma.credential.delete).toHaveBeenCalledWith({ where: { id: "cred-del-1" } });
+      expect(mockTx.credential.delete).toHaveBeenCalledWith({ where: { id: "cred-del-1" } });
       expect(writeAudit).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "DELETE",
           entityType: "Credential",
           entityId: "cred-del-1",
         }),
+        mockTx,
       );
     });
   });
