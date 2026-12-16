@@ -236,7 +236,11 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
           </div>
 
           {/* Tabel Matriks Grid Interaktif (Sub-Tahap A3) */}
-          <RoleMatrixView matrixData={matrixData} />
+          <RoleMatrixView
+            matrixData={matrixData}
+            isSuperAdmin={isSuperAdmin}
+            actorPermissionKeys={Array.from(authCtx.permissions)}
+          />
         </div>
       )}
 

@@ -51,6 +51,8 @@ import {
 
 interface RoleMatrixViewProps {
   matrixData: RoleMatrixData;
+  isSuperAdmin?: boolean;
+  actorPermissionKeys?: string[];
 }
 
 // Pemetaan Ikon Kategori
@@ -96,8 +98,13 @@ function createInitialMatrixState(
   return state;
 }
 
-export function RoleMatrixView({ matrixData }: RoleMatrixViewProps) {
+export function RoleMatrixView({
+  matrixData,
+  isSuperAdmin = false,
+  actorPermissionKeys = [],
+}: RoleMatrixViewProps) {
   const router = useRouter();
+  const actorPermSet = useMemo(() => new Set(actorPermissionKeys), [actorPermissionKeys]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedModule, setSelectedModule] = useState<"ALL" | "hris" | "sysmgmt">("ALL");
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
@@ -160,9 +167,34 @@ export function RoleMatrixView({ matrixData }: RoleMatrixViewProps) {
     setCollapsedCategories(allCollapsed);
   };
 
+  const isRoleLocked = (roleKey: string) =>
+    roleKey === "super_admin" || (!isSuperAdmin && roleKey === "admin_hr");
+
+  const getCellLockReason = (
+    roleKey: string,
+    permKey: string,
+    initialHasAccess: boolean,
+  ): string | null => {
+    if (roleKey === "super_admin") {
+      return "Super Admin memiliki akses penuh permanen.";
+    }
+    if (!isSuperAdmin && roleKey === "admin_hr") {
+      return "Hanya Super Admin yang berhak mengubah wewenang peran Admin HR.";
+    }
+    if (!isSuperAdmin && !initialHasAccess) {
+      if (permKey.startsWith("hris.")) {
+        return "Hanya Super Admin yang berhak menambahkan izin HRIS.";
+      }
+      if (!actorPermSet.has(permKey)) {
+        return "Anda tidak dapat memberikan izin yang tidak Anda miliki sendiri.";
+      }
+    }
+    return null;
+  };
+
   // Toggle centang wewenang pada mode edit
-  const toggleCell = (roleKey: string, permKey: string) => {
-    if (roleKey === "super_admin") return; // Terkunci aman
+  const toggleCell = (roleKey: string, permKey: string, initialHasAccess: boolean) => {
+    if (getCellLockReason(roleKey, permKey, initialHasAccess) !== null) return;
 
     setEditedMatrix((prev) => {
       const roleMap = { ...(prev[roleKey] || {}) };
@@ -178,7 +210,7 @@ export function RoleMatrixView({ matrixData }: RoleMatrixViewProps) {
   const changeCount = useMemo(() => {
     let count = 0;
     for (const role of matrixData.roles) {
-      if (role.key === "super_admin") continue;
+      if (isRoleLocked(role.key)) continue;
       for (const cat of matrixData.categories) {
         for (const perm of cat.permissions) {
           const initialVal = perm.roleAccess[role.key] ?? false;
@@ -207,7 +239,7 @@ export function RoleMatrixView({ matrixData }: RoleMatrixViewProps) {
       const updates: Array<{ roleKey: string; permissionKeys: string[] }> = [];
 
       for (const role of matrixData.roles) {
-        if (role.key === "super_admin") continue;
+        if (isRoleLocked(role.key)) continue;
 
         let hasChanges = false;
         const activeKeys: string[] = [];
@@ -491,16 +523,18 @@ export function RoleMatrixView({ matrixData }: RoleMatrixViewProps) {
                   <Edit3 className="w-3.5 h-3.5 text-[#F2AF3E]" />
                   <span>Ubah Hak Akses</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowResetModal(true)}
-                  disabled={isResetting}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-[#102E50] hover:bg-slate-50 active:scale-95 transition-all shadow-2xs"
-                  title="Kembalikan wewenang peran ke standar awal blueprint PSPK"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Default Sistem</span>
-                </button>
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowResetModal(true)}
+                    disabled={isResetting}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-[#102E50] hover:bg-slate-50 active:scale-95 transition-all shadow-2xs"
+                    title="Kembalikan wewenang peran ke standar awal blueprint PSPK"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Default Sistem</span>
+                  </button>
+                )}
               </div>
             ) : (
               <div className="flex items-center gap-2">
@@ -618,6 +652,11 @@ export function RoleMatrixView({ matrixData }: RoleMatrixViewProps) {
                               <Lock className="w-3 h-3 text-[#F2AF3E]" />
                             </span>
                           )}
+                          {!isSuperAdmin && role.key === "admin_hr" && (
+                            <span title="Hanya Super Admin yang berhak mengubah peran Admin HR">
+                              <Lock className="w-3 h-3 text-slate-300" />
+                            </span>
+                          )}
                         </div>
                         <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-white/15 text-[#F2AF3E] mt-0.5 font-normal">
                           {role.key === "super_admin"
@@ -726,7 +765,13 @@ export function RoleMatrixView({ matrixData }: RoleMatrixViewProps) {
 
                             {/* Kolom Akses per Peran */}
                             {matrixData.roles.map((role) => {
+                              const initialHasAccess = perm.roleAccess[role.key] ?? false;
                               const isChecked = editedMatrix[role.key]?.[perm.key] ?? false;
+                              const lockReason = getCellLockReason(
+                                role.key,
+                                perm.key,
+                                initialHasAccess,
+                              );
 
                               return (
                                 <td
@@ -743,10 +788,26 @@ export function RoleMatrixView({ matrixData }: RoleMatrixViewProps) {
                                         <Lock className="w-2.5 h-2.5 text-amber-600" />
                                         <span>Permanen</span>
                                       </span>
+                                    ) : lockReason ? (
+                                      <button
+                                        type="button"
+                                        disabled
+                                        title={lockReason}
+                                        className={`inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border shadow-3xs cursor-not-allowed opacity-70 ${
+                                          isChecked
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                            : "bg-slate-100 text-slate-400 border-slate-200"
+                                        }`}
+                                      >
+                                        <Lock className="w-2.5 h-2.5" />
+                                        <span>{isChecked ? "Terkunci" : "Dibatasi"}</span>
+                                      </button>
                                     ) : (
                                       <button
                                         type="button"
-                                        onClick={() => toggleCell(role.key, perm.key)}
+                                        onClick={() =>
+                                          toggleCell(role.key, perm.key, initialHasAccess)
+                                        }
                                         className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all active:scale-95 shadow-3xs ${
                                           isChecked
                                             ? "bg-emerald-600 text-white hover:bg-emerald-700 ring-2 ring-emerald-500/30"
