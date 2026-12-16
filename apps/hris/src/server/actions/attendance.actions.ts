@@ -197,6 +197,7 @@ export async function logAttendanceExportAction(params: {
   month: number;
   departmentId?: string;
   totalEmployees: number;
+  format?: "xlsx" | "csv";
 }) {
   try {
     const { userId, userEmail, authCtx } = await getAuthenticatedUser();
@@ -219,6 +220,7 @@ export async function logAttendanceExportAction(params: {
         month: params.month,
         departmentId: params.departmentId || "ALL",
         totalExported: params.totalEmployees,
+        format: (params.format ?? "xlsx").toUpperCase(),
       },
     });
 

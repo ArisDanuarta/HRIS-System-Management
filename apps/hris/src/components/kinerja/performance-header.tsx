@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useState, useTransition, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
   Calendar,
   Plus,
   Download,
+  FileSpreadsheet,
   Lock,
   Unlock,
   RefreshCw,
@@ -16,6 +17,7 @@ import { PerformancePeriodSummary } from "@/server/queries/performance.queries";
 import {
   updatePerformancePeriodStatusAction,
   exportPerformanceReportAction,
+  exportPerformanceExcelAction,
 } from "@/server/actions/performance.actions";
 import { PerformancePeriodModal } from "./performance-period-modal";
 
@@ -44,7 +46,30 @@ export function PerformanceHeader({
 }: PerformanceHeaderProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
   const [isTogglingStatus, startTransition] = useTransition();
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setIsExportMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsExportMenuOpen(false);
+      }
+    }
+    if (isExportMenuOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isExportMenuOpen]);
 
   const isOpen = activePeriod?.status === "OPEN";
 
@@ -69,26 +94,46 @@ export function PerformanceHeader({
     });
   };
 
-  const handleExportCsv = async () => {
-    if (!activePeriod) return;
+  const triggerBrowserDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExport = async (format: "xlsx" | "csv") => {
+    if (!activePeriod || isExporting) return;
+    setIsExportMenuOpen(false);
     try {
       setIsExporting(true);
-      const res = await exportPerformanceReportAction(activePeriod.id);
-      if (!res.success || !res.data) {
-        alert(res.error || "Gagal mengunduh rekap kinerja.");
-        return;
+      if (format === "xlsx") {
+        const res = await exportPerformanceExcelAction(activePeriod.id);
+        if (!res.success || !res.data) {
+          alert(res.error || "Gagal mengunduh rekap kinerja Excel.");
+          return;
+        }
+        const byteChars = atob(res.data.base64);
+        const bytes = new Uint8Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i++) {
+          bytes[i] = byteChars.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+        triggerBrowserDownload(blob, res.data.filename);
+      } else {
+        const res = await exportPerformanceReportAction(activePeriod.id);
+        if (!res.success || !res.data) {
+          alert(res.error || "Gagal mengunduh rekap kinerja.");
+          return;
+        }
+        const blob = new Blob([res.data.content], { type: "text/csv;charset=utf-8;" });
+        triggerBrowserDownload(blob, res.data.filename);
       }
-
-      // Download file in browser
-      const blob = new Blob([res.data.content], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = res.data.filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Gagal ekspor:", err);
       alert("Terjadi kesalahan saat mengekspor laporan kinerja.");
@@ -208,21 +253,75 @@ export function PerformanceHeader({
             </button>
           )}
 
-          {/* Export Report CSV */}
+          {/* Export Report Dropdown (Excel & CSV) */}
           {activePeriod && (
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={isExporting}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-colors disabled:opacity-50"
-            >
-              {isExporting ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-500" />
-              ) : (
-                <Download className="w-3.5 h-3.5 text-slate-600" />
+            <div className="relative" ref={exportMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                disabled={isExporting}
+                aria-expanded={isExportMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isExporting ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-500" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-slate-600" />
+                )}
+                <span>Ekspor Rekap</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                    isExportMenuOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {isExportMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-xl p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150"
+                >
+                  <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Pilih Format Laporan
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleExport("xlsx")}
+                    className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-emerald-50/70 text-slate-700 hover:text-[#102E50] transition-colors cursor-pointer"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Ekspor Excel (.xlsx)</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">
+                        Rekap nilai berformat PSPK &amp; ringkasan predikat
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleExport("csv")}
+                    className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 text-slate-700 hover:text-[#102E50] transition-colors cursor-pointer mt-0.5"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <Download className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Ekspor CSV (.csv)</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">
+                        Data terstruktur UTF-8 aman untuk spreadsheet
+                      </div>
+                    </div>
+                  </button>
+                </div>
               )}
-              <span>Ekspor Rekap</span>
-            </button>
+            </div>
           )}
 
           {/* Create New Period (HR / Admin Only) */}

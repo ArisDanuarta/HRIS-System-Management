@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -10,6 +10,8 @@ import {
   Building,
   Calendar,
   FileSpreadsheet,
+  Download,
+  ChevronDown,
   CheckCircle2,
   AlertTriangle,
   XCircle,
@@ -23,7 +25,10 @@ import {
 } from "lucide-react";
 import { AttendanceCorrectionModal } from "./attendance-correction-modal";
 import { BulkCheckoutModal } from "./bulk-checkout-modal";
-import { exportAttendanceRekapXlsx } from "@/lib/attendance-export";
+import {
+  exportAttendanceRekapXlsx,
+  exportAttendanceRekapCsv,
+} from "@/lib/attendance-export";
 import { logAttendanceExportAction } from "@/server/actions/attendance.actions";
 
 interface EmployeeRekapItem {
@@ -93,6 +98,29 @@ export function AttendanceRekapView({
   const [year, setYear] = useState(String(currentYear));
   const [viewMode, setViewMode] = useState<"matrix" | "summary">("matrix");
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setIsExportMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsExportMenuOpen(false);
+      }
+    }
+    if (isExportMenuOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isExportMenuOpen]);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
 
   // Selected employee & optional target date for correction modal
@@ -243,8 +271,9 @@ export function AttendanceRekapView({
   const activeMonthLabel =
     months.find((m) => Number(m.value) === currentMonth)?.label || `Bulan ${currentMonth}`;
 
-  const handleExportXlsx = async () => {
+  const handleExport = async (format: "xlsx" | "csv") => {
     if (isExporting) return;
+    setIsExportMenuOpen(false);
     setIsExporting(true);
 
     try {
@@ -254,7 +283,7 @@ export function AttendanceRekapView({
           ? "Semua Divisi"
           : departments.find((d) => d.id === dept)?.name || "Divisi";
 
-      await exportAttendanceRekapXlsx({
+      const params = {
         employees,
         dailyMap,
         statsMap,
@@ -262,13 +291,20 @@ export function AttendanceRekapView({
         month: currentMonth,
         monthLabel: activeMonthLabel,
         departmentName: selectedDeptName,
-      });
+      };
+
+      if (format === "xlsx") {
+        await exportAttendanceRekapXlsx(params);
+      } else {
+        exportAttendanceRekapCsv(params);
+      }
 
       logAttendanceExportAction({
         year: currentYear,
         month: currentMonth,
         departmentId: dept !== "ALL" ? dept : undefined,
         totalEmployees: employees.length,
+        format,
       }).catch(console.error);
     } catch (err) {
       console.error("Gagal mengekspor rekapitulasi presensi:", err);
@@ -587,25 +623,79 @@ export function AttendanceRekapView({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={handleExportXlsx}
-              disabled={employees.length === 0 || isExporting}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#f2af3e] text-[#102e50] hover:bg-[#e5a02d] transition-all cursor-pointer shadow-xs disabled:opacity-50 active:scale-[0.98]"
-              title="Unduh rekapitulasi presensi dalam format Excel (.xlsx)"
-            >
-              {isExporting ? (
-                <>
-                  <Loader2 className="w-4 h-4 text-[#102e50] animate-spin" />
-                  <span>Mengekspor...</span>
-                </>
-              ) : (
-                <>
-                  <FileSpreadsheet className="w-4 h-4 text-[#102e50]" />
-                  <span>Ekspor Rekap (.xlsx)</span>
-                </>
+            <div className="relative flex-1 sm:flex-initial" ref={exportMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                disabled={employees.length === 0 || isExporting}
+                aria-expanded={isExportMenuOpen}
+                aria-haspopup="menu"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#f2af3e] text-[#102e50] hover:bg-[#e5a02d] transition-all cursor-pointer shadow-xs disabled:opacity-50 active:scale-[0.98]"
+                title="Pilih format berkas ekspor rekapitulasi presensi"
+              >
+                {isExporting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 text-[#102e50] animate-spin" />
+                    <span>Mengekspor...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4 text-[#102e50]" />
+                    <span>Ekspor Rekap</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-[#102e50] transition-transform ${
+                        isExportMenuOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
+
+              {isExportMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-68 rounded-2xl bg-white border border-slate-200 shadow-xl p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150"
+                >
+                  <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Pilih Format Rekap Presensi
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleExport("xlsx")}
+                    className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-emerald-50/70 text-slate-700 hover:text-[#102e50] transition-colors cursor-pointer"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Ekspor Excel (.xlsx)</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">
+                        3 Sheet lengkap: Matriks Harian, Ringkasan, &amp; Panduan
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleExport("csv")}
+                    className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 text-slate-700 hover:text-[#102e50] transition-colors cursor-pointer mt-0.5"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <Download className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Ekspor CSV (.csv)</div>
+                      <div className="text-[11px] text-slate-500 leading-snug">
+                        Data tabular rapi UTF-8 dengan ringkasan &amp; log harian
+                      </div>
+                    </div>
+                  </button>
+                </div>
               )}
-            </button>
+            </div>
           </div>
         </div>
       </div>

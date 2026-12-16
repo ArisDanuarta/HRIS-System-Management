@@ -22,6 +22,7 @@ import {
   updatePerformancePeriodStatus,
   finalizePerformanceReview,
   generatePerformanceExportCsv,
+  generatePerformanceExportXlsx,
 } from "../services/performance.service";
 
 async function getActorInfo() {
@@ -335,7 +336,7 @@ export async function exportPerformanceReportAction(periodId: string) {
       action: "EXPORT",
       entityType: "PerformanceReport",
       entityId: periodId,
-      after: { filename: result.filename },
+      after: { filename: result.filename, format: "CSV" },
       ip: actor.ip,
       userAgent: actor.userAgent,
     });
@@ -346,6 +347,44 @@ export async function exportPerformanceReportAction(periodId: string) {
     return {
       success: false,
       error: error instanceof Error ? error.message : "Gagal mengekspor laporan kinerja.",
+    };
+  }
+}
+
+/**
+ * Server Action: Ekspor Rekap Kinerja Pegawai (Excel .xlsx)
+ */
+export async function exportPerformanceExcelAction(periodId: string) {
+  try {
+    const actor = await getActorInfo();
+
+    if (!actor.isSuperAdmin && !actor.isAdminHr) {
+      return {
+        success: false,
+        error: "Anda tidak memiliki wewenang untuk mengekspor data evaluasi kinerja.",
+      };
+    }
+
+    const result = await generatePerformanceExportXlsx(periodId);
+
+    await writeAudit({
+      actorUserId: actor.userId,
+      actorEmail: actor.email,
+      app: "hris",
+      action: "EXPORT",
+      entityType: "PerformanceReport",
+      entityId: periodId,
+      after: { filename: result.filename, format: "XLSX" },
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+    });
+
+    return { success: true, data: result };
+  } catch (error) {
+    console.error("Gagal mengekspor laporan kinerja Excel:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Gagal mengekspor laporan kinerja Excel.",
     };
   }
 }

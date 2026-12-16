@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { sanitizeCsvField } from "@pspk/shared";
 
 export interface AttendanceExportEmployee {
   id: string;
@@ -727,6 +728,97 @@ export async function exportAttendanceRekapXlsx({
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
 
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.URL.revokeObjectURL(url);
+}
+
+/**
+ * Menghasilkan dan mengunduh berkas CSV terstruktur (UTF-8 BOM, CRLF, anti CSV Injection)
+ * untuk Rekapitulasi Presensi PSPK.
+ */
+export function exportAttendanceRekapCsv({
+  employees,
+  dailyMap,
+  statsMap,
+  year,
+  month,
+  monthLabel,
+  departmentName = "Semua Divisi",
+}: AttendanceExportParams) {
+  const daysCount = new Date(year, month, 0).getDate();
+  const dayHeaders = Array.from({ length: daysCount }, (_, i) => `Tgl ${String(i + 1).padStart(2, "0")}`);
+
+  const headers = [
+    "No",
+    "NIP",
+    "Nama Pegawai",
+    "Divisi",
+    "Jabatan",
+    "Hadir (H)",
+    "Terlambat (T)",
+    "WFH (W)",
+    "Cuti/Izin (C)",
+    "Alpa (A)",
+    "Total Log",
+    "Ketepatan (%)",
+    ...dayHeaders,
+  ];
+
+  const rows: string[] = [headers.map(sanitizeCsvField).join(",")];
+
+  employees.forEach((emp, idx) => {
+    const st = statsMap.get(emp.id) || {
+      present: 0,
+      late: 0,
+      leave: 0,
+      absent: 0,
+      wfh: 0,
+      totalDays: 0,
+    };
+    const wfhCount = st.wfh ?? 0;
+    const onTimeBase = st.present + st.late + wfhCount + st.absent;
+    const onTimePct = onTimeBase > 0 ? Math.round(((st.present + wfhCount) / onTimeBase) * 100) : 0;
+
+    const empDaily = dailyMap?.get(emp.id);
+    const dailyCodes = Array.from({ length: daysCount }, (_, dIdx) => {
+      const rec = empDaily?.get(dIdx + 1);
+      if (!rec) return "-";
+      return STATUS_STYLES[rec.status]?.text ?? rec.status;
+    });
+
+    const row = [
+      idx + 1,
+      emp.employeeNo,
+      emp.fullName,
+      emp.currentDepartment?.name || "-",
+      emp.currentPosition?.title || "-",
+      st.present,
+      st.late,
+      wfhCount,
+      st.leave,
+      st.absent,
+      st.totalDays,
+      onTimePct,
+      ...dailyCodes,
+    ];
+
+    rows.push(row.map(sanitizeCsvField).join(","));
+  });
+
+  const cleanDept = departmentName
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "-")
+    .replace(/-+/g, "-");
+  const fileName = `rekap-presensi-pspk-${cleanDept}-${monthLabel.toLowerCase()}-${year}.csv`;
+
+  const csvContent = `\uFEFF${rows.join("\r\n")}`;
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

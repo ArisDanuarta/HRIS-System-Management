@@ -379,6 +379,55 @@ describe("Task 9: Kategori, Prioritas, Ekspor CSV, dan Konfirmasi Dibaca", () =>
         }),
       );
     });
+
+    it("GET /api/broadcast/[id]/export?format=xlsx: menghasilkan berkas Excel (.xlsx) profesional", async () => {
+      vi.mocked(getSession).mockResolvedValue({
+        user: { id: "user-author", email: "author@pspk.id", name: "Author User" } as never,
+        session: {} as never,
+      });
+
+      vi.mocked(getAuthContext).mockResolvedValue({
+        userId: "user-author",
+        employeeId: "emp-author",
+        roles: ["manager"],
+        permissions: new Set(["hris.broadcast.send:team"]),
+      });
+
+      vi.mocked(prisma.emailBroadcast.findUnique).mockResolvedValue({
+        id: "bc-xlsx-export",
+        subject: "Edaran Kebijakan Riset",
+        senderUserId: "user-author",
+        recipients: [
+          {
+            recipientName: "Budi Santoso",
+            email: "budi@pspk.id",
+            status: "SENT",
+            attempts: 1,
+            sentAt: new Date("2026-11-20T10:00:00Z"),
+            readAt: null,
+            errorMessage: null,
+            employee: {
+              currentDepartment: { name: "Riset & Kebijakan" },
+            },
+          },
+        ],
+      } as never);
+
+      const req = new NextRequest(
+        "http://localhost:3001/api/broadcast/bc-xlsx-export/export?format=xlsx",
+      );
+      const res = await exportCsvHandler(req, {
+        params: Promise.resolve({ id: "bc-xlsx-export" }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toContain(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      expect(res.headers.get("Content-Disposition")).toContain(".xlsx");
+      const bytes = Buffer.from(await res.arrayBuffer());
+      expect(bytes.slice(0, 2).toString("utf8")).toBe("PK");
+    });
   });
 
   describe("9.3 Konfirmasi Dibaca (In-App Read Receipts)", () => {
