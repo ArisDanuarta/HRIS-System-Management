@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { getStaffDashboard } from "@/server/queries/dashboard/staff-dashboard";
 import { getManagerDashboard } from "@/server/queries/dashboard/manager-dashboard";
 import { getHrDashboard } from "@/server/queries/dashboard/hr-dashboard";
@@ -40,7 +41,8 @@ export default async function DashboardPage() {
   const isSuperAdmin = roleKeys.includes("super_admin");
   const isAdminHr = roleKeys.includes("admin_hr");
   const isManager = roleKeys.includes("manager");
-  const isOnlyAdminIt = roleKeys.includes("admin_it") && !isAdminHr && !isManager && !isSuperAdmin;
+  const isAdminIt = roleKeys.includes("admin_it");
+  const isOnlyAdminIt = isAdminIt && !isAdminHr && !isManager && !isSuperAdmin;
 
   // Check preview cookie (STRICT SECURITY: only respected if user has super_admin role in DB)
   const cookieStore = await cookies();
@@ -116,7 +118,21 @@ export default async function DashboardPage() {
   }
 
   if (isOnlyAdminIt) {
-    return <ItDashboard />;
+    const canViewStaffDashboard =
+      Boolean(ctx.employeeId) &&
+      can(ctx, "hris.attendance.read", { ownerEmployeeId: ctx.employeeId });
+
+    if (canViewStaffDashboard) {
+      const staffData = await getStaffDashboard(ctx);
+      return (
+        <>
+          <ItDashboard variant="banner" />
+          <StaffDashboard data={staffData} employeeName={employeeName} />
+        </>
+      );
+    }
+
+    return <ItDashboard canAccessDirectory={false} />;
   }
 
   // DEFAULT: STAFF DASHBOARD
