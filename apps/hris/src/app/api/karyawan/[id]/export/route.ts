@@ -54,7 +54,8 @@ export async function GET(
 
     const canReadAll = can(authCtx, "hris.employee.read:all");
     const canReadTeam = can(authCtx, "hris.employee.read:team");
-    const canReadSensitive = can(authCtx, "hris.employee.sensitive:read");
+    const canReadSensitive = can(authCtx, "hris.employee.write:all");
+    const canReadCompensation = canReadSensitive && can(authCtx, "hris.payroll.read:all");
     const isSelf = authCtx.employeeId === targetScope.id;
 
     // Proteksi Akses Berbasis RBAC (@pspk/rbac):
@@ -107,10 +108,9 @@ export async function GET(
     const documents = canExportDocuments && searchParams.get("documents") !== "false";
     const assets = searchParams.get("assets") !== "false";
 
-    // Proteksi Server-Side: Hanya pemegang hris.employee.sensitive:read yang dapat membuka data sensitif & kompensasi
-    const canAccessSensitive = canReadSensitive;
-    const sensitive = canAccessSensitive && searchParams.get("sensitive") === "true";
-    const compensation = canAccessSensitive && searchParams.get("compensation") === "true";
+    // Proteksi Server-Side: Hanya HR berwenang (hris.employee.write:all / hris.payroll.read:all) yang dapat membuka data sensitif & kompensasi
+    const sensitive = canReadSensitive && searchParams.get("sensitive") === "true";
+    const compensation = canReadCompensation && searchParams.get("compensation") === "true";
 
     const attendanceFrom = searchParams.get("attendanceFrom") || undefined;
     const attendanceTo = searchParams.get("attendanceTo") || undefined;
