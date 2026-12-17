@@ -12,7 +12,7 @@ import { AuditStatsCards } from "./audit-stats-cards";
 import { AuditFilterToolbar } from "./audit-filter-toolbar";
 import { AuditTable } from "./audit-table";
 import { AuditDiffModal } from "./audit-diff-modal";
-import { ShieldCheck, Database } from "lucide-react";
+import { ShieldCheck, Lock } from "lucide-react";
 
 interface AuditViewProps {
   directory: AuditDirectoryResult;
@@ -122,8 +122,8 @@ export function AuditView({
 
         <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
           <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-2">
-            <Database className="w-3.5 h-3.5 text-[#102E50]" />
-            <span>Skema: core.audit_logs</span>
+            <Lock className="w-3.5 h-3.5 text-[#102E50]" />
+            <span>Catatan Permanen &amp; Terverifikasi</span>
           </div>
         </div>
       </div>

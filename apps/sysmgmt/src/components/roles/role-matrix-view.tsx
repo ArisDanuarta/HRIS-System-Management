@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { RoleMatrixData, CategoryMatrixGroup } from "@/server/queries/role.queries";
 import {
@@ -167,8 +167,11 @@ export function RoleMatrixView({
     setCollapsedCategories(allCollapsed);
   };
 
-  const isRoleLocked = (roleKey: string) =>
-    roleKey === "super_admin" || (!isSuperAdmin && roleKey === "admin_hr");
+  const isRoleLocked = useCallback(
+    (roleKey: string) =>
+      roleKey === "super_admin" || (!isSuperAdmin && roleKey === "admin_hr"),
+    [isSuperAdmin],
+  );
 
   const getCellLockReason = (
     roleKey: string,
@@ -222,7 +225,7 @@ export function RoleMatrixView({
       }
     }
     return count;
-  }, [editedMatrix, matrixData]);
+  }, [editedMatrix, isRoleLocked, matrixData]);
 
   // Batalkan seluruh editan dan keluar dari mode edit
   const handleCancelEdits = () => {
