@@ -21,7 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import type { JkkRiskClass, PtkpStatus, TaxMethod } from "@pspk/db";
-import { formatRupiah } from "@pspk/shared";
+import { formatDateTime, formatRupiah, summarizeAuditLog } from "@pspk/shared";
 import { CurrencyInput } from "@pspk/ui";
 import {
   BIAYA_JABATAN_RATE,
@@ -789,12 +789,13 @@ export function PayrollHubView({
               onChange={(e) => setHistoryFilter(e.target.value)}
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs bg-white"
             >
-              <option value="ALL">Semua Entitas ({auditHistory.length})</option>
-              <option value="StatutoryRate">Tarif BPJS (StatutoryRate)</option>
+              <option value="ALL">Semua Data ({auditHistory.length})</option>
+              <option value="StatutoryRate">Tarif BPJS &amp; Regulasi</option>
               <option value="SalaryComponent">Komponen Gaji</option>
-              <option value="EmployeeSalaryComponent">Penyesuaian Pegawai</option>
-              <option value="PayrollSetting">Pengaturan Slip & Bank</option>
-              <option value="PayrollPeriod">Periode Payroll</option>
+              <option value="EmployeeSalaryComponent">Komponen Gaji Karyawan</option>
+              <option value="PayrollSetting">Pengaturan Slip &amp; Bank</option>
+              <option value="PayrollBranding">Identitas Visual Slip Gaji</option>
+              <option value="PayrollPeriod">Periode Penggajian</option>
             </select>
           </div>
 
@@ -804,37 +805,127 @@ export function PayrollHubView({
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {filteredHistory.map((item) => (
-                <div key={item.id} className="p-4 text-xs space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">
-                        {item.action}
-                      </span>
-                      <span className="font-semibold text-slate-900">{item.entityType}</span>
-                      <span className="text-slate-400">oleh {item.actorEmail}</span>
-                    </div>
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      {new Date(item.occurredAt).toLocaleString("id-ID")}
-                    </span>
-                  </div>
-                  {(item.before != null || item.after != null) && (
-                    <details className="text-[11px] text-slate-600">
-                      <summary className="cursor-pointer text-[#102E50] font-semibold">
-                        Lihat detail sebelum / sesudah
-                      </summary>
-                      <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2">
-                        <pre className="p-2 rounded bg-slate-50 overflow-x-auto text-[10px]">
-                          {JSON.stringify(item.before ?? null, null, 2)}
-                        </pre>
-                        <pre className="p-2 rounded bg-slate-50 overflow-x-auto text-[10px]">
-                          {JSON.stringify(item.after ?? null, null, 2)}
-                        </pre>
+              {filteredHistory.map((item) => {
+                const summary = summarizeAuditLog({
+                  app: "hris",
+                  action: item.action,
+                  entityType: item.entityType,
+                  entityId: item.entityId,
+                  before: item.before,
+                  after: item.after,
+                });
+                const hasBefore = item.before !== null && item.before !== undefined;
+                const hasAfter = item.after !== null && item.after !== undefined;
+
+                return (
+                  <div key={item.id} className="p-4 text-xs space-y-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1 min-w-0">
+                        <p className="font-semibold text-slate-900 leading-snug">
+                          {summary.headline}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            title={`Kode aksi: ${item.action}`}
+                            className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold"
+                          >
+                            {summary.actionLabel}
+                          </span>
+                          <span
+                            title={item.entityType}
+                            className="px-2 py-0.5 rounded bg-[#102E50]/10 text-[#102E50] text-[10px] font-semibold"
+                          >
+                            {summary.entityLabel}
+                          </span>
+                          <span className="text-slate-500">oleh {item.actorEmail}</span>
+                          {summary.detailHint && (
+                            <span className="text-slate-500">• {summary.detailHint}</span>
+                          )}
+                        </div>
                       </div>
-                    </details>
-                  )}
-                </div>
-              ))}
+                      <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                        {formatDateTime(item.occurredAt)}
+                      </span>
+                    </div>
+
+                    {(hasBefore || hasAfter) && (
+                      <details className="text-[11px] text-slate-600">
+                        <summary className="cursor-pointer text-[#102E50] font-semibold">
+                          Lihat rincian perubahan
+                        </summary>
+                        <div className="mt-2 space-y-2">
+                          {summary.changes.length > 0 && (
+                            <div className="rounded-lg border border-slate-200 overflow-x-auto">
+                              <table className="w-full text-left border-collapse text-[11px]">
+                                <thead>
+                                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+                                    <th className="py-1.5 px-2.5">Informasi</th>
+                                    {hasBefore && (
+                                      <th className="py-1.5 px-2.5">
+                                        {hasAfter ? "Nilai Sebelumnya" : "Data Sebelum Dihapus"}
+                                      </th>
+                                    )}
+                                    {hasAfter && (
+                                      <th className="py-1.5 px-2.5">
+                                        {hasBefore ? "Nilai Sesudah" : "Nilai Tercatat"}
+                                      </th>
+                                    )}
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {summary.changes.map((row) => (
+                                    <tr
+                                      key={row.fieldKey}
+                                      className={row.changed ? "bg-amber-50/40" : "bg-white"}
+                                    >
+                                      <td className="py-1.5 px-2.5 font-medium text-slate-800 align-top">
+                                        <span>{row.fieldLabel}</span>
+                                        {row.changed && (
+                                          <span className="ml-1.5 px-1 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-semibold">
+                                            Berubah
+                                          </span>
+                                        )}
+                                      </td>
+                                      {hasBefore && (
+                                        <td className="py-1.5 px-2.5 text-slate-600 align-top break-words max-w-xs">
+                                          <span className={row.changed ? "line-through text-rose-700/80" : ""}>
+                                            {row.beforeDisplay}
+                                          </span>
+                                        </td>
+                                      )}
+                                      {hasAfter && (
+                                        <td className="py-1.5 px-2.5 text-slate-900 align-top break-words max-w-xs">
+                                          <span className={row.changed ? "text-emerald-800 font-semibold" : ""}>
+                                            {row.afterDisplay}
+                                          </span>
+                                        </td>
+                                      )}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+
+                          <details className="text-[10px] text-slate-500">
+                            <summary className="cursor-pointer hover:text-slate-700">
+                              Lihat data teknis (JSON)
+                            </summary>
+                            <div className="mt-1.5 grid grid-cols-1 md:grid-cols-2 gap-2">
+                              <pre className="p-2 rounded bg-slate-50 overflow-x-auto">
+                                {JSON.stringify(item.before ?? null, null, 2)}
+                              </pre>
+                              <pre className="p-2 rounded bg-slate-50 overflow-x-auto">
+                                {JSON.stringify(item.after ?? null, null, 2)}
+                              </pre>
+                            </div>
+                          </details>
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
