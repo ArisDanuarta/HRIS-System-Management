@@ -69,14 +69,20 @@ export interface TataKelolaViewProps {
   defaultLeaveType?: { id: string; name: string } | null;
   grades?: GradeItem[];
   canManage: boolean;
+  isOrgStructureEnabled?: boolean;
+  isOrgChartEnabled?: boolean;
 }
 
-const normalizeTab = (raw: string | null): TataKelolaTab => {
-  if (!raw) return "organisasi";
+const normalizeTab = (
+  raw: string | null,
+  isOrgStructureEnabled: boolean,
+): TataKelolaTab => {
+  const defaultTab: TataKelolaTab = isOrgStructureEnabled ? "organisasi" : "ikatan-kerja";
+  if (!raw) return defaultTab;
   if (raw === "jadwal-cuti") return "jenis-cuti";
 
   const validTabs: TataKelolaTab[] = [
-    "organisasi",
+    ...(isOrgStructureEnabled ? (["organisasi"] as TataKelolaTab[]) : []),
     "ikatan-kerja",
     "jadwal-kerja",
     "jenis-cuti",
@@ -84,7 +90,7 @@ const normalizeTab = (raw: string | null): TataKelolaTab => {
     "saldo-cuti",
   ];
 
-  return validTabs.includes(raw as TataKelolaTab) ? (raw as TataKelolaTab) : "organisasi";
+  return validTabs.includes(raw as TataKelolaTab) ? (raw as TataKelolaTab) : defaultTab;
 };
 
 export function TataKelolaView({
@@ -98,11 +104,13 @@ export function TataKelolaView({
   defaultLeaveType,
   grades = [],
   canManage,
+  isOrgStructureEnabled = true,
+  isOrgChartEnabled = true,
 }: TataKelolaViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const activeTab = normalizeTab(searchParams.get("tab"));
+  const activeTab = normalizeTab(searchParams.get("tab"), isOrgStructureEnabled);
 
   const handleTabChange = (newTab: TataKelolaTab) => {
     if (newTab === "pusat-payroll") {
@@ -128,12 +136,16 @@ export function TataKelolaView({
     {
       title: "Organisasi & Jabatan",
       items: [
-        {
-          id: "organisasi" as TataKelolaTab,
-          label: "Struktur Organisasi",
-          icon: Building2,
-          badge: String(orgStats.totalDepartments),
-        },
+        ...(isOrgStructureEnabled
+          ? [
+              {
+                id: "organisasi" as TataKelolaTab,
+                label: "Struktur Organisasi",
+                icon: Building2,
+                badge: String(orgStats.totalDepartments),
+              },
+            ]
+          : []),
         {
           id: "ikatan-kerja" as TataKelolaTab,
           label: "Status Kepegawaian",
@@ -311,7 +323,9 @@ export function TataKelolaView({
             className="w-full appearance-none bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-xs font-bold text-[#102E50] shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#102E50] focus:border-[#102E50] pr-10 cursor-pointer"
           >
             <optgroup label="── ORGANISASI & JABATAN ──">
-              <option value="organisasi">🏢 Struktur Organisasi ({orgStats.totalDepartments})</option>
+              {isOrgStructureEnabled && (
+                <option value="organisasi">🏢 Struktur Organisasi ({orgStats.totalDepartments})</option>
+              )}
               <option value="ikatan-kerja">💼 Status Kepegawaian ({employmentTypes.length})</option>
             </optgroup>
             <optgroup label="── WAKTU & ATURAN CUTI ──">
@@ -388,7 +402,7 @@ export function TataKelolaView({
         {/* Sisi Kanan: Konten Utama Master Data (9 Kolom Desktop) */}
         <main className="lg:col-span-9 xl:col-span-9 min-w-0 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-7">
           {/* TAB 1: STRUKTUR DIVISI & JABATAN */}
-          {activeTab === "organisasi" && (
+          {activeTab === "organisasi" && isOrgStructureEnabled && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
                 <div>
@@ -399,13 +413,15 @@ export function TataKelolaView({
                     Kelola hierarki divisi kerja, klasifikasi unit kerja, serta formasi jabatan resmi PSPK.
                   </p>
                 </div>
-                <Link
-                  href="/karyawan/struktur"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#102E50] bg-[#eff4ff] border border-[#dee9fc] px-3.5 py-2 rounded-xl shadow-2xs hover:bg-[#dee9fc] transition-colors shrink-0 w-fit"
-                >
-                  <Network className="w-4 h-4 text-[#102E50]" />
-                  <span>Lihat Visual Bagan Pohon ↗</span>
-                </Link>
+                {isOrgChartEnabled && (
+                  <Link
+                    href="/karyawan/struktur"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#102E50] bg-[#eff4ff] border border-[#dee9fc] px-3.5 py-2 rounded-xl shadow-2xs hover:bg-[#dee9fc] transition-colors shrink-0 w-fit"
+                  >
+                    <Network className="w-4 h-4 text-[#102E50]" />
+                    <span>Lihat Visual Bagan Pohon ↗</span>
+                  </Link>
+                )}
               </div>
 
               <OrganizationManagement initialDepartments={departments} grades={grades} />

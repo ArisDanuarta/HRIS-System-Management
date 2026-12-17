@@ -111,6 +111,23 @@ describe("asset.actions.ts", () => {
   });
 
   describe("createAssetAction", () => {
+    it("harus menolak pembuatan aset jika modul inventaris aset sedang dinonaktifkan", async () => {
+      const db = await import("@pspk/db");
+      vi.mocked(db.isModuleActive).mockReturnValueOnce(false);
+
+      const result = await createAssetAction({
+        category: "IT",
+        type: "Laptop",
+        name: "MacBook Pro M3",
+        assetTag: "PSPK-IT-2026-0001",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("Modul Inventaris Aset sedang dinonaktifkan");
+      }
+    });
+
     it("harus menolak pembuatan aset jika assetTag sudah digunakan", async () => {
       const db = await import("@pspk/db");
 

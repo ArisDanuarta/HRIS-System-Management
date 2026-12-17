@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { getSession, getAuthContext } from "@pspk/auth";
+import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
 import { can } from "@pspk/rbac";
 import { getOrgStructureDetail } from "@/server/queries/employee.queries";
 import { getEmploymentTypes } from "@/server/queries/employment-type.queries";
@@ -95,6 +96,7 @@ export default async function TataKelolaPage({
 
   // Pengambilan data master secara paralel
   const [
+    moduleFlags,
     orgData,
     employmentTypes,
     leaveTypes,
@@ -103,6 +105,7 @@ export default async function TataKelolaPage({
     leaveBalanceData,
     grades,
   ] = await Promise.all([
+    getModuleFlags(prisma),
     getOrgStructureDetail(),
     getEmploymentTypes(),
     getLeaveTypes(),
@@ -111,6 +114,9 @@ export default async function TataKelolaPage({
     getAllEmployeeLeaveBalances(currentYear),
     getGrades(),
   ]);
+
+  const isOrgStructureEnabled = isModuleActive(moduleFlags, "organization_structure");
+  const isOrgChartEnabled = isModuleActive(moduleFlags, "org_chart");
 
   return (
     <TataKelolaView
@@ -124,6 +130,8 @@ export default async function TataKelolaPage({
       defaultLeaveType={leaveBalanceData.defaultLeaveType}
       grades={grades}
       canManage={canManage}
+      isOrgStructureEnabled={isOrgStructureEnabled}
+      isOrgChartEnabled={isOrgChartEnabled}
     />
   );
 }

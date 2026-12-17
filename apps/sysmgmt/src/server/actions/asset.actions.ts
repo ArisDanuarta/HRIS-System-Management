@@ -75,12 +75,30 @@ async function getActorInfo(
   };
 }
 
+async function assertAssetModuleEnabled(
+  moduleKey: "asset_management" | "asset_assignment",
+): Promise<{ ok: false; error: string } | null> {
+  const flags = await getModuleFlags(prisma);
+  if (!isModuleActive(flags, moduleKey)) {
+    return {
+      ok: false as const,
+      error:
+        moduleKey === "asset_management"
+          ? "Modul Inventaris Aset sedang dinonaktifkan di Tata Kelola Modul."
+          : "Sub-modul Serah Terima Aset sedang dinonaktifkan di Tata Kelola Modul.",
+    };
+  }
+  return null;
+}
+
 /**
  * Server Action: Mengambil saran tag aset unik terbaru langsung dari database.
  */
 export async function getNextAssetTagAction(category: "IT" | "NON_IT") {
   try {
     await getActorInfo("sysmgmt.asset.write:all");
+    const moduleError = await assertAssetModuleEnabled("asset_management");
+    if (moduleError) return moduleError;
     const prefix = getAssetTagPrefix(category);
     const existingAssets = await prisma.asset.findMany({
       where: { assetTag: { startsWith: prefix } },
@@ -108,6 +126,8 @@ export async function getNextAssetTagAction(category: "IT" | "NON_IT") {
 export async function createAssetAction(rawInput: CreateAssetInput) {
   try {
     const actor = await getActorInfo();
+    const moduleError = await assertAssetModuleEnabled("asset_management");
+    if (moduleError) return moduleError;
     const parsed = createAssetSchema.parse(rawInput);
 
     // Cek duplikasi tag aset
@@ -184,6 +204,8 @@ export async function createAssetAction(rawInput: CreateAssetInput) {
 export async function updateAssetAction(rawInput: UpdateAssetInput) {
   try {
     const actor = await getActorInfo();
+    const moduleError = await assertAssetModuleEnabled("asset_management");
+    if (moduleError) return moduleError;
     const parsed = updateAssetSchema.parse(rawInput);
 
     const existing = await prisma.asset.findUnique({
@@ -292,6 +314,8 @@ export async function updateAssetAction(rawInput: UpdateAssetInput) {
 export async function deleteAssetAction(rawInput: DeleteAssetInput) {
   try {
     const actor = await getActorInfo();
+    const moduleError = await assertAssetModuleEnabled("asset_management");
+    if (moduleError) return moduleError;
     const parsed = deleteAssetSchema.parse(rawInput);
 
     const existing = await prisma.asset.findUnique({
@@ -371,14 +395,11 @@ export async function checkoutAssetAction(rawInput: CheckoutAssetInput) {
   try {
     const actor = await getActorInfo();
 
-    // Verifikasi keteraktifan feature flag sub-fitur serah terima
-    const flags = await getModuleFlags(prisma);
-    if (!isModuleActive(flags, "asset_assignment")) {
-      return {
-        ok: false as const,
-        error: "Sub-modul Serah Terima Aset sedang dinonaktifkan di Tata Kelola Modul.",
-      };
-    }
+    // Verifikasi keteraktifan feature flag sub-fitur serah terima dan modul inventaris aset
+    const assignmentModuleError = await assertAssetModuleEnabled("asset_assignment");
+    if (assignmentModuleError) return assignmentModuleError;
+    const assetModuleError = await assertAssetModuleEnabled("asset_management");
+    if (assetModuleError) return assetModuleError;
 
     const parsed = checkoutAssetSchema.parse(rawInput);
 
@@ -480,13 +501,10 @@ export async function checkinAssetAction(rawInput: CheckinAssetInput) {
   try {
     const actor = await getActorInfo();
 
-    const flags = await getModuleFlags(prisma);
-    if (!isModuleActive(flags, "asset_assignment")) {
-      return {
-        ok: false as const,
-        error: "Sub-modul Serah Terima Aset sedang dinonaktifkan di Tata Kelola Modul.",
-      };
-    }
+    const assignmentModuleError = await assertAssetModuleEnabled("asset_assignment");
+    if (assignmentModuleError) return assignmentModuleError;
+    const assetModuleError = await assertAssetModuleEnabled("asset_management");
+    if (assetModuleError) return assetModuleError;
 
     const parsed = checkinAssetSchema.parse(rawInput);
     const returnDate = parsed.returnedAt ? new Date(parsed.returnedAt) : new Date();
@@ -582,6 +600,8 @@ export interface FailedImportRow {
 export async function importAssetsBatchAction(rawInput: ImportAssetsBatchInput) {
   try {
     const actor = await getActorInfo("sysmgmt.asset.import:all");
+    const moduleError = await assertAssetModuleEnabled("asset_management");
+    if (moduleError) return moduleError;
     const parsed = importAssetsBatchSchema.parse(rawInput);
     const { rows } = parsed;
 
