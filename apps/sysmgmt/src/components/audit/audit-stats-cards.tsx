@@ -2,6 +2,7 @@
 
 import React from "react";
 import { AuditStats } from "@/server/queries/audit.queries";
+import { formatAuditActionLabel } from "@/lib/audit-humanizer";
 import { History, Activity, Users, ShieldAlert } from "lucide-react";
 
 interface AuditStatsCardsProps {
@@ -10,6 +11,8 @@ interface AuditStatsCardsProps {
 
 export function AuditStatsCards({ stats }: AuditStatsCardsProps) {
   const topAction = stats.actionBreakdown[0] || { action: "NONE", count: 0 };
+  const topActionLabel =
+    topAction.action === "NONE" ? "Belum Ada" : formatAuditActionLabel(topAction.action);
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -95,10 +98,13 @@ export function AuditStatsCards({ stats }: AuditStatsCardsProps) {
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-slate-900 tracking-tight font-mono">
-              {topAction.action}
+            <span
+              className="text-xl font-extrabold text-slate-900 tracking-tight font-serif truncate"
+              title={topAction.action}
+            >
+              {topActionLabel}
             </span>
-            <span className="text-xs font-semibold text-purple-700">
+            <span className="text-xs font-semibold text-purple-700 shrink-0">
               ({topAction.count.toLocaleString("id-ID")}x)
             </span>
           </div>
@@ -107,9 +113,10 @@ export function AuditStatsCards({ stats }: AuditStatsCardsProps) {
           {stats.actionBreakdown.slice(0, 3).map((a) => (
             <span
               key={a.action}
-              className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px] text-slate-600"
+              title={`Kode aksi: ${a.action}`}
+              className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-600"
             >
-              {a.action}: {a.count}
+              {formatAuditActionLabel(a.action)}: {a.count}
             </span>
           ))}
         </div>

@@ -5,6 +5,11 @@ import Link from "next/link";
 import { SysmgmtDashboardStats } from "@/server/queries/dashboard.queries";
 import { formatDateTime, formatRelativeTime } from "@pspk/shared";
 import {
+  formatAuditActionLabel,
+  formatAuditAppLabel,
+  formatAuditEntityLabel,
+} from "@/lib/audit-humanizer";
+import {
   Users,
   Layers,
   FileText,
@@ -433,10 +438,10 @@ export function DashboardView({ stats, currentUser }: DashboardViewProps) {
                 <thead>
                   <tr className="text-slate-400 font-semibold border-b border-slate-100">
                     <th className="pb-2.5 font-medium">WAKTU</th>
-                    <th className="pb-2.5 font-medium">AKTOR</th>
+                    <th className="pb-2.5 font-medium">PENGGUNA</th>
                     <th className="pb-2.5 font-medium">PORTAL</th>
-                    <th className="pb-2.5 font-medium">AKSI</th>
-                    <th className="pb-2.5 font-medium">ENTITAS</th>
+                    <th className="pb-2.5 font-medium">AKTIVITAS</th>
+                    <th className="pb-2.5 font-medium">DATA / BAGIAN</th>
                     <th className="pb-2.5 font-medium text-right">ALAMAT IP</th>
                   </tr>
                 </thead>
@@ -453,26 +458,30 @@ export function DashboardView({ stats, currentUser }: DashboardViewProps) {
                       </td>
                       <td className="py-2.5 whitespace-nowrap">
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wider ${
                             audit.app === "hris"
                               ? "bg-[#102E50]/10 text-[#102E50]"
                               : "bg-blue-50 text-blue-700"
                           }`}
                         >
-                          {audit.app}
+                          {formatAuditAppLabel(audit.app)}
                         </span>
                       </td>
                       <td className="py-2.5 whitespace-nowrap">
                         <span
+                          title={`Kode aksi: ${audit.action}`}
                           className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getActionBadgeStyle(
                             audit.action,
                           )}`}
                         >
-                          {audit.action}
+                          {formatAuditActionLabel(audit.action)}
                         </span>
                       </td>
-                      <td className="py-2.5 font-mono text-[11px] text-slate-600 max-w-[120px] truncate">
-                        {audit.entityType}
+                      <td
+                        title={audit.entityType}
+                        className="py-2.5 text-xs font-medium text-slate-700 max-w-[150px] truncate"
+                      >
+                        {formatAuditEntityLabel(audit.entityType)}
                       </td>
                       <td className="py-2.5 text-right font-mono text-[11px] text-slate-500 whitespace-nowrap">
                         {audit.ip || "-"}

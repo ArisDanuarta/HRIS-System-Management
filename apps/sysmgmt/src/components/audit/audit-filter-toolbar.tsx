@@ -3,6 +3,11 @@
 import React, { useState, useRef, useEffect } from "react";
 import { AuditFilterOptions } from "@/server/queries/audit.queries";
 import {
+  formatAuditActionLabel,
+  formatAuditAppLabel,
+  formatAuditEntityLabel,
+} from "@/lib/audit-humanizer";
+import {
   Search,
   RotateCcw,
   Download,
@@ -246,7 +251,7 @@ export function AuditFilterToolbar({
             <option value="ALL">Semua Portal</option>
             {filterOptions.apps.map((a) => (
               <option key={a} value={a}>
-                {a.toUpperCase()}
+                {formatAuditAppLabel(a)}
               </option>
             ))}
           </select>
@@ -265,7 +270,7 @@ export function AuditFilterToolbar({
             <option value="ALL">Semua Aksi</option>
             {filterOptions.actions.map((act) => (
               <option key={act} value={act}>
-                {act}
+                {formatAuditActionLabel(act)}
               </option>
             ))}
           </select>
@@ -274,17 +279,17 @@ export function AuditFilterToolbar({
         {/* Filter Entitas */}
         <div>
           <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-            Entitas Target
+            Bagian / Data
           </label>
           <select
             value={entityType}
             onChange={(e) => handleSelectChange("entityType", e.target.value)}
             className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#102E50]"
           >
-            <option value="ALL">Semua Entitas</option>
+            <option value="ALL">Semua Data</option>
             {filterOptions.entityTypes.map((ent) => (
               <option key={ent} value={ent}>
-                {ent}
+                {formatAuditEntityLabel(ent)}
               </option>
             ))}
           </select>
