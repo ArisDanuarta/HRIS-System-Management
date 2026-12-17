@@ -1,4 +1,9 @@
 import { prisma, AssetCategory, AssetStatus } from "@pspk/db";
+import {
+  findHighestAssetTagSequence,
+  formatAssetTagWithSequence,
+  getAssetTagPrefix,
+} from "../../lib/asset-tag";
 
 export interface AssetFilterParams {
   category?: "IT" | "NON_IT" | "ALL";

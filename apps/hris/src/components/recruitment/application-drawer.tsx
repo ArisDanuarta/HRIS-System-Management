@@ -30,6 +30,7 @@ import {
   CANDIDATE_DOC_CATEGORY_LABELS,
   CandidateDocCategory,
 } from "@/lib/talent-pool-constants";
+import { formatAuditActionLabel } from "@pspk/shared";
 import { getEducationLevelLabel } from "@/lib/enum-labels";
 import type {
   ApplicationDetailData,
@@ -1020,12 +1021,19 @@ export function ApplicationDrawer({
                         className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-slate-600"
                       >
                         <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                        <div>
-                          <p className="font-medium text-slate-800">
-                            {h.action === "PUBLIC_APPLICATION_SUBMIT"
-                              ? "Lamaran dikirim melalui form publik"
-                              : `Tahap diubah menjadi ${APPLICATION_STAGE_LABELS[h.afterStage || ""] || h.afterStage || "-"}`}
-                          </p>
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 text-[10px] font-semibold">
+                              {formatAuditActionLabel(h.action)}
+                            </span>
+                            <p className="font-medium text-slate-800">
+                              {h.action === "PUBLIC_APPLICATION_SUBMIT"
+                                ? "Lamaran dikirim melalui formulir publik"
+                                : h.beforeStage
+                                  ? `Tahap diubah dari ${APPLICATION_STAGE_LABELS[h.beforeStage] || h.beforeStage} ke ${APPLICATION_STAGE_LABELS[h.afterStage || ""] || h.afterStage || "-"}`
+                                  : `Tahap diubah menjadi ${APPLICATION_STAGE_LABELS[h.afterStage || ""] || h.afterStage || "-"}`}
+                            </p>
+                          </div>
                           {h.outcomeReason && (
                             <p className="text-[11px] text-[#A8281C]">Alasan: {h.outcomeReason}</p>
                           )}
