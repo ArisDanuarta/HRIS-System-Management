@@ -4,6 +4,8 @@ import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
 import { extractClientIp, formatDateTime, sanitizeCsvField } from "@pspk/shared";
+import { maskSensitiveData } from "@/lib/audit-masking";
+import { summarizeAuditLog } from "@/lib/audit-humanizer";
 
 export const dynamic = "force-dynamic";
 
@@ -144,6 +146,7 @@ export async function GET(request: NextRequest) {
         "Waktu Transaksi (WIB)",
         "Portal / Aplikasi",
         "Aksi",
+        "Ringkasan Aktivitas",
         "Aktor (Email)",
         "Tipe Entitas",
         "ID Entitas",
@@ -197,23 +200,36 @@ export async function GET(request: NextRequest) {
       const actionCounts = new Map<string, number>();
 
       logs.forEach((log, idx) => {
-        const portalLabel = log.app.toUpperCase();
+        const summary = summarizeAuditLog({
+          app: log.app,
+          action: log.action,
+          entityType: log.entityType,
+          entityId: log.entityId,
+          before: maskSensitiveData(log.before),
+          after: maskSensitiveData(log.after),
+        });
+        const portalLabel = summary.appLabel;
         appCounts.set(portalLabel, (appCounts.get(portalLabel) ?? 0) + 1);
-        actionCounts.set(log.action, (actionCounts.get(log.action) ?? 0) + 1);
+        actionCounts.set(summary.actionLabel, (actionCounts.get(summary.actionLabel) ?? 0) + 1);
 
         const row = ws.getRow(5 + idx);
-        row.height = 22;
+        row.height = 24;
         const isEven = idx % 2 === 1;
         const actionStyle = getAuditActionStyle(log.action);
+
+        const activityText = summary.detailHint
+          ? `${summary.headline} (${summary.detailHint})`
+          : summary.headline;
 
         const values: (string | number)[] = [
           idx + 1,
           log.id,
           formatDateTime(log.occurredAt),
           portalLabel,
-          log.action,
+          summary.actionLabel,
+          activityText,
           log.actorEmail,
-          log.entityType,
+          summary.entityLabel,
           log.entityId || "-",
           log.ip || "-",
           log.userAgent || "-",
@@ -232,14 +248,14 @@ export async function GET(request: NextRequest) {
               cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: ZEBRA_ROW } };
             }
             cell.font = {
-              name: cIdx === 1 || cIdx === 7 || cIdx === 8 ? "Consolas" : "Calibri",
+              name: cIdx === 1 || cIdx === 8 || cIdx === 9 ? "Consolas" : "Calibri",
               size: 9.5,
               color: { argb: "FF1E293B" },
             };
             cell.alignment = {
               vertical: "middle",
               horizontal: cIdx === 0 || cIdx === 3 ? "center" : "left",
-              wrapText: cIdx === 7 || cIdx === 9,
+              wrapText: cIdx === 5 || cIdx === 8 || cIdx === 10,
             };
           }
         });
@@ -249,7 +265,7 @@ export async function GET(request: NextRequest) {
         from: { row: 4, column: 1 },
         to: { row: 4, column: xlsxHeaders.length },
       };
-      [6, 26, 22, 16, 18, 28, 20, 26, 16, 36].forEach((w, i) => {
+      [6, 26, 22, 18, 22, 42, 28, 24, 26, 16, 36].forEach((w, i) => {
         ws.getColumn(i + 1).width = w;
       });
 
@@ -322,6 +338,7 @@ export async function GET(request: NextRequest) {
       "Waktu Transaksi (WIB)",
       "Portal / Aplikasi",
       "Aksi",
+      "Ringkasan Aktivitas",
       "Aktor (Email)",
       "Tipe Entitas",
       "ID Entitas",
@@ -332,14 +349,27 @@ export async function GET(request: NextRequest) {
     const rows: string[] = [headers.map(sanitizeCsvField).join(",")];
 
     for (const log of logs) {
+      const summary = summarizeAuditLog({
+        app: log.app,
+        action: log.action,
+        entityType: log.entityType,
+        entityId: log.entityId,
+        before: maskSensitiveData(log.before),
+        after: maskSensitiveData(log.after),
+      });
+      const activityText = summary.detailHint
+        ? `${summary.headline} (${summary.detailHint})`
+        : summary.headline;
+
       rows.push(
         [
           log.id,
           formatDateTime(log.occurredAt),
-          log.app.toUpperCase(),
-          log.action,
+          summary.appLabel,
+          summary.actionLabel,
+          activityText,
           log.actorEmail,
-          log.entityType,
+          summary.entityLabel,
           log.entityId || "-",
           log.ip || "-",
           log.userAgent || "-",
