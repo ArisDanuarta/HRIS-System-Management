@@ -1,5 +1,5 @@
 import { prisma } from "@pspk/db";
-import { decryptField } from "@pspk/shared";
+import { decryptField, maskSensitiveData } from "@pspk/shared";
 import { resolveComponentTemplateAmount } from "@/lib/payroll/payslip-calculator-core";
 
 export interface PayrollSettingsData {
@@ -368,8 +368,8 @@ export async function getPayrollAuditHistory(limit = 50): Promise<PayrollAuditHi
     action: l.action,
     entityType: l.entityType,
     entityId: l.entityId,
-    before: l.before,
-    after: l.after,
+    before: maskSensitiveData(l.before),
+    after: maskSensitiveData(l.after),
   }));
 }
 

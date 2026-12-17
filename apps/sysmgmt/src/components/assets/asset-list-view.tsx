@@ -136,6 +136,7 @@ interface AssetListViewProps {
   suggestedTagNonIt: string;
   canWrite: boolean;
   canImport?: boolean;
+  canManageModules?: boolean;
   isAssignmentModuleActive: boolean;
   employees?: ActiveEmployeeOption[];
   assetTypes?: SerializedAssetType[];
@@ -155,6 +156,7 @@ export function AssetListView({
   suggestedTagNonIt,
   canWrite,
   canImport = false,
+  canManageModules = false,
   isAssignmentModuleActive,
   employees = [],
   assetTypes,

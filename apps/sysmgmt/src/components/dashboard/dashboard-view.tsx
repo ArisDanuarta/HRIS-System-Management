@@ -561,13 +561,19 @@ export function DashboardView({
               Pengaturan modul dinamis untuk mengontrol ketersediaan fitur organisasi tanpa *re-deploy*.
             </p>
 
-            <Link
-              href="/pengguna?tab=modules"
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 rounded-xl transition-colors"
-            >
-              <span>Atur Feature Flags Modul</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            {canManageModules ? (
+              <Link
+                href="/pengguna?tab=modules"
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 rounded-xl transition-colors"
+              >
+                <span>Atur Feature Flags Modul</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            ) : (
+              <p className="text-[11px] text-slate-400 italic">
+                Pengaturan fitur hanya dapat diubah oleh pengelola peran &amp; modul sistem.
+              </p>
+            )}
           </div>
         </div>
       </div>

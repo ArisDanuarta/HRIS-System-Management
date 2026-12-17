@@ -3,8 +3,7 @@ import ExcelJS from "exceljs";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
-import { extractClientIp, formatDateTime, sanitizeCsvField, summarizeAuditLog } from "@pspk/shared";
-import { maskSensitiveData } from "../../../../lib/audit-masking";
+import { extractClientIp, formatDateTime, maskSensitiveData, sanitizeCsvField, summarizeAuditLog } from "@pspk/shared";
 
 export const dynamic = "force-dynamic";
 
