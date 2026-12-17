@@ -56,6 +56,7 @@ export default async function AssetPage({ searchParams }: AssetPageProps) {
   const canRead = can(authCtx, "sysmgmt.asset.read:all");
   const canWrite = can(authCtx, "sysmgmt.asset.write:all");
   const canImport = can(authCtx, "sysmgmt.asset.import:all");
+  const canManageModules = can(authCtx, "sysmgmt.role.manage:all");
 
   if (!canRead) {
     return (
@@ -114,6 +115,7 @@ export default async function AssetPage({ searchParams }: AssetPageProps) {
       suggestedTagNonIt={nextTagNonIt}
       canWrite={canWrite}
       canImport={canImport}
+      canManageModules={canManageModules}
       isAssignmentModuleActive={isAssignmentModuleActive}
       employees={employees}
       assetTypes={assetTypes}

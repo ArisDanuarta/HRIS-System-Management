@@ -11,6 +11,9 @@ export interface UserGovernanceSubnavProps {
   userCount?: number;
   roleCount?: number;
   moduleCount?: number;
+  canReadUsers?: boolean;
+  canReadRoles?: boolean;
+  canManageModules?: boolean;
   className?: string;
 }
 
@@ -19,30 +22,45 @@ export function UserGovernanceSubnav({
   userCount,
   roleCount = 5,
   moduleCount = 6,
+  canReadUsers = true,
+  canReadRoles = true,
+  canManageModules = false,
   className = "",
 }: UserGovernanceSubnavProps) {
   const tabs = [
-    {
-      id: "users" as UserGovernanceTab,
-      label: "Akun Pengguna",
-      href: "/pengguna",
-      icon: Users,
-      badge: userCount !== undefined ? `${userCount} Akun` : undefined,
-    },
-    {
-      id: "roles" as UserGovernanceTab,
-      label: "Matriks Peran & Hak Akses",
-      href: "/pengguna?tab=roles",
-      icon: ShieldCheck,
-      badge: `${roleCount} Peran`,
-    },
-    {
-      id: "modules" as UserGovernanceTab,
-      label: "Tata Kelola Modul",
-      href: "/pengguna?tab=modules",
-      icon: Sliders,
-      badge: `${moduleCount} Modul`,
-    },
+    ...(canReadUsers
+      ? [
+          {
+            id: "users" as UserGovernanceTab,
+            label: "Akun Pengguna",
+            href: "/pengguna",
+            icon: Users,
+            badge: userCount !== undefined ? `${userCount} Akun` : undefined,
+          },
+        ]
+      : []),
+    ...(canReadRoles
+      ? [
+          {
+            id: "roles" as UserGovernanceTab,
+            label: "Matriks Peran & Hak Akses",
+            href: "/pengguna?tab=roles",
+            icon: ShieldCheck,
+            badge: `${roleCount} Peran`,
+          },
+        ]
+      : []),
+    ...(canManageModules
+      ? [
+          {
+            id: "modules" as UserGovernanceTab,
+            label: "Tata Kelola Modul",
+            href: "/pengguna?tab=modules",
+            icon: Sliders,
+            badge: `${moduleCount} Modul`,
+          },
+        ]
+      : []),
   ];
 
   return (

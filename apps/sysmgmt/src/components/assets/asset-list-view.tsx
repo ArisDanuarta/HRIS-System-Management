@@ -403,13 +403,15 @@ export function AssetListView({
             )}
           </div>
 
-          <Link
-            href="/pengguna?tab=modules"
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-600 hover:text-[#102E50] text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors shadow-2xs active:scale-95"
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>Tata Kelola Modul</span>
-          </Link>
+          {canManageModules && (
+            <Link
+              href="/pengguna?tab=modules"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-600 hover:text-[#102E50] text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors shadow-2xs active:scale-95"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Tata Kelola Modul</span>
+            </Link>
+          )}
 
           {canWrite && (
             <button

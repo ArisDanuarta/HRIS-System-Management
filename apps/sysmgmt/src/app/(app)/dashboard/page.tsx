@@ -71,5 +71,13 @@ export default async function SysmgmtDashboardPage() {
     isSuperAdmin,
   };
 
-  return <DashboardView stats={stats} currentUser={currentUser} />;
+  const canManageModules = can(authCtx, "sysmgmt.role.manage:all");
+
+  return (
+    <DashboardView
+      stats={stats}
+      currentUser={currentUser}
+      canManageModules={canManageModules}
+    />
+  );
 }

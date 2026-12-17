@@ -48,6 +48,7 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
 
   const canReadUsers = can(authCtx, "sysmgmt.user.read:all");
   const canReadRoles = can(authCtx, "sysmgmt.role.read:all");
+  const canManageModules = can(authCtx, "sysmgmt.role.manage:all");
 
   if (!canReadUsers && !canReadRoles) {
     return (
@@ -75,7 +76,7 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
   const activeTab: UserGovernanceTab =
     rawTab === "roles" && canReadRoles
       ? "roles"
-      : rawTab === "modules"
+      : rawTab === "modules" && canManageModules
         ? "modules"
         : canReadUsers
           ? "users"
@@ -134,6 +135,9 @@ export default async function UserManagementPage({ searchParams }: UserManagemen
         userCount={stats.totalUsers}
         roleCount={allRoles.length}
         moduleCount={SYSTEM_MODULE_DEFINITIONS.length}
+        canReadUsers={canReadUsers}
+        canReadRoles={canReadRoles}
+        canManageModules={canManageModules}
       />
 
       {/* Konten Tab 1: Akun Pengguna */}

@@ -38,9 +38,14 @@ interface DashboardViewProps {
     roleTitle: string;
     isSuperAdmin: boolean;
   };
+  canManageModules?: boolean;
 }
 
-export function DashboardView({ stats, currentUser }: DashboardViewProps) {
+export function DashboardView({
+  stats,
+  currentUser,
+  canManageModules = false,
+}: DashboardViewProps) {
   // Helper warna badge aksi audit log
   const getActionBadgeStyle = (action: string) => {
     switch (action.toUpperCase()) {
@@ -142,13 +147,15 @@ export function DashboardView({ stats, currentUser }: DashboardViewProps) {
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
                 <span>Matriks Hak Akses (RBAC)</span>
               </Link>
-              <Link
-                href="/pengguna?tab=modules"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-blue-50/50 hover:border-blue-200 border border-slate-200/90 text-xs font-medium text-slate-700 hover:text-blue-900 transition-colors shadow-2xs"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
-                <span>Tata Kelola Modul</span>
-              </Link>
+              {canManageModules && (
+                <Link
+                  href="/pengguna?tab=modules"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-blue-50/50 hover:border-blue-200 border border-slate-200/90 text-xs font-medium text-slate-700 hover:text-blue-900 transition-colors shadow-2xs"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Tata Kelola Modul</span>
+                </Link>
+              )}
               <Link
                 href="/audit"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-purple-50/50 hover:border-purple-200 border border-slate-200/90 text-xs font-medium text-slate-700 hover:text-purple-900 transition-colors shadow-2xs"
