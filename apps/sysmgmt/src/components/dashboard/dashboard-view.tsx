@@ -3,12 +3,13 @@
 import React from "react";
 import Link from "next/link";
 import { SysmgmtDashboardStats } from "@/server/queries/dashboard.queries";
-import { formatDateTime, formatRelativeTime } from "@pspk/shared";
 import {
+  formatDateTime,
+  formatRelativeTime,
   formatAuditActionLabel,
   formatAuditAppLabel,
   formatAuditEntityLabel,
-} from "@/lib/audit-humanizer";
+} from "@pspk/shared";
 import {
   Users,
   Layers,

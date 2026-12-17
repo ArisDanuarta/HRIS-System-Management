@@ -1,7 +1,7 @@
-import { formatDate, formatDateTime, formatRupiah } from "@pspk/shared";
+import { formatDate, formatDateTime, formatRupiah } from "./formatters";
 
 export interface AuditLogHumanizerInput {
-  app: string;
+  app?: string | null;
   action: string;
   entityType: string;
   entityId?: string | null;
@@ -173,10 +173,10 @@ const ENTITY_LABELS: Record<string, string> = {
   TimesheetReviewer: "Peninjau Timesheet",
   TimesheetSubmission: "Pengajuan Timesheet",
   PayrollPeriod: "Periode Penggajian",
-  PayrollSetting: "Pengaturan Penggajian",
-  PayrollBranding: "Identitas Slip Gaji",
+  PayrollSetting: "Pengaturan Slip & Bank",
+  PayrollBranding: "Identitas Visual Slip Gaji",
   SalaryComponent: "Komponen Gaji",
-  StatutoryRate: "Tarif Pajak & BPJS",
+  StatutoryRate: "Tarif BPJS & Regulasi",
   PayslipManualComponents: "Komponen Manual Slip Gaji",
   PayslipTimesheet: "Timesheet Slip Gaji",
   PayslipWorkingDays: "Hari Kerja Slip Gaji",
@@ -214,6 +214,7 @@ const FIELD_LABELS: Record<string, string> = {
   status: "Status",
   location: "Lokasi",
   notes: "Catatan",
+  note: "Catatan",
   description: "Keterangan",
   email: "Email",
   workEmail: "Email Kantor",
@@ -259,9 +260,32 @@ const FIELD_LABELS: Record<string, string> = {
   version: "Versi",
   visibility: "Visibilitas",
   fileName: "Nama Berkas",
+  // Bidang Pengaturan Payroll & Regulasi
+  program: "Program",
+  party: "Pihak Penanggung",
+  riskClass: "Tingkat Risiko",
+  rate: "Tarif (%)",
+  wageCap: "Batas Atas Upah",
+  effectiveFrom: "Berlaku Sejak",
+  effectiveTo: "Berlaku Sampai",
+  sourceRef: "Referensi Aturan",
+  sourceUrl: "Tautan Referensi",
+  institutionName: "Nama Lembaga",
+  subHeader: "Sub-Judul Slip",
+  addressLine: "Alamat Lembaga",
+  borderStyle: "Gaya Bingkai",
+  disclaimerText: "Catatan Kaki Slip",
+  senderBankName: "Bank Pengirim",
+  senderAccountName: "Nama Pemilik Rekening",
+  payrollTransferNote: "Berita Transfer Payroll",
+  jkkRiskClass: "Kelas Risiko JKK",
+  showBankInfo: "Tampilkan Info Bank",
+  hasCustomLogo: "Memakai Logo Khusus",
+  hasCustomBanner: "Memakai Banner Khusus",
+  target: "Target Aset Visual",
 };
 
-const MONEY_FIELD_KEYS = new Set(["purchaseprice", "totalnet", "grossamount", "netamount"]);
+const MONEY_FIELD_KEYS = new Set(["purchaseprice", "totalnet", "grossamount", "netamount", "wagecap"]);
 
 function humanizeCodeFallback(raw: string): string {
   return raw
@@ -366,12 +390,15 @@ function extractTargetLabel(
     "targetUserEmail",
     "email",
     "period",
+    "program",
+    "institutionName",
     "fileName",
     "moduleKey",
     "roleKey",
+    "target",
     "key",
   ]);
-  const secondaryCode = pickString(source, ["assetTag", "tag", "employeeNo", "code"]);
+  const secondaryCode = pickString(source, ["assetTag", "tag", "employeeNo", "code", "party"]);
 
   if (primaryName && secondaryCode && primaryName !== secondaryCode) {
     return `${primaryName} • ${secondaryCode}`;
@@ -433,7 +460,6 @@ export function buildAuditChangeRows(before: unknown, after: unknown): AuditChan
     });
   }
 
-  // Tampilkan kolom yang berubah terlebih dahulu saat membandingkan before & after
   if (beforeObj && afterObj) {
     rows.sort((a, b) => Number(b.changed) - Number(a.changed));
   }
@@ -442,7 +468,7 @@ export function buildAuditChangeRows(before: unknown, after: unknown): AuditChan
 }
 
 export function summarizeAuditLog(log: AuditLogHumanizerInput): AuditLogSummary {
-  const appLabel = formatAuditAppLabel(log.app);
+  const appLabel = formatAuditAppLabel(log.app || "system");
   const actionLabel = formatAuditActionLabel(log.action);
   const actionVerb = getActionVerb(log.action);
   const entityLabel = formatAuditEntityLabel(log.entityType);

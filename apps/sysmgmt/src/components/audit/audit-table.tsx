@@ -2,8 +2,7 @@
 
 import React from "react";
 import { SerializedAuditLog } from "@/server/queries/audit.queries";
-import { formatDateTime, formatRelativeTime } from "@pspk/shared";
-import { summarizeAuditLog } from "@/lib/audit-humanizer";
+import { formatDateTime, formatRelativeTime, summarizeAuditLog } from "@pspk/shared";
 import {
   Eye,
   History,

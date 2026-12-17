@@ -6,7 +6,7 @@ import {
   formatAuditActionLabel,
   formatAuditAppLabel,
   formatAuditEntityLabel,
-} from "@/lib/audit-humanizer";
+} from "@pspk/shared";
 import {
   Search,
   RotateCcw,

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { AuditStats } from "@/server/queries/audit.queries";
-import { formatAuditActionLabel } from "@/lib/audit-humanizer";
+import { formatAuditActionLabel } from "@pspk/shared";
 import { History, Activity, Users, ShieldAlert } from "lucide-react";
 
 interface AuditStatsCardsProps {

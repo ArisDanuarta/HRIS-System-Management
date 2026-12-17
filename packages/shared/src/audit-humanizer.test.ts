@@ -16,6 +16,7 @@ describe("audit-humanizer", () => {
     expect(formatAuditActionLabel("PERMISSION_CHANGE")).toBe("Ubah Hak Akses");
     expect(formatAuditEntityLabel("SoftwareLicense")).toBe("Lisensi Perangkat Lunak");
     expect(formatAuditEntityLabel("PayrollPeriod")).toBe("Periode Penggajian");
+    expect(formatAuditEntityLabel("StatutoryRate")).toBe("Tarif BPJS & Regulasi");
   });
 
   it("menyediakan fallback rapi untuk kode aksi atau entitas baru yang belum terdaftar", () => {
@@ -80,6 +81,33 @@ describe("audit-humanizer", () => {
     expect(rows.find((r) => r.fieldKey === "passwordEnc")?.afterDisplay).toBe(
       "[Disembunyikan sistem]",
     );
+  });
+
+  it("menerjemahkan riwayat perubahan pengaturan payroll dan tarif BPJS HRIS", () => {
+    const summary = summarizeAuditLog({
+      app: "hris",
+      action: "UPDATE",
+      entityType: "StatutoryRate",
+      before: {
+        program: "BPJS_KESEHATAN",
+        party: "EMPLOYER",
+        rate: 4,
+        wageCap: 12000000,
+      },
+      after: {
+        program: "BPJS_KESEHATAN",
+        party: "EMPLOYER",
+        rate: 4.5,
+        wageCap: 14000000,
+      },
+    });
+
+    expect(summary.headline).toBe(
+      "Mengubah Tarif BPJS & Regulasi: BPJS_KESEHATAN • EMPLOYER",
+    );
+    expect(summary.changedCount).toBe(2);
+    expect(summary.detailHint).toBe("2 data berubah: Tarif (%), Batas Atas Upah");
+    expect(summary.changes[1]?.afterDisplay).toBe("Rp\u00a014.000.000");
   });
 
   it("menampilkan alasan atau metrik ekspor bila tersedia pada log tanpa diff", () => {
