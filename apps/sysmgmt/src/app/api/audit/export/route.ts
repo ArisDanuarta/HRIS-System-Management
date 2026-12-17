@@ -4,8 +4,8 @@ import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
 import { extractClientIp, formatDateTime, sanitizeCsvField } from "@pspk/shared";
-import { maskSensitiveData } from "@/lib/audit-masking";
-import { summarizeAuditLog } from "@/lib/audit-humanizer";
+import { maskSensitiveData } from "../../../../lib/audit-masking";
+import { summarizeAuditLog } from "../../../../lib/audit-humanizer";
 
 export const dynamic = "force-dynamic";
 

@@ -127,6 +127,11 @@ describe("GET /api/audit/export", () => {
     // Verifikasi escaping kutip ganda RFC 4180
     expect(csvText).toContain('"emp-""quote""-test"');
 
+    // Verifikasi header & ringkasan aktivitas mudah dibaca hadir di CSV
+    expect(csvText).toContain("Ringkasan Aktivitas");
+    expect(csvText).toContain("Mengubah Akun Pengguna");
+    expect(csvText).toContain("Menambahkan Data Karyawan");
+
     // Verifikasi pencatatan audit log mutasi ekspor
     expect(writeAudit).toHaveBeenCalledWith(
       expect.objectContaining({
