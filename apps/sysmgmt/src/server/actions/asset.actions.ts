@@ -40,7 +40,9 @@ function formatAssetErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-async function getActorInfo() {
+async function getActorInfo(
+  requiredPermission: "sysmgmt.asset.write:all" | "sysmgmt.asset.import:all" = "sysmgmt.asset.write:all",
+) {
   const reqHeaders = await headers();
   const session = await getSession(reqHeaders);
 
@@ -53,8 +55,8 @@ async function getActorInfo() {
     throw new AssetActionValidationError("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
-  // Wajib memiliki izin tulis aset
-  assertCan(authCtx, "sysmgmt.asset.write:all");
+  // Wajib memiliki izin aksi aset terkait
+  assertCan(authCtx, requiredPermission);
 
   const ip = extractClientIp(reqHeaders);
   const userAgent = reqHeaders.get("user-agent") || "unknown";
@@ -547,7 +549,7 @@ export interface FailedImportRow {
  */
 export async function importAssetsBatchAction(rawInput: ImportAssetsBatchInput) {
   try {
-    const actor = await getActorInfo();
+    const actor = await getActorInfo("sysmgmt.asset.import:all");
     const parsed = importAssetsBatchSchema.parse(rawInput);
     const { rows } = parsed;
 

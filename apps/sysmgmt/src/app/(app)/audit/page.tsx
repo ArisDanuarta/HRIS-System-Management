@@ -44,9 +44,9 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
     redirect("/login");
   }
 
-  // Periksa wewenang membaca buku besar audit log
+  // Periksa wewenang membaca dan mengekspor buku besar audit log
   const canRead = can(authCtx, "sysmgmt.audit.read:all");
-  const canExport = can(authCtx, "sysmgmt.audit.export:all") || canRead;
+  const canExport = can(authCtx, "sysmgmt.audit.export:all");
 
   if (!canRead) {
     return (

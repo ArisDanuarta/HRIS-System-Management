@@ -64,6 +64,24 @@ describe("GET /api/audit/export", () => {
     expect(res.status).toBe(403);
   });
 
+  it("harus menolak pengguna yang hanya memiliki audit.read:all tanpa audit.export:all (403)", async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      user: { id: "user-auditor", email: "auditor@pspk.id" },
+    } as unknown as MockSession);
+
+    vi.mocked(getAuthContext).mockResolvedValue({
+      userId: "user-auditor",
+      employeeId: "emp-auditor",
+      roles: ["custom_auditor"],
+      permissions: new Set(["sysmgmt.audit.read:all"]),
+    } as unknown as MockAuthContext);
+
+    const req = createRequest();
+    const res = await GET(req);
+
+    expect(res.status).toBe(403);
+  });
+
   it("harus mengizinkan Super Admin/IT mengekspor CSV dan menetralkan karakter formula injection (200)", async () => {
     vi.mocked(getSession).mockResolvedValue({
       user: { id: "user-admin", email: "admin@pspk.id" },

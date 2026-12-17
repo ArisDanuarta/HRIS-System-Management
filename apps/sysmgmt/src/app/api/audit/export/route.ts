@@ -47,9 +47,7 @@ export async function GET(request: NextRequest) {
       return new Response("Unauthorized: Akses ditolak", { status: 401 });
     }
 
-    const canExport =
-      can(authCtx, "sysmgmt.audit.export:all") ||
-      can(authCtx, "sysmgmt.audit.read:all");
+    const canExport = can(authCtx, "sysmgmt.audit.export:all");
 
     if (!canExport) {
       return new Response("Forbidden: Anda tidak memiliki wewenang mengekspor audit log", {

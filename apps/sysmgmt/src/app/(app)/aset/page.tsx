@@ -55,7 +55,7 @@ export default async function AssetPage({ searchParams }: AssetPageProps) {
   // Periksa izin baca aset
   const canRead = can(authCtx, "sysmgmt.asset.read:all");
   const canWrite = can(authCtx, "sysmgmt.asset.write:all");
-  const canImport = can(authCtx, "sysmgmt.asset.import:all") || canWrite;
+  const canImport = can(authCtx, "sysmgmt.asset.import:all");
 
   if (!canRead) {
     return (

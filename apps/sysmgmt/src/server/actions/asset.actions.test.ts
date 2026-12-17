@@ -29,7 +29,11 @@ const mockAuthCtx = {
   userId: "user-admin-1",
   employeeId: null,
   roles: ["admin_it"],
-  permissions: new Set(["sysmgmt.asset.write:all", "sysmgmt.asset.read:all"]),
+  permissions: new Set([
+    "sysmgmt.asset.write:all",
+    "sysmgmt.asset.read:all",
+    "sysmgmt.asset.import:all",
+  ]),
 };
 
 const mockStorageDelete = vi.fn().mockResolvedValue(undefined);
@@ -481,6 +485,30 @@ describe("asset.actions.ts", () => {
   });
 
   describe("importAssetsBatchAction", () => {
+    it("harus menolak jika hanya memiliki asset.write:all tanpa asset.import:all", async () => {
+      const originalPermissions = mockAuthCtx.permissions;
+      mockAuthCtx.permissions = new Set(["sysmgmt.asset.write:all", "sysmgmt.asset.read:all"]);
+      try {
+        const result = await importAssetsBatchAction({
+          rows: [
+            {
+              name: "Laptop Uji",
+              category: "IT",
+              type: "Laptop",
+              location: "Gudang IT",
+            },
+          ],
+        });
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error).toContain("Akses ditolak");
+        }
+      } finally {
+        mockAuthCtx.permissions = originalPermissions;
+      }
+    });
+
     it("harus menolak jika baris data kosong", async () => {
       const result = await importAssetsBatchAction({
         rows: [],
