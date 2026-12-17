@@ -3,7 +3,11 @@
 import React, { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SerializedAsset } from "@/server/queries/asset.queries";
-import { createAssetAction, updateAssetAction } from "@/server/actions/asset.actions";
+import {
+  createAssetAction,
+  getNextAssetTagAction,
+  updateAssetAction,
+} from "@/server/actions/asset.actions";
 import { formatRupiah } from "@pspk/shared";
 import { SerializedAssetType, SerializedAssetLocation } from "@/server/queries/settings.queries";
 import {
@@ -153,6 +157,7 @@ function AssetFormInnerModal({
   };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRefreshingTag, setIsRefreshingTag] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleCategoryChange = (newCat: "IT" | "NON_IT") => {
@@ -167,7 +172,19 @@ function AssetFormInnerModal({
     }
   };
 
-  const handleAutoGenerateTag = () => {
+  const handleAutoGenerateTag = async () => {
+    setIsRefreshingTag(true);
+    try {
+      const res = await getNextAssetTagAction(category);
+      if (res.ok) {
+        setAssetTag(res.assetTag);
+        return;
+      }
+    } catch {
+      // Gunakan saran awal dari server render jika gagal menghubungi endpoint
+    } finally {
+      setIsRefreshingTag(false);
+    }
     setAssetTag(category === "IT" ? suggestedTagIt : suggestedTagNonIt);
   };
 
@@ -330,10 +347,15 @@ function AssetFormInnerModal({
               {!isEdit && (
                 <button
                   type="button"
-                  onClick={handleAutoGenerateTag}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 hover:text-amber-900 bg-amber-100/70 hover:bg-amber-100 px-2.5 py-1 rounded-md border border-amber-300/80 transition-colors"
+                  disabled={isRefreshingTag}
+                  onClick={() => void handleAutoGenerateTag()}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 hover:text-amber-900 bg-amber-100/70 hover:bg-amber-100 px-2.5 py-1 rounded-md border border-amber-300/80 transition-colors disabled:opacity-60"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                  {isRefreshingTag ? (
+                    <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                  )}
                   Format Standar PSPK
                 </button>
               )}

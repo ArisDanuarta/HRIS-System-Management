@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   createAssetAction,
+  getNextAssetTagAction,
   updateAssetAction,
   deleteAssetAction,
   checkoutAssetAction,
@@ -481,6 +482,24 @@ describe("asset.actions.ts", () => {
         }),
         mockTx,
       );
+    });
+  });
+
+  describe("getNextAssetTagAction", () => {
+    it("harus mengembalikan urutan numerik terbaru termasuk di atas 4 digit", async () => {
+      const db = await import("@pspk/db");
+      const currentYear = new Date().getFullYear();
+
+      vi.mocked(db.prisma.asset.findMany).mockResolvedValueOnce([
+        { assetTag: `PSPK-IT-${currentYear}-9999` },
+        { assetTag: `PSPK-IT-${currentYear}-10002` },
+      ] as never);
+
+      const res = await getNextAssetTagAction("IT");
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.assetTag).toBe(`PSPK-IT-${currentYear}-10003`);
+      }
     });
   });
 

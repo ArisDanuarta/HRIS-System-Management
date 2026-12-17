@@ -9,6 +9,11 @@ import { assertCan, ForbiddenError } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
 import { getStorageProvider } from "@pspk/storage";
 import {
+  findHighestAssetTagSequence,
+  formatAssetTagWithSequence,
+  getAssetTagPrefix,
+} from "../../lib/asset-tag";
+import {
   createAssetSchema,
   updateAssetSchema,
   deleteAssetSchema,
@@ -68,6 +73,33 @@ async function getActorInfo(
     ip,
     userAgent,
   };
+}
+
+/**
+ * Server Action: Mengambil saran tag aset unik terbaru langsung dari database.
+ */
+export async function getNextAssetTagAction(category: "IT" | "NON_IT") {
+  try {
+    await getActorInfo("sysmgmt.asset.write:all");
+    const prefix = getAssetTagPrefix(category);
+    const existingAssets = await prisma.asset.findMany({
+      where: { assetTag: { startsWith: prefix } },
+      select: { assetTag: true },
+    });
+    const highestSeq = findHighestAssetTagSequence(
+      existingAssets.map((a) => a.assetTag),
+      prefix,
+    );
+    return {
+      ok: true as const,
+      assetTag: formatAssetTagWithSequence(prefix, highestSeq + 1),
+    };
+  } catch (error: unknown) {
+    return {
+      ok: false as const,
+      error: formatAssetErrorMessage(error, "Gagal mengambil nomor urut tag aset terbaru."),
+    };
+  }
 }
 
 /**
@@ -574,37 +606,18 @@ export async function importAssetsBatchAction(rawInput: ImportAssetsBatchInput) 
       notes: string | null;
     }> = [];
 
-    // Kumpulkan tag aset yang sudah ada di database untuk deteksi duplikasi
+    // Kumpulkan tag aset yang sudah ada di database untuk deteksi duplikasi dan sequence tertinggi numerik
     const existingAssets = await prisma.asset.findMany({
       select: { assetTag: true },
     });
-    const existingTags = new Set(existingAssets.map((a) => a.assetTag.toUpperCase()));
+    const existingTagList = existingAssets.map((a) => a.assetTag);
+    const existingTags = new Set(existingTagList.map((tag) => tag.toUpperCase()));
 
-    // Kumpulkan sequence tertinggi terkini untuk auto-generate tag
-    const prefixIt = `PSPK-IT-${currentYear}-`;
-    const prefixNonIt = `PSPK-NONIT-${currentYear}-`;
+    const prefixIt = getAssetTagPrefix("IT", currentYear);
+    const prefixNonIt = getAssetTagPrefix("NON_IT", currentYear);
 
-    const [latestItTag, latestNonItTag] = await Promise.all([
-      prisma.asset.findFirst({
-        where: { assetTag: { startsWith: prefixIt } },
-        orderBy: { assetTag: "desc" },
-        select: { assetTag: true },
-      }),
-      prisma.asset.findFirst({
-        where: { assetTag: { startsWith: prefixNonIt } },
-        orderBy: { assetTag: "desc" },
-        select: { assetTag: true },
-      }),
-    ]);
-
-    const getSeqFromTag = (tag: string | null | undefined): number => {
-      if (!tag) return 0;
-      const m = tag.match(/-(\d+)$/);
-      return m && m[1] ? parseInt(m[1], 10) : 0;
-    };
-
-    let nextItSeq = getSeqFromTag(latestItTag?.assetTag);
-    let nextNonItSeq = getSeqFromTag(latestNonItTag?.assetTag);
+    let nextItSeq = findHighestAssetTagSequence(existingTagList, prefixIt);
+    let nextNonItSeq = findHighestAssetTagSequence(existingTagList, prefixNonIt);
 
     const batchTagsInFlight = new Set<string>();
 

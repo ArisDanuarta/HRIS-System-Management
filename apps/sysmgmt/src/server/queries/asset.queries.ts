@@ -309,30 +309,22 @@ export async function getAssetStats(): Promise<AssetStats> {
  * Format: PSPK-IT-YYYY-XXXX atau PSPK-NONIT-YYYY-XXXX
  */
 export async function getNextAssetTag(category: "IT" | "NON_IT"): Promise<string> {
-  const year = new Date().getFullYear();
-  const categoryCode = category === "IT" ? "IT" : "NONIT";
-  const prefix = `PSPK-${categoryCode}-${year}-`;
+  const prefix = getAssetTagPrefix(category);
 
-  // Cari aset dengan prefix tahun & kategori ini
+  // Ambil seluruh tag dengan prefix tahun & kategori ini agar pengurutan numerik akurat (> 9999 tetap urut)
   const existingAssets = await prisma.asset.findMany({
     where: {
       assetTag: { startsWith: prefix },
     },
     select: { assetTag: true },
-    orderBy: { assetTag: "desc" },
-    take: 1,
   });
 
-  if (existingAssets.length === 0) {
-    return `${prefix}0001`;
-  }
+  const highestSeq = findHighestAssetTagSequence(
+    existingAssets.map((a) => a.assetTag),
+    prefix,
+  );
 
-  const latestTag = existingAssets[0]?.assetTag ?? "";
-  const match = latestTag.match(/-(\d+)$/);
-  const nextNum = match && match[1] ? parseInt(match[1], 10) + 1 : 1;
-  const padded = String(nextNum).padStart(4, "0");
-
-  return `${prefix}${padded}`;
+  return formatAssetTagWithSequence(prefix, highestSeq + 1);
 }
 
 /**

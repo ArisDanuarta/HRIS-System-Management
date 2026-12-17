@@ -149,6 +149,20 @@ describe("asset.queries.ts", () => {
     expect(nextTag).toBe(`PSPK-NONIT-${currentYear}-0008`);
   });
 
+  it("getNextAssetTag harus mengurutkan secara numerik meski sudah melewati 4 digit (9999 -> 10000 -> 10001)", async () => {
+    const db = await import("@pspk/db");
+    const currentYear = new Date().getFullYear();
+
+    vi.mocked(db.prisma.asset.findMany).mockResolvedValueOnce([
+      { assetTag: `PSPK-IT-${currentYear}-9999` } as never,
+      { assetTag: `PSPK-IT-${currentYear}-10000` } as never,
+      { assetTag: `PSPK-IT-${currentYear}-0005` } as never,
+    ]);
+
+    const nextTag = await getNextAssetTag("IT");
+    expect(nextTag).toBe(`PSPK-IT-${currentYear}-10001`);
+  });
+
   it("getAssetById harus mengembalikan null jika aset tidak ditemukan", async () => {
     const db = await import("@pspk/db");
 
