@@ -1,4 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("@/lib/payroll/payslip-calculator-core", () => ({
+  resolveComponentTemplateAmount: vi.fn(),
+}));
+
 import { getPayrollAuditHistory } from "./payroll-settings.queries";
 import { prisma } from "@pspk/db";
 
