@@ -3,12 +3,13 @@
 import React from "react";
 import { SerializedAuditLog } from "@/server/queries/audit.queries";
 import { formatDateTime, formatRelativeTime } from "@pspk/shared";
+import { summarizeAuditLog } from "@/lib/audit-humanizer";
 import {
   Eye,
   History,
   ChevronLeft,
   ChevronRight,
-  FileCode,
+  FileText,
 } from "lucide-react";
 
 interface AuditTableProps {
@@ -68,19 +69,17 @@ export function AuditTable({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-200/80 bg-slate-50/75 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              <th className="py-3 px-4">Waktu Transaksi</th>
-              <th className="py-3 px-4">Portal</th>
-              <th className="py-3 px-4">Aksi</th>
-              <th className="py-3 px-4">Aktor Pengguna</th>
-              <th className="py-3 px-4">Entitas Target</th>
+              <th className="py-3 px-4">Waktu</th>
+              <th className="py-3 px-4">Pengguna</th>
+              <th className="py-3 px-4">Ringkasan Aktivitas</th>
               <th className="py-3 px-4">Alamat IP</th>
-              <th className="py-3 px-4 text-right">Detail Diff</th>
+              <th className="py-3 px-4 text-right">Rincian</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
             {logs.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-12 text-center text-slate-400">
+                <td colSpan={5} className="py-12 text-center text-slate-400">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <History className="w-8 h-8 text-slate-300 stroke-[1.5]" />
                     <p className="font-medium text-slate-600">Tidak ada rekaman audit log</p>
@@ -93,6 +92,7 @@ export function AuditTable({
             ) : (
               logs.map((log) => {
                 const hasPayload = log.before !== null || log.after !== null;
+                const summary = summarizeAuditLog(log);
 
                 return (
                   <tr
@@ -101,39 +101,17 @@ export function AuditTable({
                     onClick={() => onInspectLog(log)}
                   >
                     {/* Waktu */}
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-3 px-4 whitespace-nowrap align-top">
                       <div className="font-medium text-slate-900">
                         {formatDateTime(log.occurredAt)}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">
+                      <div className="text-[10px] text-slate-400">
                         {formatRelativeTime(log.occurredAt)}
                       </div>
                     </td>
 
-                    {/* Portal */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getAppBadgeClass(
-                          log.app,
-                        )}`}
-                      >
-                        {log.app}
-                      </span>
-                    </td>
-
-                    {/* Aksi */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase border ${getActionBadgeClass(
-                          log.action,
-                        )}`}
-                      >
-                        {log.action}
-                      </span>
-                    </td>
-
-                    {/* Aktor */}
-                    <td className="py-3 px-4 max-w-xs truncate">
+                    {/* Pengguna */}
+                    <td className="py-3 px-4 max-w-[220px] align-top">
                       <div className="flex items-center gap-2">
                         <div className="w-6 h-6 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold flex items-center justify-center shrink-0">
                           {log.actorEmail.substring(0, 2).toUpperCase()}
@@ -142,56 +120,72 @@ export function AuditTable({
                           <p className="font-semibold text-slate-900 truncate" title={log.actorEmail}>
                             {log.actorEmail}
                           </p>
-                          {log.actorUserId && (
-                            <p className="text-[10px] text-slate-400 font-mono truncate">
-                              UID: {log.actorUserId.substring(0, 8)}...
-                            </p>
-                          )}
+                          <p className="text-[10px] text-slate-400 truncate">
+                            Portal {summary.appLabel}
+                          </p>
                         </div>
                       </div>
                     </td>
 
-                    {/* Entitas */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="font-semibold text-slate-800">
-                        {log.entityType}
-                      </span>
-                      {log.entityId && (
-                        <span className="text-[10px] font-mono text-slate-400 block truncate max-w-[140px]" title={log.entityId}>
-                          #{log.entityId}
+                    {/* Ringkasan Aktivitas Mudah Dipahami */}
+                    <td className="py-3 px-4 max-w-md align-top">
+                      <p className="font-semibold text-slate-900 leading-snug" title={summary.headline}>
+                        {summary.headline}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span
+                          title={`Kode aksi sistem: ${log.action}`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border ${getActionBadgeClass(
+                            log.action,
+                          )}`}
+                        >
+                          {summary.actionLabel}
                         </span>
-                      )}
+                        <span
+                          title={`Portal: ${log.app}`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border ${getAppBadgeClass(
+                            log.app,
+                          )}`}
+                        >
+                          {summary.appLabel}
+                        </span>
+                        {summary.detailHint && (
+                          <span className="text-[11px] text-slate-500 truncate max-w-[260px]" title={summary.detailHint}>
+                            • {summary.detailHint}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     {/* IP Address */}
-                    <td className="py-3 px-4 whitespace-nowrap text-slate-500 font-mono text-[11px]">
-                      {log.ip || "127.0.0.1"}
+                    <td className="py-3 px-4 whitespace-nowrap text-slate-500 font-mono text-[11px] align-top">
+                      {log.ip || "-"}
                     </td>
 
-                    {/* Tombol Detail Diff */}
-                    <td className="py-3 px-4 whitespace-nowrap text-right">
+                    {/* Tombol Detail */}
+                    <td className="py-3 px-4 whitespace-nowrap text-right align-top">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onInspectLog(log);
                         }}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                           hasPayload
                             ? "bg-slate-100 hover:bg-[#102E50] text-slate-700 hover:text-white"
-                            : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                            : "text-slate-500 hover:text-slate-800 hover:bg-slate-100"
                         }`}
-                        title="Lihat komparasi diff JSON sebelum vs sesudah"
+                        title="Lihat ringkasan penjelasan dan detail perubahan data"
                       >
                         {hasPayload ? (
                           <>
-                            <FileCode className="w-3.5 h-3.5" />
-                            <span>Inspeksi Diff</span>
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Lihat Perubahan</span>
                           </>
                         ) : (
                           <>
                             <Eye className="w-3.5 h-3.5" />
-                            <span>Detail</span>
+                            <span>Lihat Detail</span>
                           </>
                         )}
                       </button>
