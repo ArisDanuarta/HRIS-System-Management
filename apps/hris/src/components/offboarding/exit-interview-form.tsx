@@ -59,20 +59,23 @@ export function ExitInterviewForm({
 
   useEffect(() => {
     if (!canEdit || interview?.submittedAt) return;
-    try {
-      const saved = window.localStorage.getItem(draftKey);
-      if (!saved) return;
-      const parsed = JSON.parse(saved) as {
-        reason?: string;
-        explanation?: string;
-        suggestions?: string;
-      };
-      if (parsed.reason) setReason(parsed.reason);
-      if (parsed.explanation) setExplanation(parsed.explanation);
-      if (parsed.suggestions) setSuggestions(parsed.suggestions);
-    } catch {
-      // Abaikan
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(draftKey);
+        if (!saved) return;
+        const parsed = JSON.parse(saved) as {
+          reason?: string;
+          explanation?: string;
+          suggestions?: string;
+        };
+        if (parsed.reason) setReason(parsed.reason);
+        if (parsed.explanation) setExplanation(parsed.explanation);
+        if (parsed.suggestions) setSuggestions(parsed.suggestions);
+      } catch {
+        // Abaikan
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [canEdit, draftKey, interview?.submittedAt]);
 
   useEffect(() => {

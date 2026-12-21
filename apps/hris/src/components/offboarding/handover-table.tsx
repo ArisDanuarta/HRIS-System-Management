@@ -105,17 +105,20 @@ export function HandoverTable({
 
   useEffect(() => {
     if (!editable) return;
-    try {
-      const saved = window.localStorage.getItem(draftKey);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<DraftRow>;
-        if (parsed.subject || parsed.jobDesc) {
-          setDraft({ ...EMPTY_DRAFT, ...parsed });
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(draftKey);
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<DraftRow>;
+          if (parsed.subject || parsed.jobDesc) {
+            setDraft({ ...EMPTY_DRAFT, ...parsed });
+          }
         }
+      } catch {
+        // Abaikan
       }
-    } catch {
-      // Abaikan
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [draftKey, editable]);
 
   useEffect(() => {

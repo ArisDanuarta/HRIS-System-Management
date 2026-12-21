@@ -33,15 +33,18 @@ export function FeedbackForm({
 
   useEffect(() => {
     if (!editable || initialLearning || initialImprovement) return;
-    try {
-      const saved = window.localStorage.getItem(draftKey);
-      if (!saved) return;
-      const parsed = JSON.parse(saved) as { learning?: string; improvement?: string };
-      if (parsed.learning) setLearning(parsed.learning);
-      if (parsed.improvement) setImprovement(parsed.improvement);
-    } catch {
-      // Abaikan
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(draftKey);
+        if (!saved) return;
+        const parsed = JSON.parse(saved) as { learning?: string; improvement?: string };
+        if (parsed.learning) setLearning(parsed.learning);
+        if (parsed.improvement) setImprovement(parsed.improvement);
+      } catch {
+        // Abaikan
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [draftKey, editable, initialLearning, initialImprovement]);
 
   useEffect(() => {

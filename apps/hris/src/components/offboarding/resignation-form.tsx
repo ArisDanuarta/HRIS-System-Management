@@ -57,22 +57,25 @@ export function ResignationForm({
   const [draftRestored, setDraftRestored] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  // Muat draf tersimpan dari localStorage saat komponen tampil
+  // Muat draf tersimpan dari localStorage setelah mount (bebas hydration mismatch)
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(draftKey);
-      if (!saved) return;
-      const parsed = JSON.parse(saved) as { requestedLastDate?: string; reasonNote?: string };
-      if (parsed.requestedLastDate && parsed.requestedLastDate >= minLastDate) {
-        setRequestedLastDate(parsed.requestedLastDate);
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(draftKey);
+        if (!saved) return;
+        const parsed = JSON.parse(saved) as { requestedLastDate?: string; reasonNote?: string };
+        if (parsed.requestedLastDate && parsed.requestedLastDate >= minLastDate) {
+          setRequestedLastDate(parsed.requestedLastDate);
+        }
+        if (parsed.reasonNote) {
+          setReasonNote(parsed.reasonNote);
+          setDraftRestored(true);
+        }
+      } catch {
+        // Abaikan bila localStorage tidak tersedia
       }
-      if (parsed.reasonNote) {
-        setReasonNote(parsed.reasonNote);
-        setDraftRestored(true);
-      }
-    } catch {
-      // Abaikan bila localStorage tidak tersedia
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [draftKey, minLastDate]);
 
   // Simpan draf otomatis setiap ada perubahan
