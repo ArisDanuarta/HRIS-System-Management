@@ -19,6 +19,7 @@ export interface ShellContainerProps {
   pendingLeavesCount?: number;
   remainingLeaveDays?: number;
   pendingTimesheetsCount?: number;
+  pendingOffboardingTasksCount?: number;
   isHourlyEmployee?: boolean;
   isSuperAdmin?: boolean;
   canAccessSysmgmt?: boolean;
@@ -75,6 +76,7 @@ export function ShellContainer({
   pendingLeavesCount,
   remainingLeaveDays,
   pendingTimesheetsCount = 0,
+  pendingOffboardingTasksCount = 0,
   isHourlyEmployee = false,
   isSuperAdmin = false,
   canAccessSysmgmt = false,
@@ -144,6 +146,7 @@ export function ShellContainer({
         pendingLeavesCount={pendingLeavesCount}
         remainingLeaveDays={remainingLeaveDays}
         pendingTimesheetsCount={pendingTimesheetsCount}
+        pendingOffboardingTasksCount={pendingOffboardingTasksCount}
         isHourlyEmployee={isHourlyEmployee}
         moduleFlags={moduleFlags}
         canAccessTalentPool={canAccessTalentPool}

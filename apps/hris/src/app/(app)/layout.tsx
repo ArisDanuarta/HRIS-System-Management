@@ -5,6 +5,7 @@ import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, getModuleFlags } from "@pspk/db";
 import { canUseTimesheet } from "@/lib/timesheet-access";
+import { getOffboardingTaskCount } from "@/server/queries/offboarding.queries";
 import { ShellContainer } from "@/components/shell/shell-container";
 import { RoleViewType } from "@/components/shell/app-sidebar";
 
@@ -83,11 +84,12 @@ export default async function AppProtectedLayout({ children }: { children: React
   let pendingTimesheetsCount = 0;
   let pendingLeavesCount = 0;
   let remainingLeaveDays = 12;
+  let pendingOffboardingTasksCount = 0;
 
   const currentYear = new Date().getFullYear();
 
   if (userProfile?.employee?.id) {
-    const [activeContract, empTimesheet, balances, defaultAnnualType] = await Promise.all([
+    const [activeContract, empTimesheet, balances, defaultAnnualType, offboardingTasks] = await Promise.all([
       prisma.employmentContract.findFirst({
         where: {
           employeeId: userProfile.employee.id,
@@ -114,7 +116,10 @@ export default async function AppProtectedLayout({ children }: { children: React
         },
         select: { defaultQuotaDays: true },
       }),
+      getOffboardingTaskCount(userProfile.employee.id),
     ]);
+
+    pendingOffboardingTasksCount = offboardingTasks.asManager + offboardingTasks.asFinalApprover;
 
     isHourlyEmployee = canUseTimesheet({
       wageType: activeContract?.wageType,
@@ -179,6 +184,7 @@ export default async function AppProtectedLayout({ children }: { children: React
       pendingLeavesCount={pendingLeavesCount}
       remainingLeaveDays={remainingLeaveDays}
       pendingTimesheetsCount={pendingTimesheetsCount}
+      pendingOffboardingTasksCount={pendingOffboardingTasksCount}
       isHourlyEmployee={isHourlyEmployee}
       isSuperAdmin={isSuperAdmin}
       canAccessSysmgmt={canAccessSysmgmt}

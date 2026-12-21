@@ -27,6 +27,7 @@ import {
   FolderSearch,
   Briefcase,
   UserMinus,
+  FileCheck2,
 } from "lucide-react";
 import { ModuleFlags, isModuleActive } from "@pspk/db";
 import styles from "./app-sidebar.module.css";
@@ -53,6 +54,7 @@ export interface AppSidebarProps {
   pendingLeavesCount?: number;
   remainingLeaveDays?: number;
   pendingTimesheetsCount?: number;
+  pendingOffboardingTasksCount?: number;
   isHourlyEmployee?: boolean;
   moduleFlags?: ModuleFlags;
   canAccessTalentPool?: boolean;
@@ -72,6 +74,7 @@ export function AppSidebar({
   pendingLeavesCount = 0,
   remainingLeaveDays = 0,
   pendingTimesheetsCount = 0,
+  pendingOffboardingTasksCount = 0,
   isHourlyEmployee = false,
   moduleFlags,
   canAccessTalentPool = false,
@@ -185,6 +188,7 @@ export function AppSidebar({
     showTimesheet,
     showTalentPool,
     showRecruitment,
+    pendingOffboardingTasksCount,
   ]);
 
   const isNavActive = (href: string) => {
@@ -540,6 +544,20 @@ export function AppSidebar({
                   }
                 />
               )}
+              {pendingOffboardingTasksCount > 0 && (
+                <NavItem
+                  href="/persetujuan-offboarding"
+                  label="Persetujuan Offboarding"
+                  icon={<FileCheck2 className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/persetujuan-offboarding")}
+                  isCollapsed={isCollapsed}
+                  badge={
+                    <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+                      {pendingOffboardingTasksCount}
+                    </span>
+                  }
+                />
+              )}
               {showPerformance && (
                 <NavItem
                   href="/kinerja"
@@ -670,6 +688,20 @@ export function AppSidebar({
                   }
                 />
               )}
+              {pendingOffboardingTasksCount > 0 && (
+                <NavItem
+                  href="/persetujuan-offboarding"
+                  label="Persetujuan Offboarding"
+                  icon={<FileCheck2 className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/persetujuan-offboarding")}
+                  isCollapsed={isCollapsed}
+                  badge={
+                    <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+                      {pendingOffboardingTasksCount}
+                    </span>
+                  }
+                />
+              )}
               {showPerformance && (
                 <NavItem
                   href="/kinerja"
@@ -745,6 +777,20 @@ export function AppSidebar({
                   icon={<FolderSearch className="w-5 h-5 shrink-0" />}
                   isActive={isNavActive("/cv-vault")}
                   isCollapsed={isCollapsed}
+                />
+              )}
+              {pendingOffboardingTasksCount > 0 && (
+                <NavItem
+                  href="/persetujuan-offboarding"
+                  label="Persetujuan Offboarding"
+                  icon={<FileCheck2 className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/persetujuan-offboarding")}
+                  isCollapsed={isCollapsed}
+                  badge={
+                    <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+                      {pendingOffboardingTasksCount}
+                    </span>
+                  }
                 />
               )}
             </nav>
