@@ -20,6 +20,9 @@ vi.mock("@pspk/db", async () => {
       employee: {
         findMany: vi.fn(),
       },
+      offboardingCase: {
+        findMany: vi.fn(),
+      },
     },
   };
 });
@@ -33,6 +36,9 @@ describe("asset.queries.ts", () => {
     const db = await import("@pspk/db");
 
     vi.mocked(db.prisma.asset.count).mockResolvedValueOnce(1);
+    vi.mocked(db.prisma.offboardingCase.findMany).mockResolvedValueOnce([
+      { employeeId: "emp-1" } as never,
+    ]);
     vi.mocked(db.prisma.asset.findMany).mockResolvedValueOnce([
       {
         id: "asset-1",
@@ -84,6 +90,7 @@ describe("asset.queries.ts", () => {
     expect(result.assets[0]?.imageKey).toBe("assets/images/macbook-m3.png");
     expect(result.assets[0]?.activeAssignment?.employee.fullName).toBe("Aris Danuarta");
     expect(result.assets[0]?.activeAssignment?.employee.departmentName).toBe("Teknologi & Sistem");
+    expect(result.assets[0]?.isRelatedToOffboarding).toBe(true);
   });
 
   it("getAssetStats harus mengembalikan total hitungan kategori dan status", async () => {
