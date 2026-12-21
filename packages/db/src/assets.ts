@@ -3,7 +3,7 @@ import type { AssetStatus, Prisma } from "@prisma/client";
 export interface ReturnAssetAssignmentParams {
   assignmentId: string;
   conditionIn: string | null;
-  nextStatus: "IN_STOCK" | "MAINTENANCE" | "LOST";
+  nextStatus: "IN_STOCK" | "MAINTENANCE" | "LOST" | "RETIRED";
   notes?: string | null;
   returnedAt?: Date;
 }
