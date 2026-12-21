@@ -268,6 +268,23 @@ export const PERMISSIONS = [
     description: "Menghapus data dan berkas pelamar secara permanen (kepatuhan UU PDP)",
   },
 
+  // --- HRIS: Offboarding ---
+  {
+    key: "hris.offboarding.request:own",
+    module: "hris",
+    description: "Mengajukan dan mengelola proses offboarding milik sendiri",
+  },
+  {
+    key: "hris.offboarding.manage:all",
+    module: "hris",
+    description: "Mengelola seluruh kasus offboarding karyawan",
+  },
+  {
+    key: "hris.offboarding.clearance_it:all",
+    module: "hris",
+    description: "Mengonfirmasi item kredensial dan akun kantor pada proses offboarding",
+  },
+
   // --- System Management: Core & Users ---
   {
     key: "sysmgmt.dashboard.read:all",
@@ -306,6 +323,11 @@ export const PERMISSIONS = [
     key: "sysmgmt.asset.write:all",
     module: "sysmgmt",
     description: "Mengelola aset, serah terima & pengembalian",
+  },
+  {
+    key: "sysmgmt.asset.return:all",
+    module: "sysmgmt",
+    description: "Mengonfirmasi pengembalian aset fisik karyawan pada proses offboarding",
   },
   {
     key: "sysmgmt.asset.import:all",

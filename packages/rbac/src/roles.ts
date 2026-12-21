@@ -45,6 +45,7 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
       "hris.performance.read:all",
       "hris.performance.manage:all",
       "sysmgmt.asset.read:all",
+      "sysmgmt.asset.return:all",
       "sysmgmt.document.read:all",
       "sysmgmt.document.manage:hr",
       "sysmgmt.document.read:own",
@@ -68,6 +69,9 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
       "hris.talent_pool.contact:all",
       "hris.talent_pool.export:all",
       "hris.talent_pool.purge:all",
+      // Offboarding
+      "hris.offboarding.request:own",
+      "hris.offboarding.manage:all",
     ],
   },
   {
@@ -101,6 +105,9 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
       "sysmgmt.document.read:own",
       // Broadcast & Communication
       "hris.broadcast.read:own",
+      // Offboarding
+      "hris.offboarding.request:own",
+      "hris.offboarding.clearance_it:all",
     ],
   },
   {
@@ -142,6 +149,8 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
       "hris.broadcast.send:team",
       "hris.broadcast.read:team",
       "hris.broadcast.read:own",
+      // Offboarding
+      "hris.offboarding.request:own",
     ],
   },
   {
@@ -170,6 +179,8 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
       "hris.calendar.google:connect",
       // Broadcast & Communication
       "hris.broadcast.read:own",
+      // Offboarding
+      "hris.offboarding.request:own",
     ],
   },
 ];

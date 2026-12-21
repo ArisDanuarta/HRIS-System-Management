@@ -21,6 +21,7 @@ export const RESOURCE_METADATA: Record<
   broadcast: { label: "Komunikasi & Broadcast Email", app: "hris", order: 11 },
   recruitment: { label: "Rekrutmen & Seleksi Pelamar", app: "hris", order: 12 },
   talent_pool: { label: "Arsip CV & Talenta", app: "hris", order: 13 },
+  offboarding: { label: "Offboarding & Pengunduran Diri", app: "hris", order: 14 },
 
   // System Management
   dashboard: { label: "Beranda Tata Kelola", app: "sysmgmt", order: 20 },

@@ -47,6 +47,7 @@ import {
   Settings,
   Briefcase,
   FolderSearch,
+  UserMinus,
 } from "lucide-react";
 
 interface RoleMatrixViewProps {
@@ -70,6 +71,7 @@ const CATEGORY_ICONS: Record<string, React.ElementType> = {
   broadcast: Megaphone,
   recruitment: Briefcase,
   talent_pool: FolderSearch,
+  offboarding: UserMinus,
   dashboard: LayoutDashboard,
   user: UserCog,
   role: ShieldCheck,
