@@ -1,0 +1,295 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const {
+  mockCaseFindFirst,
+  mockCaseFindMany,
+  mockCaseFindUnique,
+  mockCaseCount,
+  mockClearanceFindMany,
+  mockEmployeeFindMany,
+} = vi.hoisted(() => ({
+  mockCaseFindFirst: vi.fn(),
+  mockCaseFindMany: vi.fn(),
+  mockCaseFindUnique: vi.fn(),
+  mockCaseCount: vi.fn(),
+  mockClearanceFindMany: vi.fn(),
+  mockEmployeeFindMany: vi.fn(),
+}));
+
+vi.mock("@pspk/db", () => ({
+  prisma: {
+    offboardingCase: {
+      findFirst: mockCaseFindFirst,
+      findMany: mockCaseFindMany,
+      findUnique: mockCaseFindUnique,
+      count: mockCaseCount,
+    },
+    clearanceItem: {
+      findMany: mockClearanceFindMany,
+    },
+    employee: {
+      findMany: mockEmployeeFindMany,
+    },
+  },
+}));
+
+import {
+  getMyOffboardingCase,
+  getManagerOffboardingTasks,
+  getManagerOffboardingCase,
+  getFinalApproverTasks,
+  getFinalApproverCase,
+  getHrOffboardingList,
+  getHrOffboardingCase,
+  getItClearanceTasks,
+  getOffboardingTaskCount,
+  getFinalApproverCandidates,
+} from "./offboarding.queries";
+
+function collectKeysDeep(obj: unknown, out = new Set<string>()): Set<string> {
+  if (!obj || typeof obj !== "object") return out;
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    out.add(k);
+    if (v && typeof v === "object") {
+      collectKeysDeep(v, out);
+    }
+  }
+  return out;
+}
+
+describe("offboarding.queries.ts - Isolasi Query Berbasis Peran", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCaseFindFirst.mockResolvedValue(null);
+    mockCaseFindMany.mockResolvedValue([]);
+    mockCaseFindUnique.mockResolvedValue(null);
+    mockCaseCount.mockResolvedValue(0);
+    mockClearanceFindMany.mockResolvedValue([]);
+    mockEmployeeFindMany.mockResolvedValue([]);
+  });
+
+  it("getManagerOffboardingCase memakai select eksplisit tanpa umpan balik, exitInterview, interviewerNote, atau passwordEnc dan membatasi ke bawahan sendiri", async () => {
+    await getManagerOffboardingCase("case-1", "emp-mgr-1");
+
+    expect(mockCaseFindFirst).toHaveBeenCalledTimes(1);
+    const callArg = mockCaseFindFirst.mock.calls[0]?.[0];
+    expect(callArg.where).toEqual({
+      id: "case-1",
+      approverManagerId: "emp-mgr-1",
+      employeeId: { not: "emp-mgr-1" },
+    });
+    expect(callArg.include).toBeUndefined();
+    expect(callArg.select).toBeDefined();
+
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("reasonNote")).toBe(true);
+    expect(selectedKeys.has("handoverItems")).toBe(true);
+    expect(selectedKeys.has("clearanceItems")).toBe(true);
+    expect(selectedKeys.has("feedbackLearning")).toBe(false);
+    expect(selectedKeys.has("feedbackImprovement")).toBe(false);
+    expect(selectedKeys.has("feedbackSkippedReason")).toBe(false);
+    expect(selectedKeys.has("exitInterview")).toBe(false);
+    expect(selectedKeys.has("interviewSkippedReason")).toBe(false);
+    expect(selectedKeys.has("interviewerNote")).toBe(false);
+    expect(selectedKeys.has("passwordEnc")).toBe(false);
+  });
+
+  it("getManagerOffboardingTasks hanya mengambil kasus bawahan dengan select tanpa data rahasia", async () => {
+    await getManagerOffboardingTasks("emp-mgr-1");
+
+    const callArg = mockCaseFindMany.mock.calls[0]?.[0];
+    expect(callArg.where).toMatchObject({
+      approverManagerId: "emp-mgr-1",
+      employeeId: { not: "emp-mgr-1" },
+    });
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("feedbackLearning")).toBe(false);
+    expect(selectedKeys.has("exitInterview")).toBe(false);
+    expect(selectedKeys.has("interviewerNote")).toBe(false);
+    expect(selectedKeys.has("passwordEnc")).toBe(false);
+  });
+
+  it("getFinalApproverCase menyertakan umpan balik namun TIDAK menyertakan exitInterview atau interviewerNote dan hanya kasus yang ditugaskan", async () => {
+    await getFinalApproverCase("case-2", "emp-dir-1");
+
+    const callArg = mockCaseFindFirst.mock.calls[0]?.[0];
+    expect(callArg.where).toEqual({
+      id: "case-2",
+      finalApproverId: "emp-dir-1",
+      employeeId: { not: "emp-dir-1" },
+    });
+    expect(callArg.include).toBeUndefined();
+
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("feedbackLearning")).toBe(true);
+    expect(selectedKeys.has("feedbackImprovement")).toBe(true);
+    expect(selectedKeys.has("exitInterview")).toBe(false);
+    expect(selectedKeys.has("interviewSkippedReason")).toBe(false);
+    expect(selectedKeys.has("interviewerNote")).toBe(false);
+    expect(selectedKeys.has("passwordEnc")).toBe(false);
+  });
+
+  it("getFinalApproverTasks hanya mengambil kasus berstatus PENDING_APPROVAL milik pengesah tersebut", async () => {
+    await getFinalApproverTasks("emp-dir-1");
+
+    const callArg = mockCaseFindMany.mock.calls[0]?.[0];
+    expect(callArg.where).toEqual({
+      finalApproverId: "emp-dir-1",
+      employeeId: { not: "emp-dir-1" },
+      status: "PENDING_APPROVAL",
+    });
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("exitInterview")).toBe(false);
+    expect(selectedKeys.has("interviewerNote")).toBe(false);
+  });
+
+  it("getMyOffboardingCase menyertakan exitInterview milik sendiri TANPA interviewerNote", async () => {
+    await getMyOffboardingCase("emp-staff-1");
+
+    const callArg = mockCaseFindFirst.mock.calls[0]?.[0];
+    expect(callArg.where).toEqual({ employeeId: "emp-staff-1" });
+    expect(callArg.include).toBeUndefined();
+
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("feedbackLearning")).toBe(true);
+    expect(selectedKeys.has("exitInterview")).toBe(true);
+    expect(selectedKeys.has("explanation")).toBe(true);
+    expect(selectedKeys.has("interviewerNote")).toBe(false);
+    expect(selectedKeys.has("passwordEnc")).toBe(false);
+  });
+
+  it("getHrOffboardingCase menyertakan interviewerNote lengkap dan tidak pernah memilih passwordEnc", async () => {
+    await getHrOffboardingCase("case-hr-1");
+
+    const callArg = mockCaseFindUnique.mock.calls[0]?.[0];
+    expect(callArg.where).toEqual({ id: "case-hr-1" });
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("feedbackLearning")).toBe(true);
+    expect(selectedKeys.has("exitInterview")).toBe(true);
+    expect(selectedKeys.has("interviewerNote")).toBe(true);
+    expect(selectedKeys.has("passwordEnc")).toBe(false);
+  });
+
+  it("getHrOffboardingList menerapkan paginasi dan filter status/tipe/pencarian", async () => {
+    mockCaseCount.mockResolvedValueOnce(1);
+    mockCaseFindMany.mockResolvedValueOnce([{ id: "case-1" }]);
+
+    const result = await getHrOffboardingList(
+      { status: "IN_PROGRESS", type: "RESIGNATION", search: "Nadia" },
+      { page: 1, limit: 10 },
+    );
+
+    expect(result.total).toBe(1);
+    expect(result.page).toBe(1);
+    expect(result.limit).toBe(10);
+    expect(result.totalPages).toBe(1);
+    const findArg = mockCaseFindMany.mock.calls[0]?.[0];
+    expect(findArg.where).toMatchObject({
+      status: "IN_PROGRESS",
+      type: "RESIGNATION",
+    });
+  });
+
+  it("getItClearanceTasks hanya mengambil item responsible IT tanpa memuat isi kasus sensitif maupun passwordEnc", async () => {
+    await getItClearanceTasks();
+
+    const callArg = mockClearanceFindMany.mock.calls[0]?.[0];
+    expect(callArg.where).toMatchObject({
+      responsible: "IT",
+      status: "PENDING",
+    });
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("reasonNote")).toBe(false);
+    expect(selectedKeys.has("feedbackLearning")).toBe(false);
+    expect(selectedKeys.has("exitInterview")).toBe(false);
+    expect(selectedKeys.has("passwordEnc")).toBe(false);
+  });
+
+  it("getOffboardingTaskCount menghitung tugas aktif sebagai atasan dan pengesah tanpa menghitung kasus sendiri", async () => {
+    mockCaseCount.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+
+    const counts = await getOffboardingTaskCount("emp-1");
+    expect(counts).toEqual({ asManager: 2, asFinalApprover: 1 });
+    expect(mockCaseCount).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          approverManagerId: "emp-1",
+          employeeId: { not: "emp-1" },
+        }),
+      }),
+    );
+    expect(mockCaseCount).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: {
+          finalApproverId: "emp-1",
+          employeeId: { not: "emp-1" },
+          status: "PENDING_APPROVAL",
+        },
+      }),
+    );
+  });
+
+  it("getFinalApproverCandidates mengurutkan kandidat sesuai tier (LEADERSHIP/GOVERNANCE -> tanpa atasan berbawahan -> isUnitHead -> lainnya) dan mengecualikan pemohon", async () => {
+    mockEmployeeFindMany.mockResolvedValueOnce([
+      {
+        id: "emp-regular",
+        fullName: "Andi Staf",
+        employeeNo: "PSPK-004",
+        managerId: "emp-head",
+        currentDepartment: { name: "Riset", type: "INITIATIVE" },
+        currentPosition: { title: "Peneliti", isUnitHead: false },
+        _count: { directReports: 0 },
+      },
+      {
+        id: "emp-head",
+        fullName: "Budi Kepala Unit",
+        employeeNo: "PSPK-003",
+        managerId: "emp-dir",
+        currentDepartment: { name: "Riset", type: "INITIATIVE" },
+        currentPosition: { title: "Kepala Unit", isUnitHead: true },
+        _count: { directReports: 2 },
+      },
+      {
+        id: "emp-root",
+        fullName: "Citra Mandiri",
+        employeeNo: "PSPK-002",
+        managerId: null,
+        currentDepartment: { name: "Operasional", type: "SUPPORT" },
+        currentPosition: { title: "Koordinator", isUnitHead: false },
+        _count: { directReports: 3 },
+      },
+      {
+        id: "emp-dir",
+        fullName: "Dina Direktur",
+        employeeNo: "PSPK-001",
+        managerId: null,
+        currentDepartment: { name: "Direktorat Eksekutif", type: "LEADERSHIP" },
+        currentPosition: { title: "Direktur Eksekutif", isUnitHead: true },
+        _count: { directReports: 5 },
+      },
+    ]);
+
+    const candidates = await getFinalApproverCandidates("emp-applicant");
+
+    const findArg = mockEmployeeFindMany.mock.calls[0]?.[0];
+    expect(findArg.where).toMatchObject({
+      id: { not: "emp-applicant" },
+      deletedAt: null,
+      userId: { not: null },
+      user: { isActive: true },
+    });
+
+    expect(candidates.map((c) => c.id)).toEqual([
+      "emp-dir",
+      "emp-root",
+      "emp-head",
+      "emp-regular",
+    ]);
+    expect(candidates[0]?.recommendationTier).toBe(1);
+    expect(candidates[1]?.recommendationTier).toBe(2);
+    expect(candidates[2]?.recommendationTier).toBe(3);
+    expect(candidates[3]?.recommendationTier).toBe(4);
+  });
+});
