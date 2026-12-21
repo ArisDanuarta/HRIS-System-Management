@@ -54,9 +54,9 @@ vi.mock("@pspk/storage", () => ({
 
 import {
   validateOffboardingFileBuffer,
-  uploadOffboardingDocumentAction,
   MAX_OFFBOARDING_FILE_BYTES,
-} from "./offboarding-document.actions";
+} from "../services/offboarding/document.service";
+import { uploadOffboardingDocumentAction } from "./offboarding-document.actions";
 
 const VALID_PDF_BYTES = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n", "latin1");
 const ENCRYPTED_PDF_BYTES = Buffer.from(
