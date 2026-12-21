@@ -52,6 +52,10 @@ export default async function AppProtectedLayout({ children }: { children: React
         can(authCtx, "hris.payroll.read:all") ||
         can(authCtx, "hris.leave.configure:all")),
   );
+  const canAccessOffboardingHr = Boolean(authCtx && can(authCtx, "hris.offboarding.manage:all"));
+  const canAccessOffboardingIt = Boolean(
+    authCtx && can(authCtx, "hris.offboarding.clearance_it:all"),
+  );
 
   const cookieStore = await cookies();
   const previewCookie = cookieStore.get("pspk_role_view")?.value;
@@ -85,6 +89,7 @@ export default async function AppProtectedLayout({ children }: { children: React
   let pendingLeavesCount = 0;
   let remainingLeaveDays = 12;
   let pendingOffboardingTasksCount = 0;
+  let pendingItClearanceCount = 0;
 
   const currentYear = new Date().getFullYear();
 
@@ -168,6 +173,18 @@ export default async function AppProtectedLayout({ children }: { children: React
     ]);
   }
 
+  if (canAccessOffboardingIt) {
+    pendingItClearanceCount = await prisma.clearanceItem.count({
+      where: {
+        responsible: "IT",
+        status: "PENDING",
+        case: {
+          status: { in: ["IN_PROGRESS", "PENDING_APPROVAL", "APPROVED"] },
+        },
+      },
+    });
+  }
+
   const userData = {
     id: session.user.id,
     name: userProfile?.employee?.fullName || session.user.name || "Pegawai PSPK",
@@ -185,6 +202,7 @@ export default async function AppProtectedLayout({ children }: { children: React
       remainingLeaveDays={remainingLeaveDays}
       pendingTimesheetsCount={pendingTimesheetsCount}
       pendingOffboardingTasksCount={pendingOffboardingTasksCount}
+      pendingItClearanceCount={pendingItClearanceCount}
       isHourlyEmployee={isHourlyEmployee}
       isSuperAdmin={isSuperAdmin}
       canAccessSysmgmt={canAccessSysmgmt}
@@ -192,6 +210,8 @@ export default async function AppProtectedLayout({ children }: { children: React
       canAccessRecruitment={canAccessRecruitment}
       canAccessPayroll={canAccessPayroll}
       canAccessTataKelola={canAccessTataKelola}
+      canAccessOffboardingHr={canAccessOffboardingHr}
+      canAccessOffboardingIt={canAccessOffboardingIt}
       moduleFlags={moduleFlags}
     >
       {children}

@@ -20,6 +20,7 @@ export interface ShellContainerProps {
   remainingLeaveDays?: number;
   pendingTimesheetsCount?: number;
   pendingOffboardingTasksCount?: number;
+  pendingItClearanceCount?: number;
   isHourlyEmployee?: boolean;
   isSuperAdmin?: boolean;
   canAccessSysmgmt?: boolean;
@@ -27,6 +28,8 @@ export interface ShellContainerProps {
   canAccessRecruitment?: boolean;
   canAccessPayroll?: boolean;
   canAccessTataKelola?: boolean;
+  canAccessOffboardingHr?: boolean;
+  canAccessOffboardingIt?: boolean;
   moduleFlags?: ModuleFlags;
   children: React.ReactNode;
 }
@@ -77,6 +80,7 @@ export function ShellContainer({
   remainingLeaveDays,
   pendingTimesheetsCount = 0,
   pendingOffboardingTasksCount = 0,
+  pendingItClearanceCount = 0,
   isHourlyEmployee = false,
   isSuperAdmin = false,
   canAccessSysmgmt = false,
@@ -84,6 +88,8 @@ export function ShellContainer({
   canAccessRecruitment = false,
   canAccessPayroll = true,
   canAccessTataKelola = true,
+  canAccessOffboardingHr = false,
+  canAccessOffboardingIt = false,
   moduleFlags,
   children,
 }: ShellContainerProps) {
@@ -147,12 +153,15 @@ export function ShellContainer({
         remainingLeaveDays={remainingLeaveDays}
         pendingTimesheetsCount={pendingTimesheetsCount}
         pendingOffboardingTasksCount={pendingOffboardingTasksCount}
+        pendingItClearanceCount={pendingItClearanceCount}
         isHourlyEmployee={isHourlyEmployee}
         moduleFlags={moduleFlags}
         canAccessTalentPool={canAccessTalentPool}
         canAccessRecruitment={canAccessRecruitment}
         canAccessPayroll={canAccessPayroll}
         canAccessTataKelola={canAccessTataKelola}
+        canAccessOffboardingHr={canAccessOffboardingHr}
+        canAccessOffboardingIt={canAccessOffboardingIt}
         mobileOpen={mobileNavOpen}
         onCloseMobile={handleCloseMobile}
       />

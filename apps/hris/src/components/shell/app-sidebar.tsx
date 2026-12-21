@@ -28,6 +28,7 @@ import {
   Briefcase,
   UserMinus,
   FileCheck2,
+  ShieldCheck,
 } from "lucide-react";
 import { ModuleFlags, isModuleActive } from "@pspk/db";
 import styles from "./app-sidebar.module.css";
@@ -55,12 +56,15 @@ export interface AppSidebarProps {
   remainingLeaveDays?: number;
   pendingTimesheetsCount?: number;
   pendingOffboardingTasksCount?: number;
+  pendingItClearanceCount?: number;
   isHourlyEmployee?: boolean;
   moduleFlags?: ModuleFlags;
   canAccessTalentPool?: boolean;
   canAccessRecruitment?: boolean;
   canAccessPayroll?: boolean;
   canAccessTataKelola?: boolean;
+  canAccessOffboardingHr?: boolean;
+  canAccessOffboardingIt?: boolean;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
   isMounted?: boolean;
@@ -75,12 +79,15 @@ export function AppSidebar({
   remainingLeaveDays = 0,
   pendingTimesheetsCount = 0,
   pendingOffboardingTasksCount = 0,
+  pendingItClearanceCount = 0,
   isHourlyEmployee = false,
   moduleFlags,
   canAccessTalentPool = false,
   canAccessRecruitment = false,
   canAccessPayroll = true,
   canAccessTataKelola = true,
+  canAccessOffboardingHr = false,
+  canAccessOffboardingIt = false,
   mobileOpen = false,
   onCloseMobile,
   isMounted = true,
@@ -189,6 +196,9 @@ export function AppSidebar({
     showTalentPool,
     showRecruitment,
     pendingOffboardingTasksCount,
+    pendingItClearanceCount,
+    canAccessOffboardingHr,
+    canAccessOffboardingIt,
   ]);
 
   const isNavActive = (href: string) => {
@@ -243,6 +253,15 @@ export function AppSidebar({
     }
     if (href === "/kalender") {
       return pathname.startsWith("/kalender");
+    }
+    if (href === "/offboarding/tugas-it") {
+      return pathname.startsWith("/offboarding/tugas-it");
+    }
+    if (href === "/offboarding") {
+      return (
+        pathname === "/offboarding" ||
+        (pathname.startsWith("/offboarding/") && !pathname.startsWith("/offboarding/tugas-it"))
+      );
     }
     if (href === "/tata-kelola") {
       return (
@@ -544,6 +563,31 @@ export function AppSidebar({
                   }
                 />
               )}
+              {canAccessOffboardingHr && (
+                <NavItem
+                  href="/offboarding"
+                  label="Offboarding"
+                  icon={<UserMinus className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/offboarding")}
+                  isCollapsed={isCollapsed}
+                />
+              )}
+              {canAccessOffboardingIt && (
+                <NavItem
+                  href="/offboarding/tugas-it"
+                  label="Tugas IT Offboarding"
+                  icon={<ShieldCheck className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/offboarding/tugas-it")}
+                  isCollapsed={isCollapsed}
+                  badge={
+                    pendingItClearanceCount > 0 ? (
+                      <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+                        {pendingItClearanceCount}
+                      </span>
+                    ) : undefined
+                  }
+                />
+              )}
               {pendingOffboardingTasksCount > 0 && (
                 <NavItem
                   href="/persetujuan-offboarding"
@@ -777,6 +821,22 @@ export function AppSidebar({
                   icon={<FolderSearch className="w-5 h-5 shrink-0" />}
                   isActive={isNavActive("/cv-vault")}
                   isCollapsed={isCollapsed}
+                />
+              )}
+              {canAccessOffboardingIt && (
+                <NavItem
+                  href="/offboarding/tugas-it"
+                  label="Tugas IT Offboarding"
+                  icon={<ShieldCheck className="w-5 h-5 shrink-0" />}
+                  isActive={isNavActive("/offboarding/tugas-it")}
+                  isCollapsed={isCollapsed}
+                  badge={
+                    pendingItClearanceCount > 0 ? (
+                      <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+                        {pendingItClearanceCount}
+                      </span>
+                    ) : undefined
+                  }
                 />
               )}
               {pendingOffboardingTasksCount > 0 && (
