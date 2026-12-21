@@ -5,7 +5,14 @@ export interface CreateNotificationInput {
   title: string;
   message: string;
   type?: "INFO" | "SUCCESS" | "WARNING" | "ACTION_REQUIRED";
-  category: "LEAVE" | "ATTENDANCE" | "PAYROLL" | "CONTRACT" | "PERFORMANCE" | "SYSTEM";
+  category:
+    | "LEAVE"
+    | "ATTENDANCE"
+    | "PAYROLL"
+    | "CONTRACT"
+    | "PERFORMANCE"
+    | "OFFBOARDING"
+    | "SYSTEM";
   link?: string;
 }
 
