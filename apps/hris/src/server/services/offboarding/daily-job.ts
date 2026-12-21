@@ -152,7 +152,7 @@ export async function runOffboardingDailyJob(
         await tx.offboardingEvent.create({
           data: {
             caseId: c.id,
-            actorId: null,
+            actorId: "SYSTEM",
             action: "ACCESS_REVOKED",
             fromStatus: c.status,
             toStatus: c.status,
@@ -215,7 +215,7 @@ export async function runOffboardingDailyJob(
             await tx.offboardingEvent.create({
               data: {
                 caseId: c.id,
-                actorId: null,
+                actorId: "SYSTEM",
                 action: "CLOSED",
                 fromStatus: "APPROVED",
                 toStatus: "COMPLETED",
