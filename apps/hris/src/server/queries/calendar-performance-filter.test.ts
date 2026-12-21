@@ -11,7 +11,7 @@ vi.mock("@pspk/db", () => ({
     performancePeriod: { findFirst: vi.fn(), findUnique: vi.fn() },
     performanceReview: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     employee: { findUnique: vi.fn(), findFirst: vi.fn() },
-    performanceGoal: { count: vi.fn() },
+    performanceGoal: { count: vi.fn(), findMany: vi.fn() },
   },
 }));
 
@@ -67,6 +67,8 @@ describe("Filter pegawai aktif pada kalender kerja & defaultManager kinerja", ()
       submittedAt: null,
       reviewedAt: null,
       finalizedAt: null,
+      createdAt: new Date("2026-12-01"),
+      updatedAt: new Date("2026-12-01"),
       period: {
         id: "per-1",
         name: "Semester 2 2026",
@@ -80,7 +82,7 @@ describe("Filter pegawai aktif pada kalender kerja & defaultManager kinerja", ()
         currentPosition: { title: "Kepala Riset" },
       },
     } as never);
-    vi.mocked(prisma.performanceGoal.count).mockResolvedValueOnce(0 as never);
+    vi.mocked(prisma.performanceGoal.findMany).mockResolvedValueOnce([] as never);
 
     await getStaffPerformanceReview("emp-staf");
 
