@@ -14,6 +14,20 @@ const {
   mockClearanceCount,
   mockClearanceCreateMany,
   mockClearanceUpdateMany,
+  mockClearanceFindUnique,
+  mockClearanceCreate,
+  mockClearanceUpdate,
+  mockHandoverFindUnique,
+  mockHandoverCreate,
+  mockHandoverUpdate,
+  mockHandoverDelete,
+  mockHandoverUpdateMany,
+  mockInterviewFindUnique,
+  mockInterviewUpsert,
+  mockInterviewUpdate,
+  mockCaseUpdate,
+  mockReturnAssetAssignment,
+  mockGetItClearanceTasks,
   mockAssetAssignmentFindMany,
   mockCredentialFindMany,
   mockWriteAudit,
@@ -34,6 +48,20 @@ const {
   mockClearanceCount: vi.fn(),
   mockClearanceCreateMany: vi.fn(),
   mockClearanceUpdateMany: vi.fn(),
+  mockClearanceFindUnique: vi.fn(),
+  mockClearanceCreate: vi.fn(),
+  mockClearanceUpdate: vi.fn(),
+  mockHandoverFindUnique: vi.fn(),
+  mockHandoverCreate: vi.fn(),
+  mockHandoverUpdate: vi.fn(),
+  mockHandoverDelete: vi.fn(),
+  mockHandoverUpdateMany: vi.fn(),
+  mockInterviewFindUnique: vi.fn(),
+  mockInterviewUpsert: vi.fn(),
+  mockInterviewUpdate: vi.fn(),
+  mockCaseUpdate: vi.fn(),
+  mockReturnAssetAssignment: vi.fn(),
+  mockGetItClearanceTasks: vi.fn(),
   mockAssetAssignmentFindMany: vi.fn(),
   mockCredentialFindMany: vi.fn(),
   mockWriteAudit: vi.fn(),
@@ -48,7 +76,20 @@ const mockTx = {
     findFirst: mockCaseFindFirst,
     findUnique: mockCaseFindUnique,
     create: mockCaseCreate,
+    update: mockCaseUpdate,
     updateMany: mockCaseUpdateMany,
+  },
+  handoverItem: {
+    findUnique: mockHandoverFindUnique,
+    create: mockHandoverCreate,
+    update: mockHandoverUpdate,
+    delete: mockHandoverDelete,
+    updateMany: mockHandoverUpdateMany,
+  },
+  exitInterview: {
+    findUnique: mockInterviewFindUnique,
+    upsert: mockInterviewUpsert,
+    update: mockInterviewUpdate,
   },
   offboardingEvent: {
     findFirst: mockEventFindFirst,
@@ -58,6 +99,9 @@ const mockTx = {
     count: mockClearanceCount,
     createMany: mockClearanceCreateMany,
     updateMany: mockClearanceUpdateMany,
+    findUnique: mockClearanceFindUnique,
+    create: mockClearanceCreate,
+    update: mockClearanceUpdate,
   },
   assetAssignment: {
     findMany: mockAssetAssignmentFindMany,
@@ -93,9 +137,19 @@ vi.mock("@pspk/db", () => ({
     offboardingEvent: {
       findFirst: mockEventFindFirst,
     },
+    handoverItem: {
+      findUnique: mockHandoverFindUnique,
+    },
+    clearanceItem: {
+      findUnique: mockClearanceFindUnique,
+    },
+    exitInterview: {
+      findUnique: mockInterviewFindUnique,
+    },
     $transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx)),
   },
   writeAudit: mockWriteAudit,
+  returnAssetAssignment: mockReturnAssetAssignment,
   getTodayDateStringInTimeZone: vi.fn(() => "2026-12-21"),
   Prisma: {
     PrismaClientKnownRequestError: class extends Error {
@@ -124,6 +178,10 @@ vi.mock("../services/offboarding/notify", () => ({
   notifyOffboarding: mockNotifyOffboarding,
 }));
 
+vi.mock("../queries/offboarding.queries", () => ({
+  getItClearanceTasks: mockGetItClearanceTasks,
+}));
+
 import {
   submitResignationAction,
   createCaseForEmployeeAction,
@@ -138,6 +196,20 @@ import {
   closeCaseAction,
   remindAction,
   recordHistoricalExitAction,
+  saveHandoverItemAction,
+  submitHandoverAction,
+  verifyHandoverAction,
+  saveFeedbackAction,
+  submitExitInterviewAction,
+  scheduleInterviewAction,
+  completeInterviewAction,
+  confirmClearanceAction,
+  returnAssetClearanceAction,
+  addManualClearanceItemAction,
+  itConfirmClearanceAction,
+  getItClearanceTasksAction,
+  skipRequirementAction,
+  markClearanceNotApplicableAction,
 } from "./offboarding.actions";
 
 function mockActor(
@@ -662,5 +734,403 @@ describe("offboarding.actions.ts - Alur Pengajuan sampai Pengesahan", () => {
     });
     expect(resHist.success).toBe(true);
     expect(mockApplyEmployeeExit).toHaveBeenCalledTimes(2);
+  });
+
+  describe("Task 7: Serah Terima, Umpan Balik, Exit Interview, Fasilitas & Aset", () => {
+    it("returnAssetClearanceAction ditolak tanpa sysmgmt.asset.return:all dan idempoten saat aset sudah dikembalikan di sysmgmt", async () => {
+      mockActor({
+        userId: "u-hr-no-return",
+        email: "hr@pspk.id",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: ["hris.offboarding.manage:all"],
+      });
+      const resDenied = await returnAssetClearanceAction({
+        itemId: "clr-asset-1",
+        conditionIn: "Baik",
+        nextStatus: "IN_STOCK",
+      });
+      expect(resDenied.success).toBe(false);
+      expect(resDenied.message).toMatch(/sysmgmt\.asset\.return:all/i);
+
+      mockActor({
+        userId: "u-hr",
+        email: "hr@pspk.id",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: ["hris.offboarding.manage:all", "sysmgmt.asset.return:all"],
+      });
+      mockClearanceFindUnique.mockResolvedValueOnce({
+        id: "clr-asset-1",
+        caseId: "case-1",
+        source: "ASSET",
+        responsible: "HR",
+        refId: "asg-1",
+        title: "Laptop ThinkPad (LPT-01)",
+        status: "PENDING",
+        case: { id: "case-1", employeeId: "emp-staff", status: "IN_PROGRESS" },
+      });
+      mockReturnAssetAssignment.mockResolvedValueOnce({
+        alreadyReturned: true,
+        assetId: "asset-1",
+        assetName: "Laptop ThinkPad",
+        assetStatusBefore: "IN_STOCK",
+        employeeName: "Staf",
+        returnedAt: new Date("2026-12-20T00:00:00.000Z"),
+        conditionIn: "Baik",
+      });
+
+      const resAlready = await returnAssetClearanceAction({
+        itemId: "clr-asset-1",
+        conditionIn: "Baik",
+        nextStatus: "IN_STOCK",
+      });
+      expect(resAlready.success).toBe(true);
+      expect(mockClearanceUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "clr-asset-1" },
+          data: expect.objectContaining({
+            status: "DONE",
+            note: expect.stringContaining("sudah tercatat dikembalikan"),
+          }),
+        }),
+      );
+    });
+
+    it("itConfirmClearanceAction hanya mengizinkan pemilik clearance_it:all pada item responsible IT dan menolak item HR maupun HR biasa", async () => {
+      // HR ditolak pada itConfirmClearanceAction
+      mockActor({
+        userId: "u-hr",
+        email: "hr@pspk.id",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: ["hris.offboarding.manage:all"],
+      });
+      const resHrDenied = await itConfirmClearanceAction({ itemId: "clr-it-1" });
+      expect(resHrDenied.success).toBe(false);
+      expect(resHrDenied.message).toMatch(/clearance_it:all/i);
+
+      // Admin IT ditolak bila item milik HR
+      mockActor({
+        userId: "u-it",
+        email: "it@pspk.id",
+        employeeId: "emp-it",
+        roles: ["admin_it"],
+        permissions: ["hris.offboarding.clearance_it:all"],
+      });
+      mockClearanceFindUnique.mockResolvedValueOnce({
+        id: "clr-hr-1",
+        caseId: "case-1",
+        source: "MANUAL",
+        responsible: "HR",
+        title: "Kartu akses",
+        status: "PENDING",
+        case: { id: "case-1", employeeId: "emp-staff", status: "IN_PROGRESS" },
+      });
+      const resWrongOwner = await itConfirmClearanceAction({ itemId: "clr-hr-1" });
+      expect(resWrongOwner.success).toBe(false);
+      expect(resWrongOwner.message).toMatch(/tanggung jawab IT/i);
+
+      // Admin IT berhasil mengonfirmasi item IT
+      mockClearanceFindUnique.mockResolvedValueOnce({
+        id: "clr-it-1",
+        caseId: "case-1",
+        source: "CREDENTIAL",
+        responsible: "IT",
+        title: "AWS Console",
+        status: "PENDING",
+        case: { id: "case-1", employeeId: "emp-staff", status: "IN_PROGRESS" },
+      });
+      const resItOk = await itConfirmClearanceAction({
+        itemId: "clr-it-1",
+        note: "PIC dialihkan & sandi diganti",
+      });
+      expect(resItOk.success).toBe(true);
+      expect(mockClearanceUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "clr-it-1" },
+          data: expect.objectContaining({ status: "DONE", doneById: "u-it" }),
+        }),
+      );
+
+      // getItClearanceTasksAction
+      mockGetItClearanceTasks.mockResolvedValueOnce([{ id: "clr-it-2", title: "Email kantor" }]);
+      const resTasks = await getItClearanceTasksAction();
+      expect(resTasks.success).toBe(true);
+    });
+
+    it("skipRequirementAction dan markClearanceNotApplicableAction menolak non-HR dan alasan kosong serta mencatat event", async () => {
+      mockActor({
+        userId: "u-staff",
+        email: "staff@pspk.id",
+        employeeId: "emp-staff",
+        roles: ["staff"],
+        permissions: ["hris.offboarding.request:own"],
+      });
+      const resNonHr = await skipRequirementAction({
+        caseId: "case-1",
+        requirement: "FEEDBACK",
+        reason: "Coba lewati sendiri",
+      });
+      expect(resNonHr.success).toBe(false);
+
+      mockActor({
+        userId: "u-hr",
+        email: "hr@pspk.id",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: ["hris.offboarding.manage:all"],
+      });
+      const resEmpty = await skipRequirementAction({
+        caseId: "case-1",
+        requirement: "HANDOVER",
+        reason: "   ",
+      });
+      expect(resEmpty.success).toBe(false);
+
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        status: "IN_PROGRESS",
+      });
+      const resSkip = await skipRequirementAction({
+        caseId: "case-1",
+        requirement: "HANDOVER",
+        reason: "Tidak ada tugas aktif yang perlu diserahterimakan.",
+      });
+      expect(resSkip.success).toBe(true);
+      expect(mockEventCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: "SKIP_HANDOVER",
+            note: expect.stringContaining("Dilewati oleh HR:"),
+          }),
+        }),
+      );
+
+      mockClearanceFindUnique.mockResolvedValueOnce({
+        id: "clr-it-2",
+        caseId: "case-1",
+        source: "ACCOUNT",
+        responsible: "IT",
+        title: "Akun login komputer",
+        status: "PENDING",
+        case: { id: "case-1", employeeId: "emp-staff", status: "IN_PROGRESS" },
+      });
+      const resNa = await markClearanceNotApplicableAction({
+        itemId: "clr-it-2",
+        reason: "Pegawai memakai perangkat pribadi tanpa akun domain kantor.",
+      });
+      expect(resNa.success).toBe(true);
+      expect(mockClearanceUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "clr-it-2" },
+          data: expect.objectContaining({ status: "NOT_APPLICABLE" }),
+        }),
+      );
+    });
+
+    it("saveFeedbackAction & submitExitInterviewAction menolak atasan dan mengunci wawancara setelah completeInterviewAction", async () => {
+      // Atasan mencoba mengisi umpan balik / exit interview bawahan -> ditolak
+      mockActor({
+        userId: "u-mgr",
+        email: "mgr@pspk.id",
+        employeeId: "emp-mgr",
+        roles: ["manager"],
+        permissions: ["hris.offboarding.request:own"],
+      });
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        approverManagerId: "emp-mgr",
+        finalApproverId: null,
+        status: "IN_PROGRESS",
+      });
+      expect(
+        (
+          await saveFeedbackAction({
+            caseId: "case-1",
+            feedbackLearning: "Isi paksa atasan",
+            feedbackImprovement: "Isi paksa atasan",
+          })
+        ).success,
+      ).toBe(false);
+
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        approverManagerId: "emp-mgr",
+        finalApproverId: null,
+        status: "IN_PROGRESS",
+        exitInterview: null,
+      });
+      expect(
+        (
+          await submitExitInterviewAction({
+            caseId: "case-1",
+            reason: "A1_CAREER",
+            explanation: "Isi paksa oleh atasan",
+          })
+        ).success,
+      ).toBe(false);
+
+      // Pemilik mencoba mengubah exit interview yang sudah diselesaikan HR (terkunci) -> ditolak
+      mockActor({
+        userId: "u-staff",
+        email: "staff@pspk.id",
+        employeeId: "emp-staff",
+        roles: ["staff"],
+        permissions: ["hris.offboarding.request:own"],
+      });
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        approverManagerId: "emp-mgr",
+        finalApproverId: null,
+        status: "IN_PROGRESS",
+        exitInterview: { id: "int-1", completedAt: new Date("2026-12-20T00:00:00.000Z") },
+      });
+      const resLocked = await submitExitInterviewAction({
+        caseId: "case-1",
+        reason: "A1_CAREER",
+        explanation: "Mencoba ubah setelah dikunci",
+      });
+      expect(resLocked.success).toBe(false);
+      expect(resLocked.message).toMatch(/terkunci/i);
+
+      // HR menjadwalkan & menyelesaikan wawancara
+      mockActor({
+        userId: "u-hr",
+        email: "hr@pspk.id",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: ["hris.offboarding.manage:all"],
+      });
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        status: "IN_PROGRESS",
+        exitInterview: { id: "int-1", submittedAt: new Date("2026-12-19T00:00:00.000Z"), completedAt: null },
+      });
+      expect(
+        (
+          await scheduleInterviewAction({
+            caseId: "case-1",
+            scheduledAt: "2027-01-20T03:00:00.000Z",
+            interviewerId: "emp-hr",
+          })
+        ).success,
+      ).toBe(true);
+
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        status: "IN_PROGRESS",
+        exitInterview: { id: "int-1", submittedAt: new Date("2026-12-19T00:00:00.000Z"), completedAt: null },
+      });
+      expect((await completeInterviewAction({ caseId: "case-1", interviewerNote: "Baik" })).success).toBe(
+        true,
+      );
+    });
+
+    it("saveHandoverItemAction, submitHandoverAction, verifyHandoverAction, confirmClearanceAction, dan addManualClearanceItemAction berjalan sesuai otorisasi", async () => {
+      mockActor({
+        userId: "u-staff",
+        email: "staff@pspk.id",
+        employeeId: "emp-staff",
+        roles: ["staff"],
+        permissions: ["hris.offboarding.request:own"],
+      });
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        approverManagerId: "emp-mgr",
+        finalApproverId: null,
+        status: "IN_PROGRESS",
+      });
+      mockHandoverCreate.mockResolvedValueOnce({ id: "ho-1" });
+      expect(
+        (
+          await saveHandoverItemAction({
+            caseId: "case-1",
+            subject: "Proyek Katalis",
+            jobDesc: "Laporan evaluasi daerah",
+          })
+        ).success,
+      ).toBe(true);
+
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        approverManagerId: "emp-mgr",
+        finalApproverId: null,
+        status: "IN_PROGRESS",
+      });
+      mockHandoverUpdateMany.mockResolvedValueOnce({ count: 1 });
+      expect((await submitHandoverAction({ caseId: "case-1" })).success).toBe(true);
+
+      // Verifikasi oleh atasan
+      mockActor({
+        userId: "u-mgr",
+        email: "mgr@pspk.id",
+        employeeId: "emp-mgr",
+        roles: ["staff"],
+        permissions: ["hris.offboarding.request:own"],
+      });
+      mockHandoverFindUnique.mockResolvedValueOnce({
+        id: "ho-1",
+        caseId: "case-1",
+        status: "SUBMITTED",
+        case: {
+          id: "case-1",
+          employeeId: "emp-staff",
+          approverManagerId: "emp-mgr",
+          finalApproverId: null,
+          managerSkipped: false,
+          status: "IN_PROGRESS",
+        },
+      });
+      expect((await verifyHandoverAction({ itemId: "ho-1", decision: "VERIFY" })).success).toBe(true);
+
+      // HR tambah item manual & konfirmasi item HR
+      mockActor({
+        userId: "u-hr",
+        email: "hr@pspk.id",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: ["hris.offboarding.manage:all"],
+      });
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-staff",
+        status: "IN_PROGRESS",
+      });
+      mockClearanceCreate.mockResolvedValueOnce({ id: "clr-manual-1" });
+      expect(
+        (
+          await addManualClearanceItemAction({
+            caseId: "case-1",
+            title: "Lisensi Figma",
+            responsible: "IT",
+          })
+        ).success,
+      ).toBe(true);
+      expect(mockNotifyOffboarding).toHaveBeenCalledWith("IT_ITEMS_CREATED", "case-1", {
+        itItemTitles: ["Lisensi Figma"],
+      });
+
+      mockClearanceFindUnique.mockResolvedValueOnce({
+        id: "clr-manual-hr",
+        caseId: "case-1",
+        source: "MANUAL",
+        responsible: "HR",
+        title: "Kartu Akses Gedung",
+        status: "PENDING",
+        case: { id: "case-1", employeeId: "emp-staff", status: "IN_PROGRESS" },
+      });
+      expect(
+        (await confirmClearanceAction({ itemId: "clr-manual-hr", status: "DONE" })).success,
+      ).toBe(true);
+    });
   });
 });
