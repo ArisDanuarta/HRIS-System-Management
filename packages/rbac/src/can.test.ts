@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { can, assertCan, AuthContext, ForbiddenError } from "./can";
+import { PERMISSIONS } from "./permissions";
+import { SYSTEM_ROLES } from "./roles";
 
 describe("RBAC can() & assertCan()", () => {
   const staffContext: AuthContext = {
@@ -218,6 +220,77 @@ describe("RBAC can() & assertCan()", () => {
       expect(() => assertCan(staffCtx, "sysmgmt.credential.read:all")).toThrowError(
         ForbiddenError,
       );
+    });
+  });
+
+  describe("Offboarding RBAC Permissions & Role Mapping", () => {
+    const getRoleContext = (roleKey: string, employeeId: string | null): AuthContext => {
+      const role = SYSTEM_ROLES.find((r) => r.key === roleKey);
+      if (!role) {
+        throw new Error(`Role ${roleKey} tidak ditemukan di SYSTEM_ROLES`);
+      }
+      return {
+        userId: `u-${roleKey}`,
+        employeeId,
+        roles: [roleKey],
+        permissions: new Set<string>(role.permissions),
+      };
+    };
+
+    it("mendaftarkan 4 permission offboarding di daftar PERMISSIONS", () => {
+      const keys = new Set<string>(PERMISSIONS.map((p) => p.key));
+      expect(keys.has("hris.offboarding.request:own")).toBe(true);
+      expect(keys.has("hris.offboarding.manage:all")).toBe(true);
+      expect(keys.has("hris.offboarding.clearance_it:all")).toBe(true);
+      expect(keys.has("sysmgmt.asset.return:all")).toBe(true);
+    });
+
+    it("memberikan request:own ke staff, manager, dan admin_it tanpa manage:all", () => {
+      const staffRoleCtx = getRoleContext("staff", "emp-staff-1");
+      const managerRoleCtx = getRoleContext("manager", "emp-mgr-1");
+      const itRoleCtx = getRoleContext("admin_it", "emp-it-1");
+
+      for (const ctx of [staffRoleCtx, managerRoleCtx, itRoleCtx]) {
+        expect(can(ctx, "hris.offboarding.request:own", { ownerEmployeeId: ctx.employeeId })).toBe(
+          true,
+        );
+        expect(can(ctx, "hris.offboarding.request:own", { ownerEmployeeId: "emp-other" })).toBe(
+          false,
+        );
+        expect(can(ctx, "hris.offboarding.manage:all")).toBe(false);
+        expect(can(ctx, "sysmgmt.asset.return:all")).toBe(false);
+      }
+
+      expect(can(staffRoleCtx, "hris.offboarding.clearance_it:all")).toBe(false);
+      expect(can(managerRoleCtx, "hris.offboarding.clearance_it:all")).toBe(false);
+      expect(can(itRoleCtx, "hris.offboarding.clearance_it:all")).toBe(true);
+    });
+
+    it("memberikan request:own, manage:all, dan asset.return:all ke admin_hr tanpa clearance_it maupun asset.write", () => {
+      const hrRoleCtx = getRoleContext("admin_hr", "emp-hr-1");
+
+      expect(can(hrRoleCtx, "hris.offboarding.request:own", { ownerEmployeeId: "emp-hr-1" })).toBe(
+        true,
+      );
+      expect(can(hrRoleCtx, "hris.offboarding.manage:all")).toBe(true);
+      expect(can(hrRoleCtx, "sysmgmt.asset.return:all")).toBe(true);
+      expect(can(hrRoleCtx, "hris.offboarding.clearance_it:all")).toBe(false);
+      expect(can(hrRoleCtx, "sysmgmt.asset.write:all")).toBe(false);
+    });
+
+    it("memberikan seluruh 4 permission offboarding ke super_admin", () => {
+      const superRoleCtx = getRoleContext("super_admin", null);
+      const superRoleDef = SYSTEM_ROLES.find((r) => r.key === "super_admin")!;
+
+      expect(superRoleDef.permissions).toContain("hris.offboarding.request:own");
+      expect(superRoleDef.permissions).toContain("hris.offboarding.manage:all");
+      expect(superRoleDef.permissions).toContain("hris.offboarding.clearance_it:all");
+      expect(superRoleDef.permissions).toContain("sysmgmt.asset.return:all");
+
+      expect(can(superRoleCtx, "hris.offboarding.request:own")).toBe(true);
+      expect(can(superRoleCtx, "hris.offboarding.manage:all")).toBe(true);
+      expect(can(superRoleCtx, "hris.offboarding.clearance_it:all")).toBe(true);
+      expect(can(superRoleCtx, "sysmgmt.asset.return:all")).toBe(true);
     });
   });
 });
