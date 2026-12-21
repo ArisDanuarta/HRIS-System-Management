@@ -202,7 +202,7 @@ export function ExitInterviewForm({
             <optgroup key={group} label={group}>
               {EXIT_REASON_OPTIONS.filter((o) => o.group === group).map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.code} — {opt.label}
+                  {opt.code} - {opt.label}
                 </option>
               ))}
             </optgroup>

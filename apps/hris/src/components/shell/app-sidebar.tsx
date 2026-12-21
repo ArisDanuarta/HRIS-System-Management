@@ -26,6 +26,7 @@ import {
   X,
   FolderSearch,
   Briefcase,
+  UserMinus,
 } from "lucide-react";
 import { ModuleFlags, isModuleActive } from "@pspk/db";
 import styles from "./app-sidebar.module.css";
@@ -302,6 +303,13 @@ export function AppSidebar({
           label="Panduan Pajak"
           icon={<CheckSquare className="w-5 h-5 shrink-0" />}
           isActive={isNavActive("/panduan-pajak")}
+          isCollapsed={isCollapsed}
+        />
+        <NavItem
+          href="/resign-saya"
+          label="Resign Saya"
+          icon={<UserMinus className="w-5 h-5 shrink-0" />}
+          isActive={isNavActive("/resign-saya")}
           isCollapsed={isCollapsed}
         />
         {isHourlyEmployee && showTimesheet && (
