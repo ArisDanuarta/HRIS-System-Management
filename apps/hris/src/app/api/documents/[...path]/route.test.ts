@@ -34,6 +34,9 @@ vi.mock("@pspk/db", () => ({
     documentVersion: {
       findFirst: vi.fn(),
     },
+    offboardingCase: {
+      findUnique: vi.fn(),
+    },
   },
   writeAudit: vi.fn(async () => {}),
 }));
@@ -586,6 +589,101 @@ describe("GET /api/documents/[...path]", () => {
         expect(res.status).toBe(200);
         expect(res.headers.get("Cache-Control")).toContain("private");
       }
+    });
+  });
+
+  describe("Akses Dokumen Offboarding (offboarding/{caseId}/...)", () => {
+    const sampleCase = {
+      id: "case-off-1",
+      employeeId: "emp-owner",
+      approverManagerId: "emp-mgr",
+      finalApproverId: "emp-dir",
+    };
+
+    it("mengizinkan HR, pemilik kasus, atasan pemilik, dan pengesah kasus terkait (200)", async () => {
+      const allowedActors = [
+        {
+          userId: "u-hr",
+          email: "hr@pspk.id",
+          employeeId: "emp-hr",
+          roles: ["admin_hr"],
+          permissions: new Set(["hris.offboarding.manage:all"]),
+        },
+        {
+          userId: "u-owner",
+          email: "owner@pspk.id",
+          employeeId: "emp-owner",
+          roles: ["staff"],
+          permissions: new Set(["hris.offboarding.request:own"]),
+        },
+        {
+          userId: "u-mgr",
+          email: "mgr@pspk.id",
+          employeeId: "emp-mgr",
+          roles: ["staff"],
+          permissions: new Set(["hris.offboarding.request:own"]),
+        },
+        {
+          userId: "u-dir",
+          email: "dir@pspk.id",
+          employeeId: "emp-dir",
+          roles: ["staff"],
+          permissions: new Set(["hris.offboarding.request:own"]),
+        },
+      ];
+
+      for (const actor of allowedActors) {
+        vi.mocked(getSession).mockResolvedValueOnce({
+          user: { id: actor.userId, email: actor.email },
+        } as unknown as MockSession);
+        vi.mocked(getAuthContext).mockResolvedValueOnce({
+          userId: actor.userId,
+          employeeId: actor.employeeId,
+          roles: actor.roles,
+          permissions: actor.permissions,
+        });
+        vi.mocked(prisma.offboardingCase.findUnique).mockResolvedValueOnce(sampleCase as never);
+
+        const req = createRequest("offboarding/case-off-1/surat-resign.pdf");
+        const res = await GET(req, {
+          params: Promise.resolve({ path: ["offboarding", "case-off-1", "surat-resign.pdf"] }),
+        });
+        expect(res.status).toBe(200);
+      }
+    });
+
+    it("menolak atasan karyawan lain, pengesah kasus lain, staf lain, dan Admin IT (403) serta menolak traversal (400)", async () => {
+      const deniedActors = [
+        { userId: "u-other-mgr", employeeId: "emp-other-mgr", roles: ["manager"], permissions: new Set<string>() },
+        { userId: "u-other-dir", employeeId: "emp-other-dir", roles: ["staff"], permissions: new Set<string>() },
+        { userId: "u-staff-other", employeeId: "emp-other", roles: ["staff"], permissions: new Set<string>() },
+        { userId: "u-it", employeeId: "emp-it", roles: ["admin_it"], permissions: new Set(["hris.offboarding.clearance_it:all"]) },
+      ];
+
+      for (const actor of deniedActors) {
+        vi.mocked(getSession).mockResolvedValueOnce({
+          user: { id: actor.userId, email: `${actor.userId}@pspk.id` },
+        } as unknown as MockSession);
+        vi.mocked(getAuthContext).mockResolvedValueOnce({
+          userId: actor.userId,
+          employeeId: actor.employeeId,
+          roles: actor.roles,
+          permissions: actor.permissions,
+        });
+        vi.mocked(prisma.offboardingCase.findUnique).mockResolvedValueOnce(sampleCase as never);
+
+        const req = createRequest("offboarding/case-off-1/surat-resign.pdf");
+        const res = await GET(req, {
+          params: Promise.resolve({ path: ["offboarding", "case-off-1", "surat-resign.pdf"] }),
+        });
+        expect(res.status).toBe(403);
+      }
+
+      const traversalReq = createRequest("offboarding/..%2Fsecret.pdf");
+      const traversalRes = await GET(traversalReq, {
+        params: Promise.resolve({ path: ["offboarding", "..", "secret.pdf"] }),
+      });
+      expect(traversalRes.status).toBe(400);
     });
   });
 });
