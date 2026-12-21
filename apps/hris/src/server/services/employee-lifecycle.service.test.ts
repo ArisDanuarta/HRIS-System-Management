@@ -5,10 +5,11 @@ import {
   reactivateEmployee,
   updateEmployee,
 } from "./employee.service";
-import { prisma } from "@pspk/db";
+import { prisma, writeAudit } from "@pspk/db";
 
 const mockTx = {
   employee: {
+    findUnique: vi.fn(),
     update: vi.fn(),
   },
   employmentContract: {
@@ -16,6 +17,15 @@ const mockTx = {
     findFirst: vi.fn(),
     update: vi.fn(),
     create: vi.fn(),
+  },
+  employmentHistory: {
+    updateMany: vi.fn(),
+    findFirst: vi.fn(),
+    update: vi.fn(),
+    create: vi.fn(),
+  },
+  offboardingCase: {
+    findFirst: vi.fn(),
   },
   user: {
     findUnique: vi.fn(),
@@ -60,6 +70,7 @@ vi.mock("@pspk/db", () => {
       $transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx)),
     },
     writeAudit: vi.fn(),
+    getTodayDateStringInTimeZone: vi.fn(() => "2026-12-21"),
     Religion: {},
     Citizenship: { WNI: "WNI", WNA: "WNA" },
     BloodType: {},
@@ -70,12 +81,13 @@ vi.mock("@pspk/db", () => {
   };
 });
 
-describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", () => {
+describe("employee.service.ts - Employee Lifecycle (Deactivate, Reactivate & Offboarding Guards)", () => {
   const actor = {
     id: "user-actor-1",
     email: "hr.admin@pspk.id",
     ip: "127.0.0.1",
     userAgent: "Vitest/Test",
+    isHr: true,
   };
 
   beforeEach(() => {
@@ -83,9 +95,10 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
     mockTx.assetAssignment.findMany.mockResolvedValue([]);
     mockTx.credential.findMany.mockResolvedValue([]);
     mockTx.userRole.findMany.mockResolvedValue([]);
+    mockTx.offboardingCase.findFirst.mockResolvedValue(null);
   });
 
-  it("deleteEmployee harus mengubah status menjadi TERMINATED tanpa menghapus arsip (deletedAt tetap null)", async () => {
+  it("deleteEmployee mengubah status menjadi TERMINATED via mesin bersama, mengisi endDate, menutup kontrak & riwayat jabatan, dan mencabut sesi", async () => {
     const existingEmployee = {
       id: "emp-1",
       fullName: "Farhan Ramadhan",
@@ -96,6 +109,7 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
     };
 
     vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(existingEmployee as never);
+    mockTx.employee.findUnique.mockResolvedValueOnce(existingEmployee);
     mockTx.employee.update.mockResolvedValueOnce({
       ...existingEmployee,
       status: "TERMINATED",
@@ -103,25 +117,30 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
     });
 
     const result = await deleteEmployee("emp-1", actor);
+    const expectedToday = new Date("2026-12-21T00:00:00.000Z");
 
-    // Verifikasi status menjadi TERMINATED dan deletedAt null
+    expect(mockTx.offboardingCase.findFirst).toHaveBeenCalledTimes(1);
     expect(mockTx.employee.update).toHaveBeenCalledWith({
       where: { id: "emp-1" },
       data: {
         status: "TERMINATED",
+        endDate: expectedToday,
         deletedAt: null,
       },
     });
-
-    // Verifikasi kontrak aktif dihentikan
     expect(mockTx.employmentContract.updateMany).toHaveBeenCalledWith({
       where: { employeeId: "emp-1", status: "ACTIVE" },
-      data: expect.objectContaining({
+      data: {
         status: "TERMINATED",
-      }),
+        endDate: expectedToday,
+      },
     });
-
-    // Verifikasi akun user dinonaktifkan dan sesi aktif dicabut
+    expect(mockTx.employmentHistory.updateMany).toHaveBeenCalledWith({
+      where: { employeeId: "emp-1", endDate: null },
+      data: {
+        endDate: expectedToday,
+      },
+    });
     expect(mockTx.user.update).toHaveBeenCalledWith({
       where: { id: "user-1" },
       data: { isActive: false },
@@ -132,6 +151,23 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
 
     expect(result.status).toBe("TERMINATED");
     expect(result.deletedAt).toBeNull();
+  });
+
+  it("deleteEmployee ditolak apabila pegawai sedang memiliki kasus offboarding aktif", async () => {
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce({
+      id: "emp-active-case",
+      fullName: "Budi Santoso",
+      employeeNo: "PSPK-2026-011",
+      status: "ACTIVE",
+      deletedAt: null,
+      userId: "user-11",
+    } as never);
+    mockTx.offboardingCase.findFirst.mockResolvedValueOnce({ id: "case-123" });
+
+    await expect(deleteEmployee("emp-active-case", actor)).rejects.toThrow(
+      /Ada proses offboarding berjalan.*\/offboarding\/case-123/,
+    );
+    expect(mockTx.employee.update).not.toHaveBeenCalled();
   });
 
   it("reactivateEmployee harus mengembalikan status menjadi ACTIVE dan mengaktifkan akun pengguna", async () => {
@@ -163,7 +199,6 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
 
     const result = await reactivateEmployee("emp-1", actor);
 
-    // Verifikasi status diubah menjadi ACTIVE
     expect(mockTx.employee.update).toHaveBeenCalledWith({
       where: { id: "emp-1" },
       data: {
@@ -171,8 +206,6 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
         deletedAt: null,
       },
     });
-
-    // Verifikasi kontrak dipulihkan ke ACTIVE
     expect(mockTx.employmentContract.update).toHaveBeenCalledWith({
       where: { id: "contract-1" },
       data: {
@@ -180,8 +213,6 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
         endDate: null,
       },
     });
-
-    // Verifikasi akun user diaktifkan kembali
     expect(mockTx.user.update).toHaveBeenCalledWith({
       where: { id: "user-1" },
       data: { isActive: true },
@@ -192,16 +223,18 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
   });
 
   it("deleteEmployee mengirim notifikasi ke admin_it bila pegawai masih memegang aset atau kredensial aktif", async () => {
-    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce({
+    const emp2 = {
       id: "emp-2",
       fullName: "Siti Rahma",
       employeeNo: "PSPK-202610-008",
       status: "ACTIVE",
       deletedAt: null,
       userId: "user-2",
-    } as never);
+    };
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(emp2 as never);
+    mockTx.employee.findUnique.mockResolvedValueOnce(emp2);
     mockTx.employee.update.mockResolvedValueOnce({
-      id: "emp-2",
+      ...emp2,
       status: "TERMINATED",
       deletedAt: null,
     });
@@ -224,7 +257,7 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
     });
   });
 
-  it("updateEmployee tidak menimpa blokir user.isActive saat edit profil rutin, namun menonaktifkan & cabut sesi saat transisi ke RESIGNED", async () => {
+  it("updateEmployee menjaga aturan entri historis (menolak tanggal kosong/hari ini/masa depan & kasus aktif; mengizinkan tanggal lampau oleh HR)", async () => {
     const baseEmployee = {
       id: "emp-3",
       employeeNo: "PSPK-2026-009",
@@ -283,11 +316,44 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
     await updateEmployee(basePayload as never, actor);
     expect(mockTx.user.update).not.toHaveBeenCalled();
 
-    // 2. Transisi ACTIVE -> RESIGNED: user.isActive = false + cabut sesi
+    // 2. Transisi ACTIVE -> RESIGNED tanpa endDate ditolak
+    vi.clearAllMocks();
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(baseEmployee as never);
+    await expect(
+      updateEmployee({ ...basePayload, status: "RESIGNED", endDate: "" } as never, actor),
+    ).rejects.toThrow(/wajib diisi/i);
+
+    // 3. Transisi ACTIVE -> RESIGNED dengan tanggal hari ini ditolak
+    vi.clearAllMocks();
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(baseEmployee as never);
+    await expect(
+      updateEmployee({ ...basePayload, status: "RESIGNED", endDate: "2026-12-21" } as never, actor),
+    ).rejects.toThrow(/menu Offboarding/i);
+
+    // 4. Transisi ACTIVE -> RESIGNED oleh bukan HR ditolak
+    vi.clearAllMocks();
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(baseEmployee as never);
+    await expect(
+      updateEmployee(
+        { ...basePayload, status: "RESIGNED", endDate: "2026-12-10" } as never,
+        { ...actor, isHr: false },
+      ),
+    ).rejects.toThrow(/hanya dapat dilakukan oleh HR/i);
+
+    // 5. Transisi ACTIVE -> RESIGNED dengan tanggal lampau namun ada kasus offboarding aktif ditolak
+    vi.clearAllMocks();
+    vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(baseEmployee as never);
+    mockTx.offboardingCase.findFirst.mockResolvedValueOnce({ id: "case-aktif-3" });
+    await expect(
+      updateEmployee({ ...basePayload, status: "RESIGNED", endDate: "2026-12-10" } as never, actor),
+    ).rejects.toThrow(/Ada proses offboarding berjalan.*\/offboarding\/case-aktif-3/);
+
+    // 6. Transisi ACTIVE -> RESIGNED oleh HR dengan tanggal lampau dan tanpa kasus aktif (Entri historis) berhasil
     vi.clearAllMocks();
     mockTx.assetAssignment.findMany.mockResolvedValue([]);
     mockTx.credential.findMany.mockResolvedValue([]);
     mockTx.userRole.findMany.mockResolvedValue([]);
+    mockTx.offboardingCase.findFirst.mockResolvedValue(null);
     vi.mocked(prisma.employee.findUnique).mockResolvedValueOnce(baseEmployee as never);
     mockTx.user.findUnique.mockResolvedValueOnce({ id: "user-3", email: "dewi@pspk.id" });
     mockTx.employmentContract.findFirst.mockResolvedValueOnce({
@@ -297,9 +363,14 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
       contractNo: null,
       documentKey: null,
     });
-    mockTx.employee.update.mockResolvedValueOnce({ ...baseEmployee, status: "RESIGNED" });
+    mockTx.employee.update.mockResolvedValue({ ...baseEmployee, status: "RESIGNED" });
+    mockTx.employee.findUnique.mockResolvedValueOnce({ ...baseEmployee, status: "RESIGNED" });
 
-    await updateEmployee({ ...basePayload, status: "RESIGNED" } as never, actor);
+    await updateEmployee(
+      { ...basePayload, status: "RESIGNED", endDate: "2026-12-10" } as never,
+      actor,
+    );
+
     expect(mockTx.user.update).toHaveBeenCalledWith({
       where: { id: "user-3" },
       data: { isActive: false },
@@ -307,6 +378,18 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate & Reactivate)", (
     expect(mockTx.session.deleteMany).toHaveBeenCalledWith({
       where: { userId: "user-3" },
     });
+    expect(mockTx.employmentHistory.updateMany).toHaveBeenCalledWith({
+      where: { employeeId: "emp-3", endDate: null },
+      data: { endDate: new Date("2026-12-10") },
+    });
+    expect(writeAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        after: expect.objectContaining({
+          reasonLabel: "Entri historis",
+        }),
+      }),
+      mockTx,
+    );
   });
 
   it("generateSecureTemporaryPassword HRIS memakai CSPRNG tanpa Math.random", () => {

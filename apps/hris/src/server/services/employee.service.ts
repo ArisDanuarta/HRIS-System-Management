@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import {
   prisma,
   writeAudit,
+  getTodayDateStringInTimeZone,
   Religion,
   Citizenship,
   BloodType,
@@ -26,6 +27,11 @@ import {
   DynamicSalaryComponentInput,
 } from "../schemas/employee.schema";
 import { sendEmployeeCredentialsEmail } from "./email.service";
+import {
+  applyEmployeeExit,
+  assertHistoricalExitAllowed,
+  assertNoActiveOffboardingCase,
+} from "./offboarding/exit.service";
 
 async function syncEmployeeSalaryComponentsInTx(
   tx: Prisma.TransactionClient,
@@ -212,78 +218,12 @@ function isOffboardingStatus(status: string): boolean {
   return status === "RESIGNED" || status === "TERMINATED";
 }
 
-async function notifyAdminItOnEmployeeOffboarding(
-  tx: Prisma.TransactionClient,
-  params: {
-    employeeId: string;
-    fullName: string;
-    employeeNo: string;
-    status: string;
-  },
-) {
-  const [unreturnedAssets, managedCredentials] = await Promise.all([
-    tx.assetAssignment.findMany({
-      where: { employeeId: params.employeeId, returnedAt: null },
-      select: { asset: { select: { assetTag: true, name: true } } },
-    }),
-    tx.credential.findMany({
-      where: { picEmployeeId: params.employeeId, isActive: true },
-      select: { title: true },
-    }),
-  ]);
-
-  if (unreturnedAssets.length === 0 && managedCredentials.length === 0) {
-    return;
-  }
-
-  const adminItUsers = await tx.userRole.findMany({
-    where: {
-      role: { key: "admin_it" },
-      user: { isActive: true },
-    },
-    select: { userId: true },
-  });
-
-  const recipientUserIds = Array.from(new Set(adminItUsers.map((ur) => ur.userId)));
-  if (recipientUserIds.length === 0) {
-    return;
-  }
-
-  const pendingItems: string[] = [];
-  if (unreturnedAssets.length > 0) {
-    const assetPreview = unreturnedAssets
-      .slice(0, 3)
-      .map((a) => `${a.asset.name} (${a.asset.assetTag})`)
-      .join(", ");
-    pendingItems.push(`${unreturnedAssets.length} aset belum dikembalikan (${assetPreview})`);
-  }
-  if (managedCredentials.length > 0) {
-    const credPreview = managedCredentials
-      .slice(0, 3)
-      .map((c) => c.title)
-      .join(", ");
-    pendingItems.push(`${managedCredentials.length} kredensial aktif sebagai PIC (${credPreview})`);
-  }
-
-  const statusLabel = params.status === "RESIGNED" ? "mengundurkan diri (Resigned)" : "dinonaktifkan (Terminated)";
-  await tx.notification.createMany({
-    data: recipientUserIds.map((userId) => ({
-      userId,
-      title: "Tindak Lanjut Offboarding Pegawai",
-      message: `${params.fullName} (${params.employeeNo}) berstatus ${statusLabel} dengan tanggungan ${pendingItems.join(" dan ")}. Harap segera proses pengembalian aset dan rotasi kredensial.`,
-      type: "ACTION_REQUIRED",
-      category: "SYSTEM",
-      link: unreturnedAssets.length > 0 ? "/aset" : "/kredensial",
-      isRead: false,
-    })),
-  });
-}
-
 export type ActorContext = {
   id: string;
   email: string;
   ip?: string | null;
   userAgent?: string | null;
+  isHr?: boolean;
 };
 
 export function generateSecureTemporaryPassword(): string {
@@ -1044,7 +984,25 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
     });
   }
 
+  const wasOffboarded = isOffboardingStatus(current.status);
+  const willBeOffboarded = isOffboardingStatus(data.status);
+  const isTransitioningToExit = !wasOffboarded && willBeOffboarded;
+  const parsedHistoricalEndDate =
+    data.endDate && data.endDate.trim() !== "" ? new Date(data.endDate) : null;
+
+  if (isTransitioningToExit) {
+    assertHistoricalExitAllowed({
+      lastWorkingDate: parsedHistoricalEndDate,
+      isHr: Boolean(actor.isHr),
+      today: getTodayDateStringInTimeZone("Asia/Jakarta"),
+    });
+  }
+
   const result = await prisma.$transaction(async (tx) => {
+    if (isTransitioningToExit) {
+      await assertNoActiveOffboardingCase(tx, data.id);
+    }
+
     // Sync login email in core.users if employee has an active user account (handover / new @pspk.id)
     let syncedLoginEmailBefore: string | null = null;
     let syncedLoginEmailAfter: string | null = null;
@@ -1506,27 +1464,20 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
 
     // Sinkronkan status aktif akun login hanya saat transisi masuk/keluar RESIGNED/TERMINATED
     // agar pemblokiran akun oleh Admin IT tidak tertimpa saat HR memperbarui profil rutin.
-    const wasOffboarded = isOffboardingStatus(current.status);
-    const willBeOffboarded = isOffboardingStatus(data.status);
-
-    if (current.userId && wasOffboarded !== willBeOffboarded) {
+    if (isTransitioningToExit && parsedHistoricalEndDate) {
+      await applyEmployeeExit(tx, {
+        employeeId: updated.id,
+        status: data.status as "RESIGNED" | "TERMINATED",
+        lastWorkingDate: parsedHistoricalEndDate,
+        contractOutcome: "TERMINATED",
+        actor,
+        reasonLabel: "Entri historis",
+        previousStatus: current.status,
+      });
+    } else if (wasOffboarded && !willBeOffboarded && current.userId) {
       await tx.user.update({
         where: { id: current.userId },
-        data: { isActive: !willBeOffboarded },
-      });
-      if (willBeOffboarded) {
-        await tx.session.deleteMany({
-          where: { userId: current.userId },
-        });
-      }
-    }
-
-    if (!wasOffboarded && willBeOffboarded) {
-      await notifyAdminItOnEmployeeOffboarding(tx, {
-        employeeId: updated.id,
-        fullName: updated.fullName,
-        employeeNo: updated.employeeNo,
-        status: data.status,
+        data: { isActive: true },
       });
     }
 
@@ -1562,6 +1513,7 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
           ptkpStatus: updated.ptkpStatus,
           taxMethod: updated.taxMethod,
           timesheetEnabled: updated.timesheetEnabled,
+          ...(isTransitioningToExit ? { reasonLabel: "Entri historis" } : {}),
         },
         ip: actor.ip,
         userAgent: actor.userAgent,
@@ -1584,67 +1536,26 @@ export async function deleteEmployee(id: string, actor: ActorContext) {
     throw new Error("Data pegawai tidak ditemukan.");
   }
 
+  const todayDate = new Date(`${getTodayDateStringInTimeZone("Asia/Jakarta")}T00:00:00.000Z`);
+
   const result = await prisma.$transaction(async (tx) => {
-    // Nonaktifkan pegawai: ubah status menjadi TERMINATED dan pertahankan arsip (deletedAt tetap null)
-    const updated = await tx.employee.update({
-      where: { id },
-      data: {
-        status: "TERMINATED",
-        deletedAt: null,
-      },
-    });
+    await assertNoActiveOffboardingCase(tx, id);
 
-    // Terminate seluruh kontrak aktif yang sedang berjalan
-    await tx.employmentContract.updateMany({
-      where: { employeeId: id, status: "ACTIVE" },
-      data: {
-        status: "TERMINATED",
-        endDate: new Date(),
-      },
-    });
-
-    // Nonaktifkan akses login & cabut seluruh sesi aktif pengguna terkait jika ada
-    if (current.userId) {
-      await tx.user.update({
-        where: { id: current.userId },
-        data: { isActive: false },
-      });
-      await tx.session.deleteMany({
-        where: { userId: current.userId },
-      });
-    }
-
-    await notifyAdminItOnEmployeeOffboarding(tx, {
+    await applyEmployeeExit(tx, {
       employeeId: id,
-      fullName: current.fullName,
-      employeeNo: current.employeeNo,
       status: "TERMINATED",
+      lastWorkingDate: todayDate,
+      contractOutcome: "TERMINATED",
+      actor,
+      reasonLabel: "Nonaktifkan langsung",
     });
 
-    // Write audit log
-    await writeAudit(
-      {
-        actorUserId: actor.id,
-        actorEmail: actor.email,
-        app: "hris",
-        action: "UPDATE",
-        entityType: "Employee",
-        entityId: id,
-        before: {
-          fullName: current.fullName,
-          employeeNo: current.employeeNo,
-          status: current.status,
-        },
-        after: {
-          status: updated.status,
-        },
-        ip: actor.ip,
-        userAgent: actor.userAgent,
-      },
-      tx,
-    );
-
-    return updated;
+    return {
+      ...current,
+      status: "TERMINATED" as const,
+      endDate: todayDate,
+      deletedAt: null,
+    };
   });
 
   return result;
