@@ -433,6 +433,35 @@ describe("daily-job.ts - Cron Harian Offboarding & Pengingat Kontrak", () => {
         title: "Pengingat Kontrak Berakhir (H-7)",
       }),
     );
+
+    // Jalankan ulang dengan notifikasi hari ini sudah tercatat -> dedupe, tidak mengirim ulang
+    vi.clearAllMocks();
+    mockCaseFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    mockContractFindMany.mockResolvedValue([
+      {
+        id: "ctr-7",
+        employeeId: "emp-7",
+        endDate: new Date("2026-12-28T00:00:00.000Z"),
+        employee: { id: "emp-7", fullName: "Dedi 7", employeeNo: "PSPK-7", userId: "u-7" },
+      },
+    ]);
+    mockUserRoleFindMany.mockResolvedValue([{ userId: "u-hr-1" }]);
+    mockNotificationFindMany.mockResolvedValue([
+      {
+        userId: "u-hr-1",
+        title: "Pengingat Kontrak Berakhir (H-7)",
+        link: "/employees/emp-7",
+      },
+    ]);
+
+    const resSecond = await runOffboardingDailyJob(NOW);
+    expect(resSecond.contractReminders).toBe(0);
+    expect(mockCreateNotification).not.toHaveBeenCalled();
   });
 
   it("isolasi kegagalan per kasus: error pada kasus pertama tidak menghentikan kasus kedua", async () => {
