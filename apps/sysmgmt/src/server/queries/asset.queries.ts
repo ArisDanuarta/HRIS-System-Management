@@ -52,6 +52,7 @@ export interface SerializedAsset {
   createdAt: Date;
   updatedAt: Date;
   activeAssignment?: SerializedAssetAssignment | null;
+  isRelatedToOffboarding?: boolean;
   assignments?: SerializedAssetAssignment[];
 }
 
@@ -138,6 +139,34 @@ export async function getAssetsDirectory(params?: AssetFilterParams) {
     }),
   ]);
 
+  const holderEmployeeIds = Array.from(
+    new Set(
+      rawAssets
+        .map((item) => item.assignments?.[0]?.employeeId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+
+  const activeOffboardingCases =
+    holderEmployeeIds.length > 0
+      ? await prisma.offboardingCase.findMany({
+          where: {
+            employeeId: { in: holderEmployeeIds },
+            status: {
+              in: [
+                "PENDING_MANAGER",
+                "PENDING_HR",
+                "IN_PROGRESS",
+                "PENDING_APPROVAL",
+                "APPROVED",
+              ],
+            },
+          },
+          select: { employeeId: true },
+        })
+      : [];
+  const offboardingHolderSet = new Set(activeOffboardingCases.map((c) => c.employeeId));
+
   const assets: SerializedAsset[] = rawAssets.map((item) => {
     const activeAss = item.assignments?.[0];
     const serializedActiveAss: SerializedAssetAssignment | null = activeAss
@@ -181,6 +210,9 @@ export async function getAssetsDirectory(params?: AssetFilterParams) {
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       activeAssignment: serializedActiveAss,
+      isRelatedToOffboarding: serializedActiveAss
+        ? offboardingHolderSet.has(serializedActiveAss.employeeId)
+        : false,
     };
   });
 

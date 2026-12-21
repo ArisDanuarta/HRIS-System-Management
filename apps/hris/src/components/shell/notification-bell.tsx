@@ -12,6 +12,7 @@ import {
   Award,
   CheckCircle2,
   ExternalLink,
+  UserMinus,
 } from "lucide-react";
 import { formatRelativeTime } from "@pspk/shared";
 import {
@@ -98,6 +99,8 @@ export function NotificationBell() {
         return <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />;
       case "PERFORMANCE":
         return <Award className="w-3.5 h-3.5 text-purple-600" />;
+      case "OFFBOARDING":
+        return <UserMinus className="w-3.5 h-3.5 text-[#102E50]" />;
       default:
         return <Bell className="w-3.5 h-3.5 text-slate-600" />;
     }

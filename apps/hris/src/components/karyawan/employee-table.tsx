@@ -37,6 +37,8 @@ export interface EmployeeListItem {
   photoKey: string | null;
   gender?: string | null;
   status: string;
+  exitLabel?: string | null;
+  activeOffboardingCaseId?: string | null;
   joinDate: Date;
   endDate: Date | null;
   currentDepartment: { id: string; name: string } | null;
@@ -206,6 +208,16 @@ function RowActionsMenu({
               <UserCheck className="w-3.5 h-3.5" />
               Aktifkan Kembali
             </button>
+          ) : emp.activeOffboardingCaseId ? (
+            <Link
+              href={`/offboarding/${emp.activeOffboardingCaseId}`}
+              role="menuitem"
+              onClick={close}
+              className={`${itemClass} text-amber-800 hover:bg-amber-50`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              Offboarding Berjalan
+            </Link>
           ) : (
             <button
               type="button"
@@ -487,7 +499,17 @@ export function EmployeeTable({
                           </div>
                         </div>
                       </div>
-                      <StatusBadge status={emp.status} size="sm" />
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <StatusBadge status={emp.status} labelOverride={emp.exitLabel} size="sm" />
+                        {emp.activeOffboardingCaseId && (
+                          <Link
+                            href={`/offboarding/${emp.activeOffboardingCaseId}`}
+                            className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-100"
+                          >
+                            Offboarding berjalan
+                          </Link>
+                        )}
+                      </div>
                     </div>
 
                     <div
@@ -673,7 +695,17 @@ export function EmployeeTable({
 
                         {/* Status: sengaja tidak di-dim agar tetap jelas */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <StatusBadge status={emp.status} size="sm" />
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge status={emp.status} labelOverride={emp.exitLabel} size="sm" />
+                            {emp.activeOffboardingCaseId && (
+                              <Link
+                                href={`/offboarding/${emp.activeOffboardingCaseId}`}
+                                className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-100"
+                              >
+                                Offboarding berjalan
+                              </Link>
+                            )}
+                          </div>
                         </td>
 
                         <td className={`py-3.5 px-4 ${dim}`}>

@@ -17,6 +17,7 @@ import {
   ExternalLink,
   Filter,
   Info,
+  UserMinus,
 } from "lucide-react";
 import { NotificationItem } from "@/server/queries/notification.queries";
 import {
@@ -104,6 +105,12 @@ export function NotificationCenterView({
           icon: <AlertTriangle className="w-5 h-5 text-rose-600" />,
           bg: "bg-rose-50 text-rose-700 border-rose-200",
           label: "Kontrak",
+        };
+      case "OFFBOARDING":
+        return {
+          icon: <UserMinus className="w-5 h-5 text-[#102e50]" />,
+          bg: "bg-[#102e50]/10 text-[#102e50] border-[#102e50]/20",
+          label: "Offboarding",
         };
       default:
         return {
@@ -202,6 +209,7 @@ export function NotificationCenterView({
     PAYROLL: number;
     PERFORMANCE: number;
     CONTRACT: number;
+    OFFBOARDING: number;
     SYSTEM: number;
   }
 
@@ -214,6 +222,7 @@ export function NotificationCenterView({
       PAYROLL: 0,
       PERFORMANCE: 0,
       CONTRACT: 0,
+      OFFBOARDING: 0,
       SYSTEM: 0,
     };
     notifications.forEach((item) => {
@@ -222,6 +231,7 @@ export function NotificationCenterView({
       else if (item.category === "PAYROLL") counts.PAYROLL++;
       else if (item.category === "PERFORMANCE") counts.PERFORMANCE++;
       else if (item.category === "CONTRACT") counts.CONTRACT++;
+      else if (item.category === "OFFBOARDING") counts.OFFBOARDING++;
       else counts.SYSTEM++;
     });
     return counts;
@@ -456,6 +466,19 @@ export function NotificationCenterView({
           >
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>Kontrak ({categoryCounts.CONTRACT})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedCategory("OFFBOARDING")}
+            className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer ${
+              selectedCategory === "OFFBOARDING"
+                ? "bg-[#102e50] text-white shadow-xs"
+                : "bg-[#102e50]/10 text-[#102e50] hover:bg-[#102e50]/15"
+            }`}
+          >
+            <UserMinus className="w-3.5 h-3.5" />
+            <span>Offboarding ({categoryCounts.OFFBOARDING})</span>
           </button>
 
           <button

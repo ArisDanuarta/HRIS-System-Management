@@ -90,7 +90,10 @@ export function HrDashboard({
       ? `${QUEUE_CAP}+`
       : String(data.expiringContractsCount);
 
-  const actionCount = data.expiringContracts.length + data.pendingLeavesLong.length;
+  const actionCount =
+    data.expiringContracts.length +
+    data.pendingLeavesLong.length +
+    data.offboardingNeedsAttention.length;
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 pb-12 animate-in fade-in duration-200">
@@ -175,7 +178,7 @@ export function HrDashboard({
           href="/cuti/persetujuan"
         />
         <Stat
-          label="Kontrak berakhir ≤ 30 hari"
+          label="Kontrak berakhir ≤ 60 hari"
           icon={AlertTriangle}
           tone={data.expiringContractsCount > 0 ? "red" : "navy"}
           value={expiringLabel}
@@ -199,10 +202,11 @@ export function HrDashboard({
                 Tidak ada tindakan mendesak. Operasional berjalan normal.
               </p>
             ) : (
+              <div className="space-y-6">
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
                   <h3 className="mb-1 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
-                    <span>Kontrak segera berakhir</span>
+                    <span>Kontrak akan berakhir</span>
                     <Link
                       href="/karyawan?expiring=true"
                       className="normal-case tracking-normal text-[#102e50] hover:underline"
@@ -215,16 +219,44 @@ export function HrDashboard({
                   ) : (
                     <ul className="divide-y divide-slate-100">
                       {data.expiringContracts.map((c) => (
-                        <li key={c.id} className="py-2.5">
+                        <li key={c.id} className="py-2.5 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate text-sm font-semibold text-slate-800">
                               {c.employeeName}
                             </span>
-                            <Pill tone="red">Habis {formatDate(c.endDate)}</Pill>
+                            {c.isOverdue ? (
+                              <Pill tone="red">Perlu tindakan · Lewat</Pill>
+                            ) : (
+                              <Pill tone="amber">Habis {formatDate(c.endDate)}</Pill>
+                            )}
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                            {c.position} • {c.department}
+                          <p className="truncate text-[11px] text-slate-500">
+                            {c.position} · {c.department}
                           </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+                            <Link
+                              href={`/karyawan/${c.employeeId}?tab=kontrak`}
+                              className="font-semibold text-[#102e50] hover:underline"
+                            >
+                              Perpanjang
+                            </Link>
+                            <span className="text-slate-300">|</span>
+                            {c.activeContractEndCaseId ? (
+                              <Link
+                                href={`/offboarding/${c.activeContractEndCaseId}`}
+                                className="font-semibold text-amber-800 hover:underline"
+                              >
+                                Lihat offboarding berjalan
+                              </Link>
+                            ) : (
+                              <Link
+                                href={`/offboarding?action=create&employeeId=${c.employeeId}&createType=CONTRACT_END`}
+                                className="font-semibold text-[#a8281c] hover:underline"
+                              >
+                                Mulai Offboarding
+                              </Link>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -254,13 +286,59 @@ export function HrDashboard({
                             <Pill tone="amber">Tertunda</Pill>
                           </div>
                           <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                            {pl.leaveTypeName} • {pl.days} hari
+                            {pl.leaveTypeName} · {pl.days} hari
                           </p>
                         </li>
                       ))}
                     </ul>
                   )}
                 </div>
+              </div>
+
+              {data.offboardingNeedsAttention.length > 0 && (
+                <div className="border-t border-slate-100 pt-4">
+                  <h3 className="mb-1 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <span>
+                      Kasus offboarding perlu tindakan ({data.offboardingNeedsAttentionCount})
+                    </span>
+                    <Link
+                      href="/offboarding?perluTindakan=1"
+                      className="normal-case tracking-normal text-[#102e50] hover:underline"
+                    >
+                      Lihat semua
+                    </Link>
+                  </h3>
+                  <ul className="divide-y divide-slate-100">
+                    {data.offboardingNeedsAttention.map((ob) => (
+                      <li
+                        key={ob.id}
+                        className="py-2.5 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <Link
+                            href={`/offboarding/${ob.id}`}
+                            className="truncate text-sm font-semibold text-[#102e50] hover:underline block"
+                          >
+                            {ob.employeeName} ({ob.employeeNo})
+                          </Link>
+                          <p className="text-[11px] text-slate-500">
+                            Tanggal terakhir {formatDate(ob.requestedLastDate)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {ob.exitAppliedAt ? (
+                            <Pill tone="amber">Akses dicabut</Pill>
+                          ) : ob.isOverdue ? (
+                            <Pill tone="red">Lewat tanggal</Pill>
+                          ) : (
+                            <Pill tone="amber">Menunggu HR</Pill>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               </div>
             )}
           </Panel>

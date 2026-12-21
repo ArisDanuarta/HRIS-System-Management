@@ -5,6 +5,7 @@ import {
   getTodayOutOfOfficeData,
   type TodayOutOfOfficeData,
 } from "./out-of-office.queries";
+import { ACTIVE_OFFBOARDING_STATUSES } from "../../services/offboarding/exit.service";
 
 export interface HrDashboardData {
   totalActiveEmployees: number;
@@ -21,6 +22,20 @@ export interface HrDashboardData {
     department: string;
     endDate: Date;
     type: string;
+    isOverdue: boolean;
+    activeContractEndCaseId: string | null;
+  }[];
+  offboardingNeedsAttentionCount: number;
+  offboardingNeedsAttention: {
+    id: string;
+    employeeId: string;
+    employeeName: string;
+    employeeNo: string;
+    type: string;
+    status: string;
+    requestedLastDate: Date;
+    exitAppliedAt: Date | null;
+    isOverdue: boolean;
   }[];
   trendDays: {
     dateStr: string;
@@ -64,8 +79,8 @@ export async function getHrDashboard(ctx: AuthContext): Promise<HrDashboardData>
   const todayStr = toDateString(new Date());
   const today = new Date(todayStr);
 
-  const thirtyDaysFromNow = new Date(today);
-  thirtyDaysFromNow.setUTCDate(today.getUTCDate() + 30);
+  const sixtyDaysFromNow = new Date(today);
+  sixtyDaysFromNow.setUTCDate(today.getUTCDate() + 60);
 
   // Past 7 working days range
   const sevenDaysAgo = new Date(today);
@@ -81,6 +96,8 @@ export async function getHrDashboard(ctx: AuthContext): Promise<HrDashboardData>
     contractsByType,
     pendingLeavesLong,
     outOfOffice,
+    offboardingAttentionRows,
+    offboardingAttentionTotal,
   ] = await Promise.all([
     // 1. Total Active & Probation Employees (aktif bekerja di organisasi)
     prisma.employee.count({
@@ -106,15 +123,17 @@ export async function getHrDashboard(ctx: AuthContext): Promise<HrDashboardData>
       where: { status: "PENDING" },
     }),
 
-    // 4. Contracts expiring in <= 30 days (daftar top 5 untuk antrean tindakan)
+    // 4. Contracts expiring in <= 60 days OR already past endDate while employee still active
     prisma.employmentContract.findMany({
       where: {
         status: "ACTIVE",
         endDate: {
-          lte: thirtyDaysFromNow,
-          gte: today,
+          lte: sixtyDaysFromNow,
         },
-        employee: { deletedAt: null },
+        employee: {
+          status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] },
+          deletedAt: null,
+        },
       },
       include: {
         employee: {
@@ -124,6 +143,14 @@ export async function getHrDashboard(ctx: AuthContext): Promise<HrDashboardData>
             employeeNo: true,
             currentPosition: { select: { title: true } },
             currentDepartment: { select: { name: true } },
+            offboardingCases: {
+              where: {
+                type: "CONTRACT_END",
+                status: { in: [...ACTIVE_OFFBOARDING_STATUSES] },
+              },
+              take: 1,
+              select: { id: true },
+            },
           },
         },
       },
@@ -131,15 +158,17 @@ export async function getHrDashboard(ctx: AuthContext): Promise<HrDashboardData>
       take: 5,
     }),
 
-    // Total hitungan kontrak berakhir <= 30 hari untuk kartu metrik (tanpa terpotong take 5)
+    // Total hitungan kontrak berakhir <= 60 hari atau lewat (tanpa terpotong take 5)
     prisma.employmentContract.count({
       where: {
         status: "ACTIVE",
         endDate: {
-          lte: thirtyDaysFromNow,
-          gte: today,
+          lte: sixtyDaysFromNow,
         },
-        employee: { deletedAt: null },
+        employee: {
+          status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] },
+          deletedAt: null,
+        },
       },
     }),
 
@@ -192,6 +221,44 @@ export async function getHrDashboard(ctx: AuthContext): Promise<HrDashboardData>
 
     // 8. Karyawan yang sedang cuti dan sedang perjalanan dinas hari ini lintas divisi
     getTodayOutOfOfficeData(today),
+
+    // 9. Kasus offboarding yang memerlukan tindakan HR (lewat tanggal, akses dicabut, atau menunggu HR langsung)
+    prisma.offboardingCase.findMany({
+      where: {
+        status: { in: [...ACTIVE_OFFBOARDING_STATUSES] },
+        OR: [
+          { requestedLastDate: { lt: today } },
+          { exitAppliedAt: { not: null } },
+          { status: "PENDING_HR" },
+          { attentionNotifiedAt: { not: null } },
+        ],
+      },
+      select: {
+        id: true,
+        employeeId: true,
+        type: true,
+        status: true,
+        requestedLastDate: true,
+        exitAppliedAt: true,
+        employee: {
+          select: { fullName: true, employeeNo: true },
+        },
+      },
+      orderBy: { requestedLastDate: "asc" },
+      take: 5,
+    }),
+
+    prisma.offboardingCase.count({
+      where: {
+        status: { in: [...ACTIVE_OFFBOARDING_STATUSES] },
+        OR: [
+          { requestedLastDate: { lt: today } },
+          { exitAppliedAt: { not: null } },
+          { status: "PENDING_HR" },
+          { attentionNotifiedAt: { not: null } },
+        ],
+      },
+    }),
   ]);
 
   // Calculations
@@ -266,6 +333,20 @@ export async function getHrDashboard(ctx: AuthContext): Promise<HrDashboardData>
       department: c.employee.currentDepartment?.name || "-",
       endDate: c.endDate!,
       type: c.type,
+      isOverdue: c.endDate! < today,
+      activeContractEndCaseId: c.employee.offboardingCases[0]?.id ?? null,
+    })),
+    offboardingNeedsAttentionCount: offboardingAttentionTotal,
+    offboardingNeedsAttention: offboardingAttentionRows.map((o) => ({
+      id: o.id,
+      employeeId: o.employeeId,
+      employeeName: o.employee.fullName,
+      employeeNo: o.employee.employeeNo,
+      type: o.type,
+      status: o.status,
+      requestedLastDate: o.requestedLastDate,
+      exitAppliedAt: o.exitAppliedAt,
+      isOverdue: o.requestedLastDate < today,
     })),
     trendDays,
     contractStats,

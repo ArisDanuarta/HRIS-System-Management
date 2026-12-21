@@ -1,5 +1,7 @@
 import { prisma, EmployeeStatus, EmploymentType, Prisma, DepartmentType } from "@pspk/db";
 import { decryptField, maskSensitiveValue } from "@pspk/shared";
+import { ACTIVE_OFFBOARDING_STATUSES } from "../services/offboarding/exit.service";
+import { resolveEmployeeExitLabel } from "../services/offboarding/employee-exit-label";
 
 export type GetEmployeesParams = {
   search?: string;
@@ -151,6 +153,18 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
           status: true,
         },
       },
+      offboardingCases: {
+        where: {
+          status: { notIn: ["CANCELLED", "REJECTED"] },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: {
+          id: true,
+          type: true,
+          status: true,
+        },
+      },
     },
   });
 
@@ -203,8 +217,16 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
       }),
     ]);
 
+  const activeStatusSet = new Set<string>(ACTIVE_OFFBOARDING_STATUSES);
+
   const items = employees.map((emp) => {
     const activeContract = emp.contracts[0] || null;
+    const latestOffboarding = emp.offboardingCases[0] || null;
+    const activeOffboardingCaseId =
+      latestOffboarding && activeStatusSet.has(latestOffboarding.status)
+        ? latestOffboarding.id
+        : null;
+    const exitLabel = resolveEmployeeExitLabel(emp.status, latestOffboarding?.type ?? null);
     let isExpiringSoon = false;
     let daysUntilExpiry: number | null = null;
 
@@ -233,6 +255,8 @@ export async function getEmployeesDirectory(params: GetEmployeesParams) {
       photoKey: emp.photoKey,
       gender: emp.gender,
       status: emp.status,
+      exitLabel,
+      activeOffboardingCaseId,
       joinDate: emp.joinDate,
       endDate: emp.endDate,
       currentDepartment: emp.currentDepartment,

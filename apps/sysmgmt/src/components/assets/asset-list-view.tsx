@@ -757,6 +757,13 @@ export function AssetListView({
                               <div className="text-[10px] text-slate-400 pl-6.5">
                                 {asset.activeAssignment.employee.departmentName || "Staff PSPK"}
                               </div>
+                              {asset.isRelatedToOffboarding && (
+                                <div className="pl-6.5 pt-0.5">
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                    Terkait offboarding
+                                  </span>
+                                </div>
+                              )}
                             </div>
                           ) : (
                             <div className="text-slate-400 flex items-center gap-1 text-[11px]">
