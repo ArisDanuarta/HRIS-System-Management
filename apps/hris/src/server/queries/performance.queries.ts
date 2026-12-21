@@ -534,6 +534,8 @@ export async function getStaffPerformanceReview(
     if (!reviewerId) {
       const defaultManager = await prisma.employee.findFirst({
         where: {
+          status: "ACTIVE",
+          deletedAt: null,
           currentPosition: {
             title: { contains: "Kepala", mode: "insensitive" },
           },

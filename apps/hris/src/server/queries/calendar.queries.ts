@@ -73,17 +73,24 @@ export async function getWorkCalendarEvents(
   const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
   const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
 
-  // Filter cuti: jika bukan HR/Admin, batasi hanya untuk rekan di divisi/departemen yang sama
+  // Filter cuti: hanya pegawai aktif (bukan RESIGNED/TERMINATED) yang tampil di kalender kerja;
+  // jika bukan HR/Admin, batasi juga hanya untuk rekan di divisi/departemen yang sama
+  const employeeFilter: Record<string, unknown> = {
+    deletedAt: null,
+    status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE"] },
+  };
+
   const leaveWhere: Record<string, unknown> = {
     status: "APPROVED",
     startDate: { lte: endDate },
     endDate: { gte: startDate },
+    employee: employeeFilter,
   };
 
   let shouldSkipLeaves = false;
   if (!options?.isHrOrAdmin) {
     if (options?.departmentId) {
-      leaveWhere.employee = { currentDepartmentId: options.departmentId };
+      employeeFilter.currentDepartmentId = options.departmentId;
     } else if (employeeId) {
       // Jika belum memiliki relasi departemen, hanya tampilkan cuti miliknya sendiri
       leaveWhere.employeeId = employeeId;

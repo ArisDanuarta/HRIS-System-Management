@@ -30,6 +30,7 @@ export interface ApplyEmployeeExitParams {
   caseId?: string;
   reasonLabel?: string;
   previousStatus?: string;
+  skipAudit?: boolean;
 }
 
 /**
@@ -223,7 +224,11 @@ export async function applyEmployeeExit(
     status: p.status,
   });
 
-  // 6. Catat rekam jejak audit
+  // 6. Catat rekam jejak audit (bisa dilewati jika pemanggil menulis entri audit terpadu)
+  if (p.skipAudit) {
+    return;
+  }
+
   const { actor } = p;
   const endDateIso = p.lastWorkingDate.toISOString().slice(0, 10);
 

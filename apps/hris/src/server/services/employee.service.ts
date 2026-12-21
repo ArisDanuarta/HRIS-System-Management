@@ -1473,6 +1473,7 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
         actor,
         reasonLabel: "Entri historis",
         previousStatus: current.status,
+        skipAudit: true,
       });
     } else if (wasOffboarded && !willBeOffboarded && current.userId) {
       await tx.user.update({
@@ -1513,7 +1514,13 @@ export async function updateEmployee(data: UpdateEmployeeInput, actor: ActorCont
           ptkpStatus: updated.ptkpStatus,
           taxMethod: updated.taxMethod,
           timesheetEnabled: updated.timesheetEnabled,
-          ...(isTransitioningToExit ? { reasonLabel: "Entri historis" } : {}),
+          ...(isTransitioningToExit && parsedHistoricalEndDate
+            ? {
+                endDate: parsedHistoricalEndDate.toISOString().slice(0, 10),
+                contractOutcome: "TERMINATED",
+                reasonLabel: "Entri historis",
+              }
+            : {}),
         },
         ip: actor.ip,
         userAgent: actor.userAgent,

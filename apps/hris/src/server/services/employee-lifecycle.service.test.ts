@@ -382,9 +382,12 @@ describe("employee.service.ts - Employee Lifecycle (Deactivate, Reactivate & Off
       where: { employeeId: "emp-3", endDate: null },
       data: { endDate: new Date("2026-12-10") },
     });
+    expect(writeAudit).toHaveBeenCalledTimes(1);
     expect(writeAudit).toHaveBeenCalledWith(
       expect.objectContaining({
         after: expect.objectContaining({
+          endDate: "2026-12-10",
+          contractOutcome: "TERMINATED",
           reasonLabel: "Entri historis",
         }),
       }),
