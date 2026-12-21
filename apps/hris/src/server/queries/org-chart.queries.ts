@@ -39,7 +39,7 @@ export async function getOrgChartData(): Promise<OrgChartData> {
   const employees = await prisma.employee.findMany({
     where: {
       deletedAt: null,
-      status: { not: "TERMINATED" },
+      status: { notIn: ["RESIGNED", "TERMINATED"] },
     },
     select: {
       id: true,
@@ -79,7 +79,7 @@ export async function getOrgChartData(): Promise<OrgChartData> {
           directReports: {
             where: {
               deletedAt: null,
-              status: { not: "TERMINATED" },
+              status: { notIn: ["RESIGNED", "TERMINATED"] },
             },
           },
         },
