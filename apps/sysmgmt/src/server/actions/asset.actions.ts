@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prisma, writeAudit, getModuleFlags, isModuleActive } from "@pspk/db";
+import { prisma, writeAudit, returnAssetAssignment, getModuleFlags, isModuleActive } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { assertCan, ForbiddenError } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
@@ -499,41 +499,25 @@ export async function checkinAssetAction(rawInput: CheckinAssetInput) {
     const returnDate = parsed.returnedAt ? new Date(parsed.returnedAt) : new Date();
 
     const assignment = await prisma.$transaction(async (tx) => {
-      const existingAssignment = await tx.assetAssignment.findUnique({
-        where: { id: parsed.assignmentId },
-        include: {
-          asset: true,
-          employee: { select: { fullName: true } },
-        },
-      });
-
-      if (!existingAssignment) {
-        throw new AssetActionValidationError("Data serah terima tidak ditemukan.");
+      let returnedResult;
+      try {
+        returnedResult = await returnAssetAssignment(tx, {
+          assignmentId: parsed.assignmentId,
+          conditionIn: parsed.conditionIn || null,
+          nextStatus: parsed.nextStatus,
+          notes: parsed.notes,
+          returnedAt: returnDate,
+        });
+      } catch (err) {
+        if (err instanceof Error && err.message === "Data serah terima tidak ditemukan.") {
+          throw new AssetActionValidationError(err.message);
+        }
+        throw err;
       }
 
-      // Update bersyarat untuk mencegah race condition double-checkin
-      const updated = await tx.assetAssignment.updateMany({
-        where: {
-          id: existingAssignment.id,
-          returnedAt: null,
-        },
-        data: {
-          returnedAt: returnDate,
-          conditionIn: parsed.conditionIn || "Baik / Lengkap",
-          notes: parsed.notes
-            ? `${existingAssignment.notes ? existingAssignment.notes + " | " : ""}${parsed.notes}`
-            : existingAssignment.notes,
-        },
-      });
-
-      if (updated.count === 0) {
+      if (returnedResult.alreadyReturned) {
         throw new AssetActionValidationError("Aset ini sudah tercatat telah dikembalikan sebelumnya.");
       }
-
-      await tx.asset.update({
-        where: { id: existingAssignment.assetId },
-        data: { status: parsed.nextStatus },
-      });
 
       await writeAudit(
         {
@@ -542,16 +526,16 @@ export async function checkinAssetAction(rawInput: CheckinAssetInput) {
           app: "sysmgmt",
           action: "CHECKIN",
           entityType: "AssetAssignment",
-          entityId: existingAssignment.id,
+          entityId: parsed.assignmentId,
           before: {
-            assetStatus: existingAssignment.asset.status,
+            assetStatus: returnedResult.assetStatusBefore,
             returnedAt: null,
           },
           after: {
-            returnedAt: returnDate,
-            conditionIn: parsed.conditionIn || "Baik / Lengkap",
+            returnedAt: returnedResult.returnedAt,
+            conditionIn: returnedResult.conditionIn,
             nextStatus: parsed.nextStatus,
-            employeeName: existingAssignment.employee.fullName,
+            employeeName: returnedResult.employeeName,
           },
           ip: actor.ip,
           userAgent: actor.userAgent,
@@ -559,7 +543,7 @@ export async function checkinAssetAction(rawInput: CheckinAssetInput) {
         tx,
       );
 
-      return existingAssignment;
+      return returnedResult;
     });
 
     revalidatePath("/aset");
@@ -568,7 +552,7 @@ export async function checkinAssetAction(rawInput: CheckinAssetInput) {
 
     return {
       ok: true as const,
-      message: `Pengembalian aset "${assignment.asset.name}" dari ${assignment.employee.fullName} berhasil dicatat. Status aset kini: ${parsed.nextStatus}.`,
+      message: `Pengembalian aset "${assignment.assetName}" dari ${assignment.employeeName} berhasil dicatat. Status aset kini: ${parsed.nextStatus}.`,
     };
   } catch (error: unknown) {
     return { ok: false as const, error: formatAssetErrorMessage(error, "Terjadi kesalahan saat mencatat pengembalian aset.") };

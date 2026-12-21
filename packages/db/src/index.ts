@@ -130,5 +130,6 @@ export {
 } from "@prisma/client";
 export type * from "@prisma/client";
 export * from "./audit";
+export * from "./assets";
 export * from "./modules";
 export * from "./timesheet-period";

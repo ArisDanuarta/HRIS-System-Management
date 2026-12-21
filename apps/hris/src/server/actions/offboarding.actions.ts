@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   prisma,
   writeAudit,
+  returnAssetAssignment,
   getTodayDateStringInTimeZone,
   Prisma,
   type OffboardingType,
@@ -23,6 +24,17 @@ import {
   submitApprovalSchema,
   finalDecisionSchema,
   historicalEntrySchema,
+  handoverItemSchema,
+  verifyHandoverSchema,
+  feedbackSchema,
+  exitInterviewEmployeeSchema,
+  exitInterviewHrSchema,
+  clearanceActionSchema,
+  returnAssetClearanceSchema,
+  addManualClearanceItemSchema,
+  itConfirmClearanceSchema,
+  markClearanceNotApplicableSchema,
+  skipRequirementSchema,
   type SubmitResignationInput,
   type CreateCaseForEmployeeInput,
   type CancelCaseInput,
@@ -32,7 +44,19 @@ import {
   type SubmitApprovalInput,
   type FinalDecisionInput,
   type HistoricalEntryInput,
+  type HandoverItemInput,
+  type VerifyHandoverInput,
+  type FeedbackInput,
+  type ExitInterviewEmployeeInput,
+  type ExitInterviewHrInput,
+  type ClearanceActionInput,
+  type ReturnAssetClearanceInput,
+  type AddManualClearanceItemInput,
+  type ItConfirmClearanceInput,
+  type MarkClearanceNotApplicableInput,
+  type SkipRequirementInput,
 } from "../schemas/offboarding.schema";
+import { getItClearanceTasks } from "../queries/offboarding.queries";
 import { canTransition } from "../services/offboarding/transitions";
 import { validateNoticeRule } from "../services/offboarding/notice-rule";
 import { assertNotSelf, getCaseRole } from "../services/offboarding/access";
@@ -1628,6 +1652,1207 @@ export async function recordHistoricalExitAction(input: HistoricalEntryInput) {
     return {
       success: false as const,
       message: formatErrorMessage(err, "Gagal mencatat data berhenti historis."),
+    };
+  }
+}
+
+/**
+ * 14. Menyimpan (buat atau ubah) satu baris serah terima pekerjaan oleh karyawan (atau HR jika bukan kasus sendiri).
+ */
+export async function saveHandoverItemAction(input: HandoverItemInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    const validated = handoverItemSchema.parse(input);
+
+    const current = await prisma.offboardingCase.findUnique({
+      where: { id: validated.caseId },
+      select: {
+        id: true,
+        employeeId: true,
+        approverManagerId: true,
+        finalApproverId: true,
+        status: true,
+      },
+    });
+    if (!current) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    const role = getCaseRole({
+      caseRow: current,
+      actorEmployeeId: actor.employeeId,
+      isHr: actor.isHr,
+    });
+    if (!role.isOwner && !role.isHr) {
+      throw new ForbiddenError("hris.offboarding.handover.write");
+    }
+    if (current.status !== "IN_PROGRESS") {
+      throw new OffboardingActionError(
+        "Serah terima hanya dapat diubah saat kasus berada pada tahap Sedang Diproses.",
+      );
+    }
+
+    const saved = await prisma.$transaction(async (tx) => {
+      if (validated.id) {
+        const existing = await tx.handoverItem.findUnique({
+          where: { id: validated.id },
+          select: { id: true, caseId: true, status: true },
+        });
+        if (!existing || existing.caseId !== current.id) {
+          throw new OffboardingActionError("Baris serah terima tidak ditemukan.");
+        }
+        if (existing.status === "VERIFIED") {
+          throw new OffboardingActionError("Baris serah terima yang sudah terverifikasi tidak dapat diubah.");
+        }
+        return tx.handoverItem.update({
+          where: { id: existing.id },
+          data: {
+            subject: validated.subject,
+            projectLeader: validated.projectLeader ?? null,
+            jobDesc: validated.jobDesc,
+            outputDetail: validated.outputDetail ?? null,
+            outputLocation: validated.outputLocation ?? null,
+            followUp: validated.followUp ?? null,
+            receiverId: validated.receiverId ?? null,
+            sortOrder: validated.sortOrder ?? 0,
+            status: "DRAFT",
+          },
+          select: { id: true },
+        });
+      }
+
+      return tx.handoverItem.create({
+        data: {
+          caseId: current.id,
+          subject: validated.subject,
+          projectLeader: validated.projectLeader ?? null,
+          jobDesc: validated.jobDesc,
+          outputDetail: validated.outputDetail ?? null,
+          outputLocation: validated.outputLocation ?? null,
+          followUp: validated.followUp ?? null,
+          receiverId: validated.receiverId ?? null,
+          sortOrder: validated.sortOrder ?? 0,
+          status: "DRAFT",
+        },
+        select: { id: true },
+      });
+    });
+
+    revalidateOffboardingPaths(current.id);
+    return {
+      success: true as const,
+      message: "Baris serah terima berhasil disimpan.",
+      data: { id: saved.id },
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal menyimpan baris serah terima."),
+    };
+  }
+}
+
+/**
+ * 15. Menghapus satu baris serah terima yang masih berstatus DRAFT atau REVISION.
+ */
+export async function deleteHandoverItemAction(input: { itemId: string }) {
+  try {
+    const actor = await getAuthenticatedUser();
+    const itemId = z.string().trim().min(1).parse(input.itemId);
+
+    const item = await prisma.handoverItem.findUnique({
+      where: { id: itemId },
+      select: {
+        id: true,
+        caseId: true,
+        status: true,
+        case: {
+          select: {
+            id: true,
+            employeeId: true,
+            approverManagerId: true,
+            finalApproverId: true,
+            status: true,
+          },
+        },
+      },
+    });
+    if (!item) {
+      throw new OffboardingActionError("Baris serah terima tidak ditemukan.");
+    }
+
+    const role = getCaseRole({
+      caseRow: item.case,
+      actorEmployeeId: actor.employeeId,
+      isHr: actor.isHr,
+    });
+    if (!role.isOwner && !role.isHr) {
+      throw new ForbiddenError("hris.offboarding.handover.delete");
+    }
+    if (item.case.status !== "IN_PROGRESS" || item.status === "VERIFIED") {
+      throw new OffboardingActionError("Baris serah terima tidak dapat dihapus pada status saat ini.");
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.handoverItem.delete({ where: { id: item.id } });
+    });
+
+    revalidateOffboardingPaths(item.caseId);
+    return {
+      success: true as const,
+      message: "Baris serah terima berhasil dihapus.",
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal menghapus baris serah terima."),
+    };
+  }
+}
+
+/**
+ * 16. Mengirim seluruh baris serah terima DRAFT/REVISION agar diverifikasi atasan.
+ */
+export async function submitHandoverAction(input: { caseId: string }) {
+  try {
+    const actor = await getAuthenticatedUser();
+    const caseId = z.string().trim().min(1).parse(input.caseId);
+
+    const current = await prisma.offboardingCase.findUnique({
+      where: { id: caseId },
+      select: {
+        id: true,
+        employeeId: true,
+        approverManagerId: true,
+        finalApproverId: true,
+        status: true,
+      },
+    });
+    if (!current) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    const role = getCaseRole({
+      caseRow: current,
+      actorEmployeeId: actor.employeeId,
+      isHr: actor.isHr,
+    });
+    if (!role.isOwner) {
+      throw new ForbiddenError("hris.offboarding.handover.submit");
+    }
+    if (current.status !== "IN_PROGRESS") {
+      throw new OffboardingActionError("Pengiriman serah terima hanya berlaku saat kasus Sedang Diproses.");
+    }
+
+    const submittedCount = await prisma.$transaction(async (tx) => {
+      const res = await tx.handoverItem.updateMany({
+        where: { caseId: current.id, status: { in: ["DRAFT", "REVISION"] } },
+        data: { status: "SUBMITTED" },
+      });
+      if (res.count === 0) {
+        throw new OffboardingActionError("Tidak ada baris serah terima baru untuk dikirim.");
+      }
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: current.id,
+          actorId: actor.userId,
+          action: "HANDOVER_SUBMITTED",
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: `${res.count} baris serah terima dikirim untuk verifikasi.`,
+        },
+      });
+      return res.count;
+    });
+
+    await safeNotify(() => notifyOffboarding("HANDOVER_SUBMITTED", current.id));
+    revalidateOffboardingPaths(current.id);
+
+    return {
+      success: true as const,
+      message: `${submittedCount} baris serah terima berhasil dikirim untuk verifikasi.`,
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal mengirim serah terima pekerjaan."),
+    };
+  }
+}
+
+/**
+ * 17. Verifikasi atau permintaan revisi baris serah terima oleh atasan langsung (atau HR sebagai fallback).
+ */
+export async function verifyHandoverAction(input: VerifyHandoverInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    const validated = verifyHandoverSchema.parse(input);
+
+    const item = await prisma.handoverItem.findUnique({
+      where: { id: validated.itemId },
+      select: {
+        id: true,
+        caseId: true,
+        status: true,
+        case: {
+          select: {
+            id: true,
+            employeeId: true,
+            approverManagerId: true,
+            finalApproverId: true,
+            managerSkipped: true,
+            status: true,
+          },
+        },
+      },
+    });
+    if (!item) {
+      throw new OffboardingActionError("Baris serah terima tidak ditemukan.");
+    }
+
+    assertNotSelf(item.case.employeeId, actor.employeeId);
+    const role = getCaseRole({
+      caseRow: item.case,
+      actorEmployeeId: actor.employeeId,
+      isHr: actor.isHr,
+    });
+    if (!role.isManager && !role.isHr) {
+      throw new OffboardingActionError(
+        "Hanya atasan langsung atau HR yang berwenang memverifikasi serah terima.",
+      );
+    }
+    if (item.case.status !== "IN_PROGRESS") {
+      throw new OffboardingActionError("Verifikasi serah terima hanya berlaku saat kasus Sedang Diproses.");
+    }
+
+    const now = new Date();
+    const nextStatus = validated.decision === "VERIFY" ? "VERIFIED" : "REVISION";
+
+    await prisma.$transaction(async (tx) => {
+      await tx.handoverItem.update({
+        where: { id: item.id },
+        data: {
+          status: nextStatus,
+          reviewNote: validated.note ?? null,
+          verifiedById: validated.decision === "VERIFY" ? actor.userId : null,
+          verifiedAt: validated.decision === "VERIFY" ? now : null,
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: item.caseId,
+          actorId: actor.userId,
+          action: validated.decision === "VERIFY" ? "HANDOVER_VERIFIED" : "HANDOVER_REVISION",
+          fromStatus: item.case.status,
+          toStatus: item.case.status,
+          note:
+            validated.decision === "REVISION"
+              ? `Revisi serah terima diminta: ${validated.note}`
+              : "Baris serah terima diverifikasi.",
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.userEmail,
+          app: "hris",
+          action: "UPDATE",
+          entityType: "HandoverItem",
+          entityId: item.id,
+          before: { status: item.status },
+          after: { status: nextStatus },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    if (validated.decision === "REVISION") {
+      await safeNotify(() => notifyOffboarding("HANDOVER_REVISION", item.caseId));
+    }
+    revalidateOffboardingPaths(item.caseId);
+
+    return {
+      success: true as const,
+      message:
+        validated.decision === "VERIFY"
+          ? "Baris serah terima berhasil diverifikasi."
+          : "Permintaan revisi serah terima telah dikirim ke pegawai.",
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal memproses verifikasi serah terima."),
+    };
+  }
+}
+
+/**
+ * 18. Penyimpanan umpan balik oleh karyawan pemilik kasus (atasan dan HR ditolak).
+ */
+export async function saveFeedbackAction(input: FeedbackInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    const validated = feedbackSchema.parse(input);
+
+    const current = await prisma.offboardingCase.findUnique({
+      where: { id: validated.caseId },
+      select: {
+        id: true,
+        employeeId: true,
+        approverManagerId: true,
+        finalApproverId: true,
+        status: true,
+      },
+    });
+    if (!current) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    const role = getCaseRole({
+      caseRow: current,
+      actorEmployeeId: actor.employeeId,
+      isHr: actor.isHr,
+    });
+    if (!role.isOwner) {
+      throw new OffboardingActionError("Hanya karyawan pemilik kasus yang dapat mengisi umpan balik.");
+    }
+    if (current.status !== "IN_PROGRESS") {
+      throw new OffboardingActionError("Umpan balik hanya dapat disimpan saat kasus Sedang Diproses.");
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.offboardingCase.update({
+        where: { id: current.id },
+        data: {
+          feedbackLearning: validated.feedbackLearning,
+          feedbackImprovement: validated.feedbackImprovement,
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: current.id,
+          actorId: actor.userId,
+          action: "FEEDBACK_SAVED",
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: "Umpan balik karyawan tersimpan.",
+        },
+      });
+    });
+
+    revalidateOffboardingPaths(current.id);
+    return {
+      success: true as const,
+      message: "Umpan balik Anda berhasil disimpan.",
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal menyimpan umpan balik."),
+    };
+  }
+}
+
+/**
+ * 19. Pengiriman formulir exit interview oleh karyawan pemilik kasus (terkunci setelah HR menyelesaikan).
+ */
+export async function submitExitInterviewAction(input: ExitInterviewEmployeeInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    const validated = exitInterviewEmployeeSchema.parse(input);
+
+    const current = await prisma.offboardingCase.findUnique({
+      where: { id: validated.caseId },
+      select: {
+        id: true,
+        employeeId: true,
+        approverManagerId: true,
+        finalApproverId: true,
+        status: true,
+        exitInterview: { select: { id: true, completedAt: true } },
+      },
+    });
+    if (!current) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    const role = getCaseRole({
+      caseRow: current,
+      actorEmployeeId: actor.employeeId,
+      isHr: actor.isHr,
+    });
+    if (!role.isOwner) {
+      throw new OffboardingActionError("Hanya karyawan pemilik kasus yang dapat mengisi exit interview.");
+    }
+    if (current.status !== "IN_PROGRESS") {
+      throw new OffboardingActionError("Exit interview hanya dapat diisi saat kasus Sedang Diproses.");
+    }
+    if (current.exitInterview?.completedAt) {
+      throw new OffboardingActionError(
+        "Jawaban exit interview sudah terkunci karena wawancara telah diselesaikan oleh HR.",
+      );
+    }
+
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.exitInterview.upsert({
+        where: { caseId: current.id },
+        create: {
+          caseId: current.id,
+          reason: validated.reason,
+          explanation: validated.explanation,
+          suggestions: validated.suggestions ?? null,
+          submittedAt: now,
+        },
+        update: {
+          reason: validated.reason,
+          explanation: validated.explanation,
+          suggestions: validated.suggestions ?? null,
+          submittedAt: now,
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: current.id,
+          actorId: actor.userId,
+          action: "INTERVIEW_SUBMITTED",
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: "Karyawan telah mengirim formulir exit interview.",
+        },
+      });
+    });
+
+    revalidateOffboardingPaths(current.id);
+    return {
+      success: true as const,
+      message: "Formulir exit interview Anda berhasil dikirim.",
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal mengirim formulir exit interview."),
+    };
+  }
+}
+
+/**
+ * 20. Penjadwalan dan pencatatan pewawancara exit interview oleh HR.
+ */
+export async function scheduleInterviewAction(input: ExitInterviewHrInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.manage:all");
+
+    const validated = exitInterviewHrSchema.parse(input);
+    const current = await prisma.offboardingCase.findUnique({
+      where: { id: validated.caseId },
+      select: {
+        id: true,
+        employeeId: true,
+        status: true,
+        exitInterview: { select: { id: true, completedAt: true } },
+      },
+    });
+    if (!current) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    assertNotSelf(current.employeeId, actor.employeeId);
+    if (current.exitInterview?.completedAt) {
+      throw new OffboardingActionError("Wawancara sudah diselesaikan sehingga jadwal tidak dapat diubah.");
+    }
+
+    const scheduledDate = validated.scheduledAt ? new Date(validated.scheduledAt) : null;
+    await prisma.$transaction(async (tx) => {
+      await tx.exitInterview.upsert({
+        where: { caseId: current.id },
+        create: {
+          caseId: current.id,
+          scheduledAt: scheduledDate,
+          interviewerId: validated.interviewerId ?? null,
+          interviewerNote: validated.interviewerNote ?? null,
+        },
+        update: {
+          ...(validated.scheduledAt !== undefined ? { scheduledAt: scheduledDate } : {}),
+          ...(validated.interviewerId !== undefined ? { interviewerId: validated.interviewerId } : {}),
+          ...(validated.interviewerNote !== undefined
+            ? { interviewerNote: validated.interviewerNote }
+            : {}),
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: current.id,
+          actorId: actor.userId,
+          action: "INTERVIEW_SCHEDULED",
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: scheduledDate
+            ? `Jadwal exit interview ditetapkan pada ${scheduledDate.toISOString()}.`
+            : "Detail exit interview diperbarui oleh HR.",
+        },
+      });
+    });
+
+    if (scheduledDate) {
+      let interviewerUserId: string | null = null;
+      if (validated.interviewerId) {
+        const emp = await prisma.employee.findUnique({
+          where: { id: validated.interviewerId },
+          select: { userId: true },
+        });
+        interviewerUserId = emp?.userId ?? null;
+      }
+      await safeNotify(() =>
+        notifyOffboarding("INTERVIEW_SCHEDULED", current.id, { interviewerUserId }),
+      );
+    }
+
+    revalidateOffboardingPaths(current.id);
+    return {
+      success: true as const,
+      message: "Jadwal dan catatan exit interview berhasil disimpan.",
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal menyimpan jadwal exit interview."),
+    };
+  }
+}
+
+/**
+ * 21. Penyelesaian exit interview oleh HR (mengunci jawaban karyawan).
+ */
+export async function completeInterviewAction(input: { caseId: string; interviewerNote?: string }) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.manage:all");
+
+    const parsed = z
+      .object({
+        caseId: z.string().trim().min(1),
+        interviewerNote: z.string().trim().max(5000).optional(),
+      })
+      .parse(input);
+
+    const current = await prisma.offboardingCase.findUnique({
+      where: { id: parsed.caseId },
+      select: {
+        id: true,
+        employeeId: true,
+        status: true,
+        exitInterview: { select: { id: true, submittedAt: true, completedAt: true } },
+      },
+    });
+    if (!current) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    assertNotSelf(current.employeeId, actor.employeeId);
+    if (!current.exitInterview?.submittedAt) {
+      throw new OffboardingActionError(
+        "Karyawan belum mengirim formulir exit interview. Gunakan 'Lewati dengan alasan' jika tidak dapat diisi.",
+      );
+    }
+    if (current.exitInterview.completedAt) {
+      throw new OffboardingActionError("Exit interview sudah diselesaikan sebelumnya.");
+    }
+
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.exitInterview.update({
+        where: { caseId: current.id },
+        data: {
+          completedAt: now,
+          ...(parsed.interviewerNote !== undefined ? { interviewerNote: parsed.interviewerNote } : {}),
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: current.id,
+          actorId: actor.userId,
+          action: "INTERVIEW_COMPLETED",
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: "Exit interview diselesaikan oleh HR dan jawaban dikunci.",
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.userEmail,
+          app: "hris",
+          action: "UPDATE",
+          entityType: "ExitInterview",
+          entityId: current.exitInterview!.id,
+          after: { completedAt: now.toISOString() },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    revalidateOffboardingPaths(current.id);
+    return {
+      success: true as const,
+      message: "Exit interview berhasil diselesaikan dan jawaban kini terkunci.",
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal menyelesaikan exit interview."),
+    };
+  }
+}
+
+/**
+ * 22. Konfirmasi item fasilitas tanggung jawab HR (non-aset).
+ */
+export async function confirmClearanceAction(input: ClearanceActionInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.manage:all");
+
+    const validated = clearanceActionSchema.parse(input);
+    const item = await prisma.clearanceItem.findUnique({
+      where: { id: validated.itemId },
+      select: {
+        id: true,
+        caseId: true,
+        source: true,
+        responsible: true,
+        title: true,
+        status: true,
+        case: { select: { id: true, employeeId: true, status: true } },
+      },
+    });
+    if (!item) {
+      throw new OffboardingActionError("Item fasilitas tidak ditemukan.");
+    }
+
+    assertNotSelf(item.case.employeeId, actor.employeeId);
+    if (item.source === "ASSET") {
+      throw new OffboardingActionError(
+        "Pengembalian aset fisik wajib menggunakan tombol konfirmasi pengembalian aset.",
+      );
+    }
+    if (item.responsible === "IT") {
+      throw new OffboardingActionError(
+        "Item ini merupakan tanggung jawab Admin IT. Gunakan 'Tandai tidak berlaku' dengan alasan bila tidak relevan.",
+      );
+    }
+
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.clearanceItem.update({
+        where: { id: item.id },
+        data: {
+          status: validated.status,
+          doneById: validated.status === "PENDING" ? null : actor.userId,
+          doneAt: validated.status === "PENDING" ? null : now,
+          note: validated.note ?? null,
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: item.caseId,
+          actorId: actor.userId,
+          action: "CLEARANCE_UPDATED",
+          fromStatus: item.case.status,
+          toStatus: item.case.status,
+          note: `Item fasilitas "${item.title}" diubah menjadi ${validated.status}.`,
+        },
+      });
+    });
+
+    revalidateOffboardingPaths(item.caseId);
+    return {
+      success: true as const,
+      message: "Status item fasilitas berhasil diperbarui.",
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal memperbarui item fasilitas."),
+    };
+  }
+}
+
+/**
+ * 23. Konfirmasi pengembalian aset fisik oleh HR (Opsi B: wajib izin sysmgmt.asset.return:all).
+ * Memakai fungsi bersama `returnAssetAssignment` dari `@pspk/db` secara idempoten.
+ */
+export async function returnAssetClearanceAction(input: ReturnAssetClearanceInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "sysmgmt.asset.return:all");
+
+    const validated = returnAssetClearanceSchema.parse(input);
+    const item = await prisma.clearanceItem.findUnique({
+      where: { id: validated.itemId },
+      select: {
+        id: true,
+        caseId: true,
+        source: true,
+        refId: true,
+        title: true,
+        status: true,
+        case: { select: { id: true, employeeId: true, status: true } },
+      },
+    });
+    if (!item) {
+      throw new OffboardingActionError("Item aset offboarding tidak ditemukan.");
+    }
+
+    assertNotSelf(item.case.employeeId, actor.employeeId);
+    if (item.source !== "ASSET") {
+      throw new OffboardingActionError("Item ini bukan item pengembalian aset fisik.");
+    }
+
+    const now = new Date();
+    let alreadyReturned = false;
+
+    await prisma.$transaction(async (tx) => {
+      if (item.refId) {
+        const assetResult = await returnAssetAssignment(tx, {
+          assignmentId: item.refId,
+          conditionIn: validated.conditionIn,
+          nextStatus: validated.nextStatus,
+          notes: validated.note ?? "Dikembalikan melalui proses offboarding HRIS",
+          returnedAt: now,
+        });
+        alreadyReturned = assetResult.alreadyReturned;
+      }
+
+      const finalNote = alreadyReturned
+        ? `Aset sudah tercatat dikembalikan sebelumnya di System Management.${validated.note ? ` ${validated.note}` : ""}`
+        : `Kondisi: ${validated.conditionIn} (Status: ${validated.nextStatus})${validated.note ? ` | ${validated.note}` : ""}`;
+
+      await tx.clearanceItem.update({
+        where: { id: item.id },
+        data: {
+          status: "DONE",
+          doneById: actor.userId,
+          doneAt: now,
+          note: finalNote,
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: item.caseId,
+          actorId: actor.userId,
+          action: "ASSET_RETURNED",
+          fromStatus: item.case.status,
+          toStatus: item.case.status,
+          note: `Pengembalian aset "${item.title}" dikonfirmasi HR.`,
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.userEmail,
+          app: "hris",
+          action: "CHECKIN",
+          entityType: "AssetAssignment",
+          entityId: item.refId ?? item.id,
+          after: {
+            clearanceItemId: item.id,
+            caseId: item.caseId,
+            alreadyReturned,
+            conditionIn: validated.conditionIn,
+            nextStatus: validated.nextStatus,
+          },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    revalidateOffboardingPaths(item.caseId);
+    return {
+      success: true as const,
+      message: alreadyReturned
+        ? "Aset sudah tercatat dikembalikan sebelumnya; item checklist ditandai selesai."
+        : "Pengembalian aset berhasil dicatat dan status inventaris telah diperbarui.",
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal mengonfirmasi pengembalian aset."),
+    };
+  }
+}
+
+/**
+ * 24. Menambahkan item fasilitas manual (termasuk lisensi perangkat lunak) dengan penanggung jawab HR atau IT.
+ */
+export async function addManualClearanceItemAction(input: AddManualClearanceItemInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.manage:all");
+
+    const validated = addManualClearanceItemSchema.parse(input);
+    const current = await prisma.offboardingCase.findUnique({
+      where: { id: validated.caseId },
+      select: { id: true, employeeId: true, status: true },
+    });
+    if (!current) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    assertNotSelf(current.employeeId, actor.employeeId);
+    if (
+      current.status === "COMPLETED" ||
+      current.status === "REJECTED" ||
+      current.status === "CANCELLED"
+    ) {
+      throw new OffboardingActionError("Tidak dapat menambah item pada kasus yang sudah berakhir.");
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const item = await tx.clearanceItem.create({
+        data: {
+          caseId: current.id,
+          source: "MANUAL",
+          responsible: validated.responsible,
+          title: validated.title,
+          detail: validated.detail ?? null,
+          status: "PENDING",
+        },
+        select: { id: true },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: current.id,
+          actorId: actor.userId,
+          action: "CLEARANCE_ADDED",
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: `Item manual "${validated.title}" (${validated.responsible}) ditambahkan oleh HR.`,
+        },
+      });
+
+      return item;
+    });
+
+    if (validated.responsible === "IT") {
+      await safeNotify(() =>
+        notifyOffboarding("IT_ITEMS_CREATED", current.id, {
+          itItemTitles: [validated.title],
+        }),
+      );
+    }
+
+    revalidateOffboardingPaths(current.id);
+    return {
+      success: true as const,
+      message: "Item fasilitas manual berhasil ditambahkan.",
+      data: { id: created.id },
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal menambahkan item fasilitas manual."),
+    };
+  }
+}
+
+/**
+ * 25. Konfirmasi item kredensial & akun kantor oleh Admin IT (`hris.offboarding.clearance_it:all`).
+ */
+export async function itConfirmClearanceAction(input: ItConfirmClearanceInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.clearance_it:all");
+
+    const validated = itConfirmClearanceSchema.parse(input);
+    const item = await prisma.clearanceItem.findUnique({
+      where: { id: validated.itemId },
+      select: {
+        id: true,
+        caseId: true,
+        source: true,
+        responsible: true,
+        title: true,
+        status: true,
+        case: { select: { id: true, employeeId: true, status: true } },
+      },
+    });
+    if (!item) {
+      throw new OffboardingActionError("Item tugas IT tidak ditemukan.");
+    }
+
+    assertNotSelf(item.case.employeeId, actor.employeeId);
+    if (item.responsible !== "IT") {
+      throw new OffboardingActionError("Item ini bukan tanggung jawab IT.");
+    }
+
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.clearanceItem.update({
+        where: { id: item.id },
+        data: {
+          status: "DONE",
+          doneById: actor.userId,
+          doneAt: now,
+          note: validated.note ?? "Dikonfirmasi selesai oleh Admin IT.",
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: item.caseId,
+          actorId: actor.userId,
+          action: "IT_CLEARANCE_CONFIRMED",
+          fromStatus: item.case.status,
+          toStatus: item.case.status,
+          note: `Item IT "${item.title}" dikonfirmasi selesai oleh Admin IT.`,
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.userEmail,
+          app: "hris",
+          action: "UPDATE",
+          entityType: "ClearanceItem",
+          entityId: item.id,
+          before: { status: item.status },
+          after: { status: "DONE", responsible: "IT" },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    revalidateOffboardingPaths(item.caseId);
+    return {
+      success: true as const,
+      message: `Item "${item.title}" berhasil dikonfirmasi selesai.`,
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal mengonfirmasi item tugas IT."),
+    };
+  }
+}
+
+/**
+ * 26. Mengambil daftar item tugas IT untuk halaman `/offboarding/tugas-it`.
+ */
+export async function getItClearanceTasksAction() {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.clearance_it:all");
+
+    const tasks = await getItClearanceTasks();
+    return {
+      success: true as const,
+      message: "Daftar tugas IT berhasil dimuat.",
+      data: tasks,
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal memuat daftar tugas IT."),
+    };
+  }
+}
+
+/**
+ * 27. Tombol "Lewati dengan alasan" oleh HR untuk serah terima, umpan balik, atau exit interview.
+ */
+export async function skipRequirementAction(input: SkipRequirementInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.manage:all");
+
+    const validated = skipRequirementSchema.parse(input);
+    const current = await prisma.offboardingCase.findUnique({
+      where: { id: validated.caseId },
+      select: { id: true, employeeId: true, status: true },
+    });
+    if (!current) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    assertNotSelf(current.employeeId, actor.employeeId);
+    if (
+      current.status === "COMPLETED" ||
+      current.status === "REJECTED" ||
+      current.status === "CANCELLED"
+    ) {
+      throw new OffboardingActionError("Syarat tidak dapat diubah pada kasus yang sudah berakhir.");
+    }
+
+    const now = new Date();
+    const updateData =
+      validated.requirement === "HANDOVER"
+        ? {
+            handoverSkippedReason: validated.reason,
+            handoverSkippedById: actor.userId,
+            handoverSkippedAt: now,
+          }
+        : validated.requirement === "FEEDBACK"
+          ? {
+              feedbackSkippedReason: validated.reason,
+              feedbackSkippedById: actor.userId,
+              feedbackSkippedAt: now,
+            }
+          : {
+              interviewSkippedReason: validated.reason,
+              interviewSkippedById: actor.userId,
+              interviewSkippedAt: now,
+            };
+
+    const labelMap = {
+      HANDOVER: "Serah terima",
+      FEEDBACK: "Umpan balik",
+      INTERVIEW: "Exit interview",
+    } as const;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.offboardingCase.update({
+        where: { id: current.id },
+        data: updateData,
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: current.id,
+          actorId: actor.userId,
+          action: `SKIP_${validated.requirement}`,
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: `${labelMap[validated.requirement]} — Dilewati oleh HR: ${validated.reason}`,
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.userEmail,
+          app: "hris",
+          action: "UPDATE",
+          entityType: "OffboardingCase",
+          entityId: current.id,
+          after: { skippedRequirement: validated.requirement, reason: validated.reason },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    revalidateOffboardingPaths(current.id);
+    return {
+      success: true as const,
+      message: `${labelMap[validated.requirement]} berhasil ditandai dilewati oleh HR.`,
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal melewati syarat offboarding."),
+    };
+  }
+}
+
+/**
+ * 28. Menandai item fasilitas (termasuk item IT saat IT tidak tersedia) sebagai NOT_APPLICABLE oleh HR dengan alasan wajib.
+ */
+export async function markClearanceNotApplicableAction(input: MarkClearanceNotApplicableInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.manage:all");
+
+    const validated = markClearanceNotApplicableSchema.parse(input);
+    const item = await prisma.clearanceItem.findUnique({
+      where: { id: validated.itemId },
+      select: {
+        id: true,
+        caseId: true,
+        title: true,
+        responsible: true,
+        status: true,
+        case: { select: { id: true, employeeId: true, status: true } },
+      },
+    });
+    if (!item) {
+      throw new OffboardingActionError("Item fasilitas tidak ditemukan.");
+    }
+
+    assertNotSelf(item.case.employeeId, actor.employeeId);
+    const now = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      await tx.clearanceItem.update({
+        where: { id: item.id },
+        data: {
+          status: "NOT_APPLICABLE",
+          doneById: actor.userId,
+          doneAt: now,
+          note: `Dinyatakan tidak berlaku oleh HR: ${validated.reason}`,
+        },
+      });
+
+      await tx.offboardingEvent.create({
+        data: {
+          caseId: item.caseId,
+          actorId: actor.userId,
+          action: "CLEARANCE_NOT_APPLICABLE",
+          fromStatus: item.case.status,
+          toStatus: item.case.status,
+          note: `Item "${item.title}" (${item.responsible}) ditandai tidak berlaku oleh HR: ${validated.reason}`,
+        },
+      });
+
+      await writeAudit(
+        {
+          actorUserId: actor.userId,
+          actorEmail: actor.userEmail,
+          app: "hris",
+          action: "UPDATE",
+          entityType: "ClearanceItem",
+          entityId: item.id,
+          before: { status: item.status },
+          after: { status: "NOT_APPLICABLE", reason: validated.reason },
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    revalidateOffboardingPaths(item.caseId);
+    return {
+      success: true as const,
+      message: `Item "${item.title}" ditandai tidak berlaku.`,
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal menandai item fasilitas sebagai tidak berlaku."),
     };
   }
 }

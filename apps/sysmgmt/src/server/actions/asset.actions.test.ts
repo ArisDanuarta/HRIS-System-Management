@@ -500,6 +500,35 @@ describe("asset.actions.ts", () => {
         mockTx,
       );
     });
+
+    it("menolak admin_hr yang hanya memiliki sysmgmt.asset.return:all untuk mengedit atau menghapus aset", async () => {
+      const prevRoles = mockAuthCtx.roles;
+      const prevPerms = mockAuthCtx.permissions;
+      mockAuthCtx.roles = ["admin_hr"];
+      mockAuthCtx.permissions = new Set(["sysmgmt.asset.read:all", "sysmgmt.asset.return:all"]);
+
+      try {
+        const updateRes = await updateAssetAction({
+          id: "44444444-4444-4444-4444-444444444444",
+          assetTag: "PSPK-IT-2026-0001",
+          name: "Laptop Uji",
+          category: "IT",
+          type: "Laptop",
+          status: "IN_STOCK",
+        });
+        expect(updateRes.ok).toBe(false);
+        expect(updateRes.error).toMatch(/sysmgmt\.asset\.write:all/i);
+
+        const deleteRes = await deleteAssetAction({
+          id: "44444444-4444-4444-4444-444444444444",
+        });
+        expect(deleteRes.ok).toBe(false);
+        expect(deleteRes.error).toMatch(/sysmgmt\.asset\.write:all/i);
+      } finally {
+        mockAuthCtx.roles = prevRoles;
+        mockAuthCtx.permissions = prevPerms;
+      }
+    });
   });
 
   describe("getNextAssetTagAction", () => {
