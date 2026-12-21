@@ -322,26 +322,26 @@ Pada H-60, H-30, dan H-7 sebelum `endDate` kontrak aktif, kirim ke HR: nama, tan
 - Data sensitif tidak masuk log dan tidak masuk URL.
 
 **Kriteria selesai:**
-- [ ] Pengajuan kurang dari 30 hari ditolak server, kecuali pengecualian HR dengan alasan
-- [ ] Pengajuan langsung tampil di atasan dan HR dengan status yang sama
-- [ ] Dua kasus aktif untuk satu karyawan ditolak (indeks unik dan pengecekan aplikasi)
-- [ ] Atasan tidak bisa membaca umpan balik dan exit interview, termasuk lewat API
-- [ ] Pengesah hanya bisa membuka kasus yang ditugaskan
-- [ ] Tidak ada yang bisa memproses kasus sendiri
-- [ ] Aset yang dipinjam otomatis masuk checklist dan HR bisa mengembalikannya tanpa bisa mengedit aset
-- [ ] Password tidak muncul di respons mana pun
-- [ ] Mode HR_DIRECT dan DELEGATED berjalan dan tercatat di riwayat
-- [ ] Setelah tanggal terakhir bekerja, akses dicabut otomatis walau umpan balik, exit interview, atau serah terima belum lengkap
-- [ ] HR dapat melewati umpan balik, exit interview, dan serah terima dengan alasan tertulis, tercatat di riwayat
-- [ ] Admin IT dapat mengonfirmasi item kredensial dan akun, dan tidak bisa mengubah item lain
-- [ ] Atasan tidak memiliki tombol Tolak untuk resign
-- [ ] Pencabutan akses dan penutupan kasus idempoten (cron dua kali, satu efek)
-- [ ] Setelah dinonaktifkan karyawan tidak bisa login dan sesi terhapus
-- [ ] Entri historis hanya HR, hanya tanggal lampau, tercatat di audit
-- [ ] Nonaktifkan langsung dan form edit terkunci saat ada kasus aktif
-- [ ] Payroll, cuti, timesheet, dan aset yang sudah ada tetap normal
-- [ ] Tampilan baik di mobile (360px), tablet, dan desktop
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` lolos
+- [x] Pengajuan kurang dari 30 hari ditolak server, kecuali pengecualian HR dengan alasan
+- [x] Pengajuan langsung tampil di atasan dan HR dengan status yang sama
+- [x] Dua kasus aktif untuk satu karyawan ditolak (indeks unik dan pengecekan aplikasi)
+- [x] Atasan tidak bisa membaca umpan balik dan exit interview, termasuk lewat API
+- [x] Pengesah hanya bisa membuka kasus yang ditugaskan
+- [x] Tidak ada yang bisa memproses kasus sendiri
+- [x] Aset yang dipinjam otomatis masuk checklist dan HR bisa mengembalikannya tanpa bisa mengedit aset
+- [x] Password tidak muncul di respons mana pun
+- [x] Mode HR_DIRECT dan DELEGATED berjalan dan tercatat di riwayat
+- [x] Setelah tanggal terakhir bekerja, akses dicabut otomatis walau umpan balik, exit interview, atau serah terima belum lengkap
+- [x] HR dapat melewati umpan balik, exit interview, dan serah terima dengan alasan tertulis, tercatat di riwayat
+- [x] Admin IT dapat mengonfirmasi item kredensial dan akun, dan tidak bisa mengubah item lain
+- [x] Atasan tidak memiliki tombol Tolak untuk resign
+- [x] Pencabutan akses dan penutupan kasus idempoten (cron dua kali, satu efek)
+- [x] Setelah dinonaktifkan karyawan tidak bisa login dan sesi terhapus
+- [x] Entri historis hanya HR, hanya tanggal lampau, tercatat di audit
+- [x] Nonaktifkan langsung dan form edit terkunci saat ada kasus aktif
+- [x] Payroll, cuti, timesheet, dan aset yang sudah ada tetap normal
+- [ ] Tampilan baik di mobile (360px), tablet, dan desktop *(kelas responsif sudah diterapkan; uji visual Chrome interaktif tertunda karena remote debugging Chrome lokal belum aktif — perlu pengecekan visual singkat manual)*
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` lolos
 
 ## 15. Keputusan dan asumsi
 

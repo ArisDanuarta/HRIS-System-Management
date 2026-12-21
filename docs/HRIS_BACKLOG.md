@@ -298,6 +298,22 @@
     - Publikasi slip gaji $\to$ notifikasi ke seluruh penerima slip.
     - Pembukaan periode kinerja & finalisasi review $\to$ notifikasi ke pegawai.
 
+### 7.3 Modul Offboarding Karyawan (`/resign-saya`, `/persetujuan-offboarding`, `/offboarding`, `/offboarding/tugas-it`)
+
+- **Aktor:** Karyawan (pengajuan & pengisian), Atasan & Pengesah Akhir (konfirmasi/keberatan, verifikasi serah terima, pengesahan), Admin HR (pengelolaan penuh, pengembalian aset Opsi B, lewati syarat beralasan, cetak PDF), Admin IT (konfirmasi pencabutan kredensial & akun).
+- **Versi 1 (Telah Dibangun & Terverifikasi):**
+  - [x] Pengajuan resign mandiri dengan aturan 30 hari (dan pengecualian HR beralasan tertulis), draf otomatis, unggah surat resign maks 5 MB (validasi magic bytes), dan pratinjau watermark CSS.
+  - [x] Persetujuan atasan (Konfirmasi / Catat keberatan tanpa tombol Tolak), verifikasi serah terima, dan tugas pengesahan akhir dinamis (`DELEGATED` / `HR_DIRECT`).
+  - [x] Checklist fasilitas otomatis (aset via Opsi B, kredensial PIC, akun kerja), halaman khusus Tugas IT (`/offboarding/tugas-it`), umpan balik & exit interview rahasia HR, serta cetak PDF Exit Clearance & Exit Interview (`pdfkit`).
+  - [x] Cron harian idempoten (`/api/cron/offboarding-daily`) untuk pencabutan akses otomatis terpisah dari penutupan kasus, pengingat H-7/H-1, dan pengingat kontrak berakhir H-60/H-30/H-7.
+  - [x] Integrasi ke profil/daftar karyawan (label tipe kasus & kunci Nonaktifkan), Bagan Organisasi, Dashboard HR, Notifikasi kategori `OFFBOARDING`, dan badge Aset System Management.
+- **Fase Lanjutan (Ditunda — Backlog Pasca Go-Live):**
+  - [ ] Kalkulasi hak akhir otomatis (uang pisah, kompensasi PKWT, sisa cuti, potongan ikatan dinas) setelah aturan resmi HR & Keuangan PSPK ditetapkan.
+  - [ ] Generator Surat Keterangan Kerja / Paklaring PDF resmi dengan penomoran surat otomatis.
+  - [ ] Alur offboarding / resign massal (batch).
+  - [ ] Dasbor analitik & laporan agregasi alasan keluar (exit interview trends).
+  - [ ] Watermark tertanam pada file unduhan PDF/gambar (bila dibutuhkan kebijakan arsip digital di masa depan).
+
 ---
 
 ## 8. Backend Services, API & Keamanan yang Perlu Dibangun
@@ -357,3 +373,4 @@ apps/hris/src/
 | 17  | **Slip Gaji Mandiri Staf (PDF)**      | `/slip-gaji`                   | `hris.payslip.read:own`              |   **P3 (Fase 4)**    | ✅ Selesai |
 | 18  | **Evaluasi Kinerja & KPI (Admin HR)** | `/kinerja`                     | `hris.performance.read:own`          |   **P3 (Fase 4)**    | ✅ Selesai |
 | 19  | **Navigasi & Error (Layar P-C4)**     | `/forbidden`, 404, AppSwitcher | Semua Role                           |  **P1 (Fase 1/2)**   | ✅ Selesai |
+| 20  | **Offboarding Karyawan (v1)**         | `/resign-saya`, `/persetujuan-offboarding`, `/offboarding`, `/offboarding/tugas-it` | `hris.offboarding.request:own` / `manage:all` / `clearance_it:all` | **P2 (Pasca Fase 4)** | ✅ Selesai |

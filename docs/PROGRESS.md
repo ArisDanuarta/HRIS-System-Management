@@ -4,6 +4,24 @@ Dokumen ini diperbarui secara berkala pada setiap akhir fase/tugas.
 
 ---
 
+## [Fitur Offboarding Karyawan Lengkap (Task 0–14)] — 2026-12-21
+
+- **Status:** Selesai Diimplementasikan & Terverifikasi (unit/integrasi, live E2E lintas 5 peran + SysMgmt, `typecheck`, `lint`, `build`)
+- **Acuan:** [`docs/rancangan-offboarding-pspk-hris.md`](rancangan-offboarding-pspk-hris.md) (v1.3), [`docs/superpowers/plans/2026-12-18-offboarding-karyawan.md`](superpowers/plans/2026-12-18-offboarding-karyawan.md), [Keputusan Arsitektur #17](DECISIONS.md), dan [Laporan Audit & Uji](audit-offboarding.md)
+- **Ringkasan Implementasi:**
+  1. **RBAC Granular & Skema Database (`@pspk/rbac`, `@pspk/db`):** Menambahkan 4 permission (`hris.offboarding.request:own`, `hris.offboarding.manage:all`, `sysmgmt.asset.return:all`, `hris.offboarding.clearance_it:all`), 5 model baru (`OffboardingCase`, `HandoverItem`, `ClearanceItem`, `ExitInterview`, `OffboardingDocument`, `OffboardingEvent`), migrasi aditif `20261221080500_add_offboarding` dengan indeks unik parsial 1 kasus aktif per karyawan, serta helper transaksi bersama `returnAssetAssignment` (Opsi B).
+  2. **Mesin Penonaktifan Bersama & Layanan Domain (`apps/hris`):** Mengekstrak `applyEmployeeExit` (memperbarui status pegawai, `endDate`, kontrak aktif, `User.isActive = false`, menghapus sesi, dan mencatat audit), menambahkan penjaga kasus aktif pada `updateEmployee` dan `deleteEmployee` (serta aturan entri historis tanggal lampau oleh HR), aturan 30 hari + pengecualian HR beralasan, panel kesiapan & dampak, konflik kepentingan (dilarang memproses kasus sendiri), dan pemisahan query ketat per peran.
+  3. **Alur Kerja Penuh, Dokumen & PDF:** Mendukung pengajuan karyawan (`/resign-saya`), konfirmasi / catat keberatan atasan & pengesahan akhir dinamis (`/persetujuan-offboarding` — tampil dinamis termasuk bagi staf biasa yang ditunjuk sebagai pengesah), pengelolaan lengkap HR (`/offboarding`, mode `DELEGATED` & `HR_DIRECT`, tombol lewati syarat dengan alasan tertulis), halaman khusus Admin IT (`/offboarding/tugas-it`), unggah berkas maks 5 MB dengan validasi *magic bytes* (`/api/offboarding/documents` + `/api/documents/[...path]`), pratinjau watermark CSS, serta cetak PDF Exit Clearance dan Exit Interview berbasis `pdfkit`.
+  4. **Otomasi Cron Harian & Pengingat Kontrak:** Endpoint `POST /api/cron/offboarding-daily` (dijadwalkan `15 0 * * *` pukul 00:15 WIB di `docs/DEPLOYMENT_VPS_GUIDE.md`) yang secara idempoten mencabut akses otomatis setelah tanggal terakhir bekerja (terpisah dari penutupan kasus), menutup kasus `APPROVED` yang lengkap, mengirim pengingat H-7/H-1 untuk kasus tertunda, serta mengirim pengingat kontrak berakhir H-60/H-30/H-7 (berhenti otomatis bila kasus `CONTRACT_END` sudah dibuat).
+  5. **Integrasi Modul Lain:** Label status dari tipe kasus ("Kontrak Berakhir", "Pensiun", "Mengundurkan Diri") di daftar & profil karyawan, penguncian tombol Nonaktifkan saat ada kasus aktif, penyaringan `RESIGNED` & `TERMINATED` pada Bagan Organisasi, widget Dashboard HR (Kontrak akan berakhir & Kasus offboarding perlu tindakan), kategori notifikasi `OFFBOARDING`, serta badge "Terkait offboarding" di halaman Aset System Management.
+- **Yang Ditunda ke Fase Lanjutan (dicatat di `docs/HRIS_BACKLOG.md`):** Kalkulasi hak akhir/pesangon otomatis, generator Paklaring (Surat Keterangan Kerja) PDF, offboarding/resign massal, dasbor analitik alasan keluar, dan watermark tertanam pada file hasil unduhan.
+- **Cara Menjalankan & Operasional:**
+  - Migrasi & sinkronisasi RBAC: `pnpm --filter @pspk/db deploy:prod`
+  - Cron harian VPS (`crontab`): `15 0 * * * curl -sf -X POST -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3001/api/cron/offboarding-daily`
+  - **Gerbang Sebelum Dipakai Nyata:** Konfirmasi 3 keputusan bisnis terbuka di `docs/OPEN_QUESTIONS.md` (#14, #17, #19): distribusi slip gaji terakhir pasca-nonaktif, konfirmasi hukum "Catat keberatan" vs tolak resign, serta persetujuan pimpinan terkait mode `HR_DIRECT`.
+
+---
+
 ## [Fleksibilitas Email Pegawai (@pspk.id Opsional), Handover Akun, & Broadcast Email Proyek] — 2026-12-03
 
 - **Status:** Selesai Diimplementasikan & Terverifikasi Penuh (`typecheck` 9/9 lolos, `lint` 3/3 bersih, `test` 92/92 file 699/699 lulus, `build` 3/3 sukses)

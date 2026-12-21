@@ -127,3 +127,40 @@ Catatan: `writeAudit` menangkap error internal agar tidak menggagalkan transaksi
 ### 4.6 Sinkronisasi RBAC (`packages/db/src/sync-prod.ts` & `packages/db/prisma/seed.ts`)
 - `syncProductionData(prisma)` membaca `PERMISSIONS` dan `SYSTEM_ROLES` dari `@pspk/rbac`.
 - Penting untuk Task 1: `syncProductionData` menyertakan mekanisme perlindungan kustomisasi role lewat `AuditLog` (`PERMISSION_CHANGE`), namun tetap menautkan *permission* baru yang baru saja dibuat di database (`permissionsCreated`) ke role default di `SYSTEM_ROLES`. Jadi menambahkan 4 permission baru ke `PERMISSIONS` dan `SYSTEM_ROLES` otomatis aman saat `seed` maupun `sync:prod`.
+
+---
+
+## 5. Hasil Pengujian Alur Penuh & Verifikasi Lintas Peran (`Task 14`)
+
+Tanggal verifikasi: 21 Desember 2026
+
+### 5.1 Tes Integrasi Alur Penuh (`offboarding-flow.test.ts`)
+- Menguji alur lengkap secara otomatis pada lapisan layanan dan server action (`apps/hris/src/server/services/offboarding/offboarding-flow.test.ts`):
+  1. **Alur `DELEGATED` penuh:** karyawan mengajukan resign (aturan 30 hari) -> atasan konfirmasi -> HR setuju (checklist fasilitas terbentuk) -> serah terima terverifikasi -> aset dikembalikan oleh HR -> item kredensial & akun dikonfirmasi Admin IT -> umpan balik & exit interview selesai -> pengesah akhir menyetujui -> cron mencabut akses dan menutup kasus secara idempoten.
+  2. **Alur `HR_DIRECT`, tanpa atasan, keberatan atasan, lewati syarat dengan alasan, pencabutan akses terpisah, dan pembatalan:**
+     - Karyawan tanpa atasan langsung masuk `PENDING_HR`.
+     - Keberatan atasan dicatat (`MANAGER_OBJECTION`) dan kasus tetap berlanjut ke HR tanpa menahan pengajuan.
+     - Ketika tanggal terakhir bekerja lewat sementara syarat belum lengkap, cron tetap mencabut akses login (`exitAppliedAt` terisi, `User.isActive = false`, sesi dihapus) tanpa menutup kasus.
+     - HR melewati serah terima, umpan balik, dan exit interview dengan alasan tertulis, lalu mengesahkan lewat `HR_DIRECT`; cron berikutnya menutup kasus menjadi `COMPLETED` tanpa menjalankan `applyEmployeeExit` dua kali.
+     - Pembatalan kasus mencatat alasan dan membebaskan karyawan untuk pengajuan baru.
+
+### 5.2 Pengujian Live E2E Terhadap Dev Server & PostgreSQL Lokal (44/44 Asersi Lulus)
+Pengujian dijalankan langsung terhadap `http://localhost:3001` (HRIS), `http://localhost:3002` (System Management), dan PostgreSQL lokal menggunakan persona uji terisolasi (seluruh data uji dibersihkan kembali setelah selesai):
+- **Kontrol akses rute per peran (Better Auth):**
+  - Staf biasa: `/resign-saya` (`200`), ditolak (`-> /forbidden`) di `/persetujuan-offboarding`, `/offboarding`, dan `/offboarding/tugas-it`.
+  - Atasan (`manager`): `/persetujuan-offboarding` (`200`), ditolak di `/offboarding`.
+  - Admin HR: `/offboarding` (`200`) & `/dashboard` (`200`, widget Kontrak akan berakhir tampil), ditolak di `/offboarding/tugas-it`.
+  - Admin IT: `/offboarding/tugas-it` (`200`), ditolak di `/offboarding`.
+  - Calon pengesah (staf biasa): sebelum ditunjuk ditolak di `/persetujuan-offboarding` (`-> /forbidden`); setelah ditunjuk menjadi `finalApproverId` langsung dapat membuka `/persetujuan-offboarding` dan detail kasus (`200`).
+- **Dokumen & keamanan berkas:** unggah PDF valid via `POST /api/offboarding/documents` (`201`), unggah `.pdf` palsu ditolak validasi *magic bytes* (`400`); akses `/api/documents/offboarding/...` diizinkan untuk pemilik, atasan, dan HR (`200`), ditolak untuk staf lain dan Admin IT (`403`).
+- **Kerahasiaan data lintas peran:**
+  - Halaman detail atasan menampilkan aksi Konfirmasi & Catat keberatan (tanpa tombol Tolak), tanpa Umpan Balik maupun Exit Interview.
+  - Halaman Pengesah Akhir menampilkan Umpan Balik tanpa membocorkan Exit Interview dan catatan pewawancara HR.
+  - Halaman Tugas IT hanya menampilkan item kredensial & akun tanpa `passwordEnc` maupun data rahasia kasus.
+  - PDF Exit Interview hanya bisa diunduh Admin HR (`200`, header `%PDF-`), ditolak untuk atasan & pengesah (`403`). PDF Exit Clearance diizinkan untuk atasan (`200`) dan ditolak untuk Admin IT (`403`).
+- **Integrasi lintas modul:** profil karyawan menampilkan badge "Offboarding Berjalan" (tombol Nonaktifkan terkunci), halaman Aset System Management (`:3002/aset`) menampilkan badge "Terkait offboarding", dan Bagan Organisasi (`/karyawan/struktur`) tidak menampilkan pegawai `RESIGNED` maupun `TERMINATED`.
+- **Cron harian live (`/api/cron/offboarding-daily`):** token salah ditolak (`401`), token benar mencabut akses & menutup kasus `APPROVED` (`200`), tetap mencabut akses kasus `CONTRACT_END` belum lengkap tanpa menutup kasusnya, bersifat idempoten saat dijalankan ulang, `User.isActive = false`, sesi aktif `0`, cookie sesi lama diarahkan ke `/login`, dan label profil `CONTRACT_END` tampil sebagai "Kontrak Berakhir".
+
+### 5.3 Catatan Pengujian Visual Browser (360px & 1366px)
+- Inspeksi visual interaktif melalui otomasi Google Chrome lokal belum dapat dijalankan karena fitur remote debugging Chrome (`DevToolsActivePort`) sedang tidak aktif di perangkat saat pengujian.
+- Seluruh komponen telah dirancang mengikuti tata letak responsif (tabel berubah menjadi kartu pada layar kecil, target sentuh minimal 44px, serta pratinjau watermark CSS non-blocking). Disarankan melakukan inspeksi visual singkat di browser pada viewport 360px, 768px, dan 1366px sebelum fitur digunakan nyata.

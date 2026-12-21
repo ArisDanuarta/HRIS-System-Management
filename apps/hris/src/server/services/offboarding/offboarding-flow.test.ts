@@ -125,42 +125,49 @@ interface ActorProfile {
   permissions: Set<string>;
 }
 
-const state = vi.hoisted(() => ({
-  seq: 0,
-  actor: null as ActorProfile | null,
-  users: new Map<string, MemUser>(),
-  sessions: new Set<string>(),
-  employees: new Map<string, MemEmployee>(),
-  cases: new Map<string, MemCase>(),
-  handovers: new Map<string, MemHandover>(),
-  clearances: new Map<string, MemClearance>(),
-  interviews: new Map<string, MemInterview>(),
-  events: [] as Array<{ caseId: string; action: string; fromStatus?: string | null; toStatus?: string | null; note?: string | null }>,
-  audits: [] as Array<{ action: string; entityType: string; entityId?: string | null }>,
-  notifications: [] as Array<{ userId: string; title: string; category: string }>,
-  assets: new Map<string, { id: string; assetTag: string; name: string; serialNumber: string | null; status: string }>(),
-  assignments: new Map<string, { id: string; assetId: string; employeeId: string; returnedAt: Date | null; conditionIn: string | null; notes: string | null }>(),
-  credentials: new Map<string, { id: string; title: string; picEmployeeId: string; isActive: boolean }>(),
-}));
+const { state, memPrisma } = vi.hoisted(() => {
+  const st = {
+    seq: 0,
+    actor: null as ActorProfile | null,
+    users: new Map<string, MemUser>(),
+    sessions: new Set<string>(),
+    employees: new Map<string, MemEmployee>(),
+    cases: new Map<string, MemCase>(),
+    handovers: new Map<string, MemHandover>(),
+    clearances: new Map<string, MemClearance>(),
+    interviews: new Map<string, MemInterview>(),
+    events: [] as Array<{ caseId: string; action: string; fromStatus?: string | null; toStatus?: string | null; note?: string | null }>,
+    audits: [] as Array<{ action: string; entityType: string; entityId?: string | null }>,
+    notifications: [] as Array<{ userId: string; title: string; category: string }>,
+    assets: new Map<string, { id: string; assetTag: string; name: string; serialNumber: string | null; status: string }>(),
+    assignments: new Map<string, { id: string; assetId: string; employeeId: string; returnedAt: Date | null; conditionIn: string | null; notes: string | null }>(),
+    credentials: new Map<string, { id: string; title: string; picEmployeeId: string; isActive: boolean }>(),
+  };
 
-function nextId(prefix: string): string {
-  state.seq += 1;
-  return `${prefix}-${state.seq}`;
-}
+  function nextIdLocal(prefix: string): string {
+    st.seq += 1;
+    return `${prefix}-${st.seq}`;
+  }
 
-function makeTx() {
   const tx = {
     employee: {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
-        const emp = state.employees.get(where.id);
+        const emp = st.employees.get(where.id);
         if (!emp) return null;
+        const mgr = emp.managerId ? st.employees.get(emp.managerId) ?? null : null;
         return {
           ...emp,
-          user: emp.userId ? state.users.get(emp.userId) ?? null : null,
+          user: emp.userId ? st.users.get(emp.userId) ?? null : null,
+          manager: mgr
+            ? {
+                ...mgr,
+                user: mgr.userId ? st.users.get(mgr.userId) ?? null : null,
+              }
+            : null,
         };
       }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MemEmployee> }) => {
-        const emp = state.employees.get(where.id);
+        const emp = st.employees.get(where.id);
         if (!emp) throw new Error("Employee not found");
         Object.assign(emp, data);
         return emp;
@@ -169,7 +176,7 @@ function makeTx() {
     },
     user: {
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MemUser> }) => {
-        const u = state.users.get(where.id);
+        const u = st.users.get(where.id);
         if (!u) throw new Error("User not found");
         Object.assign(u, data);
         return u;
@@ -177,7 +184,7 @@ function makeTx() {
     },
     session: {
       deleteMany: vi.fn(async ({ where }: { where: { userId: string } }) => {
-        state.sessions.delete(where.userId);
+        st.sessions.delete(where.userId);
         return { count: 1 };
       }),
     },
@@ -199,23 +206,23 @@ function makeTx() {
     },
     assetAssignment: {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
-        const a = state.assignments.get(where.id);
+        const a = st.assignments.get(where.id);
         if (!a) return null;
-        const asset = state.assets.get(a.assetId)!;
-        const emp = state.employees.get(a.employeeId)!;
+        const asset = st.assets.get(a.assetId)!;
+        const emp = st.employees.get(a.employeeId)!;
         return { ...a, asset, employee: { fullName: emp.fullName } };
       }),
       findMany: vi.fn(async ({ where }: { where?: { employeeId?: string; returnedAt?: null } }) => {
-        return Array.from(state.assignments.values())
+        return Array.from(st.assignments.values())
           .filter(
             (a) =>
               (!where?.employeeId || a.employeeId === where.employeeId) &&
               (where?.returnedAt !== null || a.returnedAt === null),
           )
-          .map((a) => ({ ...a, asset: state.assets.get(a.assetId)! }));
+          .map((a) => ({ ...a, asset: st.assets.get(a.assetId)! }));
       }),
       updateMany: vi.fn(async ({ where, data }: { where: { id: string; returnedAt?: null }; data: Partial<{ returnedAt: Date | null; conditionIn: string | null; notes: string | null }> }) => {
-        const a = state.assignments.get(where.id);
+        const a = st.assignments.get(where.id);
         if (!a) return { count: 0 };
         if (where.returnedAt === null && a.returnedAt !== null) return { count: 0 };
         Object.assign(a, data);
@@ -224,7 +231,7 @@ function makeTx() {
     },
     asset: {
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: { status: string } }) => {
-        const asset = state.assets.get(where.id);
+        const asset = st.assets.get(where.id);
         if (!asset) throw new Error("Asset not found");
         asset.status = data.status;
         return asset;
@@ -232,7 +239,7 @@ function makeTx() {
     },
     credential: {
       findMany: vi.fn(async ({ where }: { where?: { picEmployeeId?: string; isActive?: boolean } }) => {
-        return Array.from(state.credentials.values()).filter(
+        return Array.from(st.credentials.values()).filter(
           (c) =>
             (!where?.picEmployeeId || c.picEmployeeId === where.picEmployeeId) &&
             (where?.isActive === undefined || c.isActive === where.isActive),
@@ -242,7 +249,7 @@ function makeTx() {
     offboardingCase: {
       findFirst: vi.fn(async ({ where }: { where?: { employeeId?: string; status?: { in?: string[] } } }) => {
         return (
-          Array.from(state.cases.values()).find(
+          Array.from(st.cases.values()).find(
             (c) =>
               (!where?.employeeId || c.employeeId === where.employeeId) &&
               (!where?.status?.in || where.status.in.includes(c.status)),
@@ -250,25 +257,25 @@ function makeTx() {
         );
       }),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
-        const c = state.cases.get(where.id);
+        const c = st.cases.get(where.id);
         if (!c) return null;
         return {
           ...c,
-          employee: state.employees.get(c.employeeId)!,
-          approverManager: c.approverManagerId ? state.employees.get(c.approverManagerId) ?? null : null,
-          finalApprover: c.finalApproverId ? state.employees.get(c.finalApproverId) ?? null : null,
-          handoverItems: Array.from(state.handovers.values()).filter((h) => h.caseId === c.id),
-          clearanceItems: Array.from(state.clearances.values()).filter((cl) => cl.caseId === c.id),
-          exitInterview: Array.from(state.interviews.values()).find((iv) => iv.caseId === c.id) ?? null,
+          employee: st.employees.get(c.employeeId)!,
+          approverManager: c.approverManagerId ? st.employees.get(c.approverManagerId) ?? null : null,
+          finalApprover: c.finalApproverId ? st.employees.get(c.finalApproverId) ?? null : null,
+          handoverItems: Array.from(st.handovers.values()).filter((h) => h.caseId === c.id),
+          clearanceItems: Array.from(st.clearances.values()).filter((cl) => cl.caseId === c.id),
+          exitInterview: Array.from(st.interviews.values()).find((iv) => iv.caseId === c.id) ?? null,
         };
       }),
       findMany: vi.fn(async ({ where }: { where?: Record<string, unknown> }) => {
-        return Array.from(state.cases.values())
+        return Array.from(st.cases.values())
           .filter((c) => {
             if (!where) return true;
-            const st = where.status as { in?: string[] } | string | undefined;
-            if (typeof st === "string" && c.status !== st) return false;
-            if (st && typeof st === "object" && st.in && !st.in.includes(c.status)) return false;
+            const stFilter = where.status as { in?: string[] } | string | undefined;
+            if (typeof stFilter === "string" && c.status !== stFilter) return false;
+            if (stFilter && typeof stFilter === "object" && stFilter.in && !stFilter.in.includes(c.status)) return false;
             if ("exitAppliedAt" in where) {
               const ea = where.exitAppliedAt as null | { not?: null };
               if (ea === null && c.exitAppliedAt !== null) return false;
@@ -280,7 +287,7 @@ function makeTx() {
               if (rld.lte && !(c.requestedLastDate <= rld.lte)) return false;
             }
             if ("clearanceItems" in where) {
-              const items = Array.from(state.clearances.values()).filter((cl) => cl.caseId === c.id);
+              const items = Array.from(st.clearances.values()).filter((cl) => cl.caseId === c.id);
               const hasItPending = items.some((cl) => cl.responsible === "IT" && cl.status === "PENDING");
               if (!hasItPending) return false;
             }
@@ -288,13 +295,13 @@ function makeTx() {
           })
           .map((c) => ({
             ...c,
-            employee: state.employees.get(c.employeeId)!,
+            employee: st.employees.get(c.employeeId)!,
           }));
       }),
       create: vi.fn(async ({ data }: { data: Partial<MemCase> }) => {
         const now = new Date();
         const row: MemCase = {
-          id: nextId("case"),
+          id: nextIdLocal("case"),
           employeeId: data.employeeId!,
           type: data.type ?? "RESIGNATION",
           template: data.template ?? "EMPLOYEE",
@@ -338,22 +345,22 @@ function makeTx() {
           createdAt: now,
           updatedAt: now,
         };
-        state.cases.set(row.id, row);
+        st.cases.set(row.id, row);
         return row;
       }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MemCase> }) => {
-        const c = state.cases.get(where.id);
+        const c = st.cases.get(where.id);
         if (!c) throw new Error("Case not found");
         Object.assign(c, data, { updatedAt: new Date() });
         return c;
       }),
       updateMany: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Partial<MemCase> }) => {
         let count = 0;
-        for (const c of state.cases.values()) {
+        for (const c of st.cases.values()) {
           if (where.id && c.id !== where.id) continue;
-          const st = where.status as string | { in?: string[] } | undefined;
-          if (typeof st === "string" && c.status !== st) continue;
-          if (st && typeof st === "object" && st.in && !st.in.includes(c.status)) continue;
+          const stFilter = where.status as string | { in?: string[] } | undefined;
+          if (typeof stFilter === "string" && c.status !== stFilter) continue;
+          if (stFilter && typeof stFilter === "object" && stFilter.in && !stFilter.in.includes(c.status)) continue;
           if ("exitAppliedAt" in where) {
             const ea = where.exitAppliedAt as null | { not?: null };
             if (ea === null && c.exitAppliedAt !== null) continue;
@@ -367,13 +374,13 @@ function makeTx() {
     },
     handoverItem: {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
-        const h = state.handovers.get(where.id);
+        const h = st.handovers.get(where.id);
         if (!h) return null;
-        return { ...h, case: state.cases.get(h.caseId)! };
+        return { ...h, case: st.cases.get(h.caseId)! };
       }),
       create: vi.fn(async ({ data }: { data: Partial<MemHandover> }) => {
         const item: MemHandover = {
-          id: nextId("ho"),
+          id: nextIdLocal("ho"),
           caseId: data.caseId!,
           subject: data.subject!,
           projectLeader: data.projectLeader ?? null,
@@ -388,17 +395,17 @@ function makeTx() {
           verifiedAt: null,
           sortOrder: data.sortOrder ?? 0,
         };
-        state.handovers.set(item.id, item);
+        st.handovers.set(item.id, item);
         return item;
       }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MemHandover> }) => {
-        const item = state.handovers.get(where.id)!;
+        const item = st.handovers.get(where.id)!;
         Object.assign(item, data);
         return item;
       }),
       updateMany: vi.fn(async ({ where, data }: { where: { caseId?: string; status?: { in?: string[] } }; data: Partial<MemHandover> }) => {
         let count = 0;
-        for (const h of state.handovers.values()) {
+        for (const h of st.handovers.values()) {
           if (where.caseId && h.caseId !== where.caseId) continue;
           if (where.status?.in && !where.status.in.includes(h.status)) continue;
           Object.assign(h, data);
@@ -409,19 +416,19 @@ function makeTx() {
     },
     clearanceItem: {
       count: vi.fn(async ({ where }: { where?: { caseId?: string } }) => {
-        return Array.from(state.clearances.values()).filter(
+        return Array.from(st.clearances.values()).filter(
           (cl) => !where?.caseId || cl.caseId === where.caseId,
         ).length;
       }),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
-        const cl = state.clearances.get(where.id);
+        const cl = st.clearances.get(where.id);
         if (!cl) return null;
-        return { ...cl, case: state.cases.get(cl.caseId)! };
+        return { ...cl, case: st.cases.get(cl.caseId)! };
       }),
       createMany: vi.fn(async ({ data }: { data: Array<Partial<MemClearance>> }) => {
         for (const d of data) {
           const item: MemClearance = {
-            id: nextId("clr"),
+            id: nextIdLocal("clr"),
             caseId: d.caseId!,
             source: d.source!,
             responsible: d.responsible!,
@@ -433,18 +440,18 @@ function makeTx() {
             doneAt: null,
             note: null,
           };
-          state.clearances.set(item.id, item);
+          st.clearances.set(item.id, item);
         }
         return { count: data.length };
       }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MemClearance> }) => {
-        const cl = state.clearances.get(where.id)!;
+        const cl = st.clearances.get(where.id)!;
         Object.assign(cl, data);
         return cl;
       }),
       updateMany: vi.fn(async ({ where, data }: { where: { caseId?: string; refId?: string; status?: string }; data: Partial<MemClearance> }) => {
         let count = 0;
-        for (const cl of state.clearances.values()) {
+        for (const cl of st.clearances.values()) {
           if (where.caseId && cl.caseId !== where.caseId) continue;
           if (where.refId && cl.refId !== where.refId) continue;
           if (where.status && cl.status !== where.status) continue;
@@ -456,16 +463,16 @@ function makeTx() {
     },
     exitInterview: {
       findUnique: vi.fn(async ({ where }: { where: { caseId: string } }) => {
-        return Array.from(state.interviews.values()).find((iv) => iv.caseId === where.caseId) ?? null;
+        return Array.from(st.interviews.values()).find((iv) => iv.caseId === where.caseId) ?? null;
       }),
       upsert: vi.fn(async ({ where, create, update }: { where: { caseId: string }; create: Partial<MemInterview>; update: Partial<MemInterview> }) => {
-        const existing = Array.from(state.interviews.values()).find((iv) => iv.caseId === where.caseId);
+        const existing = Array.from(st.interviews.values()).find((iv) => iv.caseId === where.caseId);
         if (existing) {
           Object.assign(existing, update);
           return existing;
         }
         const created: MemInterview = {
-          id: nextId("int"),
+          id: nextIdLocal("int"),
           caseId: where.caseId,
           reason: create.reason ?? null,
           explanation: create.explanation ?? null,
@@ -476,26 +483,26 @@ function makeTx() {
           interviewerNote: create.interviewerNote ?? null,
           completedAt: create.completedAt ?? null,
         };
-        state.interviews.set(created.id, created);
+        st.interviews.set(created.id, created);
         return created;
       }),
       update: vi.fn(async ({ where, data }: { where: { caseId: string }; data: Partial<MemInterview> }) => {
-        const existing = Array.from(state.interviews.values()).find((iv) => iv.caseId === where.caseId)!;
+        const existing = Array.from(st.interviews.values()).find((iv) => iv.caseId === where.caseId)!;
         Object.assign(existing, data);
         return existing;
       }),
     },
     offboardingEvent: {
       create: vi.fn(async ({ data }: { data: { caseId: string; action: string; fromStatus?: string | null; toStatus?: string | null; note?: string | null } }) => {
-        state.events.push(data);
-        return { id: nextId("ev"), ...data };
+        st.events.push(data);
+        return { id: nextIdLocal("ev"), ...data };
       }),
     },
     notification: {
       findFirst: vi.fn(async () => null),
       findMany: vi.fn(async () => []),
       createMany: vi.fn(async ({ data }: { data: Array<{ userId: string; title: string; category: string }> }) => {
-        state.notifications.push(...data);
+        st.notifications.push(...data);
         return { count: data.length };
       }),
     },
@@ -505,13 +512,19 @@ function makeTx() {
     application: { count: vi.fn(async () => 0) },
     payrollPeriod: { findUnique: vi.fn(async () => ({ id: "pp-1", status: "PUBLISHED" })) },
   };
-  return tx;
-}
 
-const memPrisma = {
-  ...makeTx(),
-  $transaction: vi.fn(async (cb: (tx: ReturnType<typeof makeTx>) => Promise<unknown>) => cb(memPrisma)),
-};
+  const prismaMock = {
+    ...tx,
+    $transaction: vi.fn(async (cb: (client: typeof tx) => Promise<unknown>) => cb(tx)),
+  };
+
+  return { state: st, memPrisma: prismaMock };
+});
+
+function nextId(prefix: string): string {
+  state.seq += 1;
+  return `${prefix}-${state.seq}`;
+}
 
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers({ "user-agent": "Vitest-Flow" })),
