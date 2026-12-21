@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { saveOffboardingDocumentFromFormData } from "@/server/services/offboarding/document.service";
+import { saveOffboardingDocumentFromFormData } from "../../../../server/services/offboarding/document.service";
 
 export const dynamic = "force-dynamic";
 

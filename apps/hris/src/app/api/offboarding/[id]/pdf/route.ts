@@ -3,11 +3,11 @@ import { headers } from "next/headers";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
-import { getCaseRole } from "@/server/services/offboarding/access";
+import { getCaseRole } from "../../../../../server/services/offboarding/access";
 import {
   generateExitClearancePdf,
   generateExitInterviewPdf,
-} from "@/lib/pdf/offboarding-pdf";
+} from "../../../../../lib/pdf/offboarding-pdf";
 
 export const dynamic = "force-dynamic";
 

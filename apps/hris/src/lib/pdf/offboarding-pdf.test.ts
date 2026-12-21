@@ -14,6 +14,35 @@ vi.mock("@pspk/db", () => ({
 
 import { generateExitClearancePdf, generateExitInterviewPdf } from "./offboarding-pdf";
 
+/**
+ * Mengekstrak teks yang dirender dari buffer PDF uncompressed (compress: false)
+ * yang ditulis PDFKit menggunakan literal hex `<...>` pada operator TJ / Tj.
+ */
+function extractPdfText(buf: Buffer): string {
+  const raw = buf.toString("latin1");
+  const lines: string[] = [];
+  const blockRegex = /BT([\s\S]*?)ET/g;
+  let blockMatch: RegExpExecArray | null;
+
+  while ((blockMatch = blockRegex.exec(raw)) !== null) {
+    const block = blockMatch[1] ?? "";
+    const parts: string[] = [];
+    const hexRegex = /<([0-9a-fA-F]+)>/g;
+    let hexMatch: RegExpExecArray | null;
+    while ((hexMatch = hexRegex.exec(block)) !== null) {
+      const hex = hexMatch[1] ?? "";
+      if (hex.length >= 2 && hex.length % 2 === 0) {
+        parts.push(Buffer.from(hex, "hex").toString("latin1"));
+      }
+    }
+    if (parts.length > 0) {
+      lines.push(parts.join(""));
+    }
+  }
+
+  return lines.join("\n");
+}
+
 const BASE_CASE = {
   id: "case-pdf-1",
   type: "RESIGNATION",
@@ -26,7 +55,7 @@ const BASE_CASE = {
   feedbackLearning: "Belajar banyak mengenai riset kebijakan pendidikan.",
   feedbackImprovement: "Dokumentasi proyek dapat diseragamkan lebih awal.",
   feedbackSkippedReason: null,
-  handoverSkippedReason: "Tidak ada tugas aktif karena proyek telah selesai.",
+  handoverSkippedReason: null,
   interviewSkippedReason: null,
   managerDecidedById: "u-mgr",
   managerDecidedAt: new Date("2026-12-02T03:00:00.000Z"),
@@ -98,39 +127,61 @@ describe("offboarding-pdf.ts - Generator PDF Exit Clearance & Exit Interview", (
     ]);
   });
 
-  it("generateExitClearancePdf (HR) menghasilkan buffer %PDF dengan kolom Konsultan, catatan dilewati, umpan balik, dan tanda tangan HR_DIRECT", async () => {
+  it("generateExitClearancePdf (HR) menghasilkan buffer %PDF dengan kolom Konsultan, umpan balik, dan tanda tangan HR_DIRECT", async () => {
     const buf = await generateExitClearancePdf("case-pdf-1", "HR");
     const raw = buf.toString("latin1");
+    const text = extractPdfText(buf);
 
     expect(raw.startsWith("%PDF-")).toBe(true);
-    expect(raw).toContain("Nadia Putri");
-    expect(raw).toContain("Project Leader");
-    expect(raw).toContain("Dilewati oleh HR:");
-    expect(raw).toContain("Umpan Balik");
-    expect(raw).toContain("Belajar banyak mengenai riset kebijakan pendidikan.");
-    expect(raw).toContain("Disahkan langsung oleh HR");
+    expect(text).toContain("Nadia Putri");
+    expect(text).toContain("Versi Konsultan");
+    expect(text).toContain("Project Leader: Dr. Maya");
+    expect(text).toContain("Proyek Pemantik");
+    expect(text).toContain("Umpan Balik");
+    expect(text).toContain("Belajar banyak mengenai riset kebijakan pendidikan.");
+    expect(text).toContain("Disahkan langsung oleh HR");
+  });
+
+  it("generateExitClearancePdf menampilkan catatan 'Dilewati oleh HR' bila serah terima atau umpan balik dilewati", async () => {
+    mockCaseFindUnique.mockResolvedValueOnce({
+      ...BASE_CASE,
+      handoverSkippedReason: "Tidak ada tugas aktif karena proyek telah selesai.",
+      feedbackSkippedReason: "Karyawan tidak mengisi umpan balik hingga hari terakhir.",
+    });
+
+    const buf = await generateExitClearancePdf("case-pdf-1", "HR");
+    const text = extractPdfText(buf);
+
+    expect(buf.toString("latin1").startsWith("%PDF-")).toBe(true);
+    expect(text).toContain("Dilewati oleh HR: Tidak ada tugas aktif karena proyek telah selesai.");
+    expect(text).toContain(
+      "Dilewati oleh HR: Karyawan tidak mengisi umpan balik hingga hari terakhir.",
+    );
   });
 
   it("generateExitClearancePdf (MANAGER) TIDAK memuat bagian Umpan Balik maupun isinya", async () => {
     const buf = await generateExitClearancePdf("case-pdf-1", "MANAGER");
     const raw = buf.toString("latin1");
+    const text = extractPdfText(buf);
 
     expect(raw.startsWith("%PDF-")).toBe(true);
-    expect(raw).toContain("Nadia Putri");
-    expect(raw).not.toContain("Umpan Balik");
-    expect(raw).not.toContain("Belajar banyak mengenai riset kebijakan pendidikan.");
-    expect(raw).not.toContain("Dokumentasi proyek dapat diseragamkan lebih awal.");
+    expect(text).toContain("Nadia Putri");
+    expect(text).toContain("Proyek Pemantik");
+    expect(text).not.toContain("Umpan Balik");
+    expect(text).not.toContain("Belajar banyak mengenai riset kebijakan pendidikan.");
+    expect(text).not.toContain("Dokumentasi proyek dapat diseragamkan lebih awal.");
   });
 
   it("generateExitInterviewPdf menghasilkan buffer %PDF lengkap untuk HR", async () => {
     const buf = await generateExitInterviewPdf("case-pdf-1");
     const raw = buf.toString("latin1");
+    const text = extractPdfText(buf);
 
     expect(raw.startsWith("%PDF-")).toBe(true);
-    expect(raw).toContain("EXIT INTERVIEW");
-    expect(raw).toContain("C.1");
-    expect(raw).toContain("Meneruskan pendidikan");
-    expect(raw).toContain("Meneruskan studi S2 Kebijakan Pendidikan.");
-    expect(raw).toContain("Kandidat alumni sangat baik dan kooperatif.");
+    expect(text).toContain("EXIT INTERVIEW");
+    expect(text).toContain("C.1");
+    expect(text).toContain("Meneruskan pendidikan");
+    expect(text).toContain("Meneruskan studi S2 Kebijakan Pendidikan.");
+    expect(text).toContain("Kandidat alumni sangat baik dan kooperatif.");
   });
 });
