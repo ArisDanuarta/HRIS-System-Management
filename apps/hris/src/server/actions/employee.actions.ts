@@ -4,7 +4,7 @@ import path from "node:path";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getSession, getAuthContext } from "@pspk/auth";
-import { assertCan, can, AuthContext } from "@pspk/rbac";
+import { assertCan, AuthContext } from "@pspk/rbac";
 import {
   extractClientIp,
   encryptField,
@@ -156,7 +156,10 @@ async function getAuthenticatedActor(): Promise<{ actor: ActorContext; authCtx: 
       email: session.user.email,
       ip: clientIp,
       userAgent,
-      isHr: can(authCtx, "hris.offboarding.manage:all") || authCtx.roles.includes("admin_hr"),
+      isHr:
+        authCtx.roles.includes("super_admin") ||
+        authCtx.roles.includes("admin_hr") ||
+        authCtx.permissions.has("hris.offboarding.manage:all"),
     },
     authCtx,
   };
