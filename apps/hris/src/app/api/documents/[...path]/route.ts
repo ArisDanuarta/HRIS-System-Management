@@ -334,6 +334,41 @@ async function checkDocumentAccess(
     return true;
   }
 
+  // 9. Dokumen Offboarding: offboarding/{caseId}/...
+  if (key.startsWith("offboarding/")) {
+    const parts = key.split("/");
+    const caseId = parts[1];
+    if (!caseId) return false;
+
+    if (can(authCtx, "hris.offboarding.manage:all")) {
+      return true;
+    }
+
+    if (!effectiveActorEmployeeId) {
+      return false;
+    }
+
+    const offboardingCase = await prisma.offboardingCase.findUnique({
+      where: { id: caseId },
+      select: {
+        id: true,
+        employeeId: true,
+        approverManagerId: true,
+        finalApproverId: true,
+      },
+    });
+
+    if (!offboardingCase) {
+      return false;
+    }
+
+    return (
+      effectiveActorEmployeeId === offboardingCase.employeeId ||
+      effectiveActorEmployeeId === offboardingCase.approverManagerId ||
+      effectiveActorEmployeeId === offboardingCase.finalApproverId
+    );
+  }
+
   // Default fallback: tolak jika bukan pemilik atau Super Admin / Admin HR
   return false;
 }
