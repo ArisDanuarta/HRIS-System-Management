@@ -4,9 +4,10 @@ import { EmployeeStatus, EmploymentType, PtkpStatus, TaxMethod } from "@pspk/db"
 interface StatusBadgeProps {
   status: EmployeeStatus | string;
   size?: "sm" | "md";
+  labelOverride?: string | null;
 }
 
-export function StatusBadge({ status, size = "md" }: StatusBadgeProps) {
+export function StatusBadge({ status, size = "md", labelOverride }: StatusBadgeProps) {
   const sizeClasses = size === "sm" ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs";
 
   switch (status) {
@@ -43,7 +44,7 @@ export function StatusBadge({ status, size = "md" }: StatusBadgeProps) {
           className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-slate-100 text-slate-700 border border-slate-300 ${sizeClasses}`}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
-          Mengundurkan Diri
+          {labelOverride || "Mengundurkan Diri"}
         </span>
       );
     case "TERMINATED":
@@ -52,7 +53,7 @@ export function StatusBadge({ status, size = "md" }: StatusBadgeProps) {
           className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-red-50 text-[#A8281C] border border-red-200 ${sizeClasses}`}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-[#A8281C] shrink-0" />
-          Nonaktif / Selesai
+          {labelOverride || "Diberhentikan"}
         </span>
       );
     default:

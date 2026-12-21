@@ -37,6 +37,10 @@ import { getEmployeeMonthlyAttendanceOverview } from "@/server/queries/attendanc
 import { getGrades } from "@/server/queries/grade.queries";
 import { getSalaryComponents, getStatutoryRates } from "@/server/queries/payroll.queries";
 import { getPayrollSettings } from "@/server/queries/payroll-settings.queries";
+import {
+  getActiveOffboardingCaseId,
+  getEmployeeExitLabel,
+} from "@/server/services/offboarding/employee-exit-label";
 import { calculateEmployeePayslipPure } from "@/lib/payroll/payslip-calculator-core";
 import { EmployeeCompensationPanel } from "@/components/karyawan/employee-compensation-panel";
 import {
@@ -145,6 +149,8 @@ export default async function EmployeeDetailPage({
     moduleFlags,
     activeEmploymentTypes,
     attendanceOverview,
+    activeOffboardingCaseId,
+    employeeExitLabel,
   ] = await Promise.all([
     getEmployeeById(id),
     getOrgStructureData(),
@@ -152,6 +158,8 @@ export default async function EmployeeDetailPage({
     getModuleFlags(prisma),
     getActiveEmploymentTypes(),
     getEmployeeMonthlyAttendanceOverview(id, currentYear, currentMonth),
+    getActiveOffboardingCaseId(id),
+    getEmployeeExitLabel(id),
   ]);
 
   if (!employee) {
@@ -291,6 +299,7 @@ export default async function EmployeeDetailPage({
               employeeName={employee.fullName}
               employeeNo={employee.employeeNo}
               isTerminated={isTerminated}
+              activeOffboardingCaseId={activeOffboardingCaseId}
               variant="header"
             />
           )}
@@ -306,6 +315,27 @@ export default async function EmployeeDetailPage({
         </div>
       </div>
 
+      {/* Banner Offboarding Berjalan */}
+      {activeOffboardingCaseId && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-950">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Info className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+            <span className="text-xs font-semibold break-words">
+              Proses offboarding sedang berjalan untuk pegawai ini. Penonaktifan langsung dikunci
+              agar seluruh serah terima dan checklist terselesaikan melalui menu Offboarding.
+            </span>
+          </div>
+          {isHrOrAdmin && (
+            <Link
+              href={`/offboarding/${activeOffboardingCaseId}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#102E50] text-white hover:bg-[#193d68] shrink-0"
+            >
+              Buka Kasus Offboarding
+            </Link>
+          )}
+        </div>
+      )}
+
       {/* Terminated alert */}
       {isTerminated && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900">
@@ -314,11 +344,12 @@ export default async function EmployeeDetailPage({
             <span className="text-xs font-semibold text-amber-800 break-words">
               Pegawai ini berstatus{" "}
               <strong>
-                {employee.status === "RESIGNED"
-                  ? "Mengundurkan Diri"
-                  : employee.status === "TERMINATED"
-                    ? "Nonaktif / Selesai"
-                    : employee.status}
+                {employeeExitLabel ||
+                  (employee.status === "RESIGNED"
+                    ? "Mengundurkan Diri"
+                    : employee.status === "TERMINATED"
+                      ? "Diberhentikan"
+                      : employee.status)}
               </strong>
               , sehingga akun portal telah dinonaktifkan. Riwayat tetap tersimpan.
             </span>
@@ -375,7 +406,11 @@ export default async function EmployeeDetailPage({
                 <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
                   {employee.employeeNo}
                 </span>
-                <StatusBadge status={employee.status} size="sm" />
+                <StatusBadge
+                  status={employee.status}
+                  labelOverride={employeeExitLabel}
+                  size="sm"
+                />
                 {activeContract && (
                   <ContractTypeBadge
                     type={activeContract.type}

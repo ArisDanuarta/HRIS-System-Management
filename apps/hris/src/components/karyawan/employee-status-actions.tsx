@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { UserCheck, UserX, AlertCircle, RotateCcw } from "lucide-react";
+import { UserCheck, UserX, AlertCircle, RotateCcw, ArrowUpRight } from "lucide-react";
 import {
   deleteEmployeeAction,
   reactivateEmployeeAction,
@@ -13,6 +14,7 @@ interface EmployeeStatusActionsProps {
   employeeName: string;
   employeeNo: string;
   isTerminated: boolean;
+  activeOffboardingCaseId?: string | null;
   variant?: "header" | "banner";
 }
 
@@ -21,6 +23,7 @@ export function EmployeeStatusActions({
   employeeName,
   employeeNo,
   isTerminated,
+  activeOffboardingCaseId,
   variant = "header",
 }: EmployeeStatusActionsProps) {
   const router = useRouter();
@@ -96,6 +99,15 @@ export function EmployeeStatusActions({
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Aktifkan Kembali Pegawai</span>
         </button>
+      ) : activeOffboardingCaseId ? (
+        <Link
+          href={`/offboarding/${activeOffboardingCaseId}`}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-300 transition-all"
+          title="Tombol Nonaktifkan dikunci karena proses offboarding sedang berjalan. Buka kasus untuk melanjutkan."
+        >
+          <span>Offboarding Berjalan</span>
+          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+        </Link>
       ) : (
         <button
           type="button"
