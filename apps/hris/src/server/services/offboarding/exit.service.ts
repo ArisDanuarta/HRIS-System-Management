@@ -224,13 +224,13 @@ export async function applyEmployeeExit(
   });
 
   // 6. Catat rekam jejak audit
-  const isSystem = p.actor === "SYSTEM";
+  const { actor } = p;
   const endDateIso = p.lastWorkingDate.toISOString().slice(0, 10);
 
   await writeAudit(
     {
-      actorUserId: isSystem ? null : p.actor.id,
-      actorEmail: isSystem ? "system@pspk.id" : p.actor.email,
+      actorUserId: actor === "SYSTEM" ? null : actor.id,
+      actorEmail: actor === "SYSTEM" ? "system@pspk.id" : actor.email,
       app: "hris",
       action: "UPDATE",
       entityType: "Employee",
@@ -244,12 +244,12 @@ export async function applyEmployeeExit(
         status: p.status,
         endDate: endDateIso,
         contractOutcome: p.contractOutcome,
-        ...(isSystem ? { executedBy: "Sistem" } : {}),
+        ...(actor === "SYSTEM" ? { executedBy: "Sistem" } : {}),
         ...(p.caseId ? { offboardingCaseId: p.caseId } : {}),
         ...(p.reasonLabel ? { reasonLabel: p.reasonLabel } : {}),
       },
-      ip: isSystem ? null : p.actor.ip,
-      userAgent: isSystem ? null : p.actor.userAgent,
+      ip: actor === "SYSTEM" ? null : actor.ip,
+      userAgent: actor === "SYSTEM" ? null : actor.userAgent,
     },
     tx,
   );
