@@ -6,7 +6,9 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 const isOutdated = (client?: PrismaClient): boolean => {
   if (!client) return true;
   const c = client as unknown as Record<string, unknown>;
-  if (!c.employeeDocument || !c.emailBroadcast || !c.timesheetEntry) return true;
+  if (!c.employeeDocument || !c.emailBroadcast || !c.timesheetEntry || !c.offboardingCase) {
+    return true;
+  }
 
   const runtimeModel = (client as unknown as {
     _runtimeDataModel?: {
@@ -116,6 +118,15 @@ export {
   TimesheetSource,
   TimesheetAttachmentType,
   TimesheetEventAction,
+  OffboardingStatus,
+  OffboardingType,
+  OffboardingTemplate,
+  ApprovalMode,
+  ExitReason,
+  HandoverStatus,
+  ClearanceStatus,
+  ClearanceSource,
+  ClearanceResponsible,
 } from "@prisma/client";
 export type * from "@prisma/client";
 export * from "./audit";

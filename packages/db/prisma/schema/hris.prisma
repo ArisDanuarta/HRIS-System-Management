@@ -536,8 +536,13 @@ model Employee {
   broadcastsSent      EmailBroadcast[]           @relation("SenderBroadcasts")
   broadcastRecipients EmailBroadcastRecipient[]
   sourceCandidate     Candidate?                 @relation("CandidateToEmployee")
-  annualTaxProfiles   EmployeeAnnualTaxProfile[]
-  assignedApplications Application[]             @relation("ApplicationAssignedReviewer")
+  annualTaxProfiles         EmployeeAnnualTaxProfile[]
+  assignedApplications      Application[]              @relation("ApplicationAssignedReviewer")
+  offboardingCases          OffboardingCase[]          @relation("EmployeeOffboarding")
+  offboardingManagerOf      OffboardingCase[]          @relation("OffboardingManager")
+  offboardingFinalApprovals OffboardingCase[]          @relation("OffboardingFinalApprover")
+  handoversReceived         HandoverItem[]             @relation("HandoverReceiver")
+  exitInterviewsHeld        ExitInterview[]            @relation("ExitInterviewer")
 
   @@index([deletedAt, status])
   @@index([status])
@@ -1695,6 +1700,270 @@ model EmployeeWorkExperience {
 
   @@index([employeeId])
   @@map("employee_work_experiences")
+  @@schema("hris")
+}
+
+// ==========================================
+// OFFBOARDING KARYAWAN (v1.3)
+// ==========================================
+
+enum OffboardingStatus {
+  PENDING_MANAGER
+  PENDING_HR
+  IN_PROGRESS
+  PENDING_APPROVAL
+  APPROVED
+  COMPLETED
+  REJECTED
+  CANCELLED
+
+  @@schema("hris")
+}
+
+enum OffboardingType {
+  RESIGNATION
+  CONTRACT_END
+  RETIREMENT
+
+  @@schema("hris")
+}
+
+enum OffboardingTemplate {
+  EMPLOYEE
+  CONSULTANT
+
+  @@schema("hris")
+}
+
+enum ApprovalMode {
+  DELEGATED
+  HR_DIRECT
+
+  @@schema("hris")
+}
+
+enum ExitReason {
+  A1_CAREER
+  A2_INCOME
+  B1_MANAGER
+  B2_JOB_TYPE
+  B3_POLICY
+  B4_LEADERSHIP
+  B5_ROTATION
+  B6_ENVIRONMENT
+  C1_EDUCATION
+  C2_FAMILY
+  C3_HEALTH
+  C4_HOMETOWN
+  C5_DISTANCE
+  D1_CONTRACT_END
+  D2_RETIREMENT
+
+  @@schema("hris")
+}
+
+enum HandoverStatus {
+  DRAFT
+  SUBMITTED
+  VERIFIED
+  REVISION
+
+  @@schema("hris")
+}
+
+enum ClearanceStatus {
+  PENDING
+  DONE
+  NOT_APPLICABLE
+
+  @@schema("hris")
+}
+
+enum ClearanceSource {
+  ASSET
+  CREDENTIAL
+  ACCOUNT
+  MANUAL
+
+  @@schema("hris")
+}
+
+enum ClearanceResponsible {
+  HR
+  IT
+
+  @@schema("hris")
+}
+
+model OffboardingCase {
+  id                            String              @id @default(uuid())
+  employeeId                    String              @map("employee_id")
+  type                          OffboardingType     @default(RESIGNATION)
+  template                      OffboardingTemplate @default(EMPLOYEE)
+  status                        OffboardingStatus   @default(PENDING_MANAGER)
+  approverManagerId             String?             @map("approver_manager_id")
+  managerSkipped                Boolean             @default(false) @map("manager_skipped")
+  managerObjectionNote          String?             @db.Text @map("manager_objection_note")
+  approvalMode                  ApprovalMode?       @map("approval_mode")
+  finalApproverId               String?             @map("final_approver_id")
+  finalApprovedById             String?             @map("final_approved_by_id")
+  finalApprovedAt               DateTime?           @map("final_approved_at") @db.Timestamptz(6)
+  finalApprovalNote             String?             @db.Text @map("final_approval_note")
+  finalApprovalNotifyEmployeeId String?             @map("final_approval_notify_employee_id")
+  submittedAt                   DateTime            @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  requestedLastDate             DateTime            @map("requested_last_date") @db.Date
+  reasonNote                    String              @db.Text @map("reason_note")
+  hasServiceBond                Boolean             @default(false) @map("has_service_bond")
+  noticeWaivedById              String?             @map("notice_waived_by_id")
+  noticeWaivedAt                DateTime?           @map("notice_waived_at") @db.Timestamptz(6)
+  noticeWaiverReason            String?             @db.Text @map("notice_waiver_reason")
+  feedbackLearning              String?             @db.Text @map("feedback_learning")
+  feedbackImprovement           String?             @db.Text @map("feedback_improvement")
+  feedbackSkippedReason         String?             @db.Text @map("feedback_skipped_reason")
+  feedbackSkippedById           String?             @map("feedback_skipped_by_id")
+  feedbackSkippedAt             DateTime?           @map("feedback_skipped_at") @db.Timestamptz(6)
+  interviewSkippedReason        String?             @db.Text @map("interview_skipped_reason")
+  interviewSkippedById          String?             @map("interview_skipped_by_id")
+  interviewSkippedAt            DateTime?           @map("interview_skipped_at") @db.Timestamptz(6)
+  handoverSkippedReason         String?             @db.Text @map("handover_skipped_reason")
+  handoverSkippedById           String?             @map("handover_skipped_by_id")
+  handoverSkippedAt             DateTime?           @map("handover_skipped_at") @db.Timestamptz(6)
+  managerDecidedById            String?             @map("manager_decided_by_id")
+  managerDecidedAt              DateTime?           @map("manager_decided_at") @db.Timestamptz(6)
+  hrDecidedById                 String?             @map("hr_decided_by_id")
+  hrDecidedAt                   DateTime?           @map("hr_decided_at") @db.Timestamptz(6)
+  exitAppliedAt                 DateTime?           @map("exit_applied_at") @db.Timestamptz(6)
+  attentionNotifiedAt           DateTime?           @map("attention_notified_at") @db.Timestamptz(6)
+  completedById                 String?             @map("completed_by_id")
+  completedAt                   DateTime?           @map("completed_at") @db.Timestamptz(6)
+  createdById                   String              @map("created_by_id")
+  createdAt                     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee        Employee              @relation("EmployeeOffboarding", fields: [employeeId], references: [id], onDelete: Restrict)
+  approverManager Employee?             @relation("OffboardingManager", fields: [approverManagerId], references: [id], onDelete: SetNull)
+  finalApprover   Employee?             @relation("OffboardingFinalApprover", fields: [finalApproverId], references: [id], onDelete: SetNull)
+  handoverItems   HandoverItem[]
+  clearanceItems  ClearanceItem[]
+  exitInterview   ExitInterview?
+  documents       OffboardingDocument[]
+  events          OffboardingEvent[]
+
+  @@index([employeeId])
+  @@index([status])
+  @@index([approverManagerId, status])
+  @@index([finalApproverId, status])
+  @@index([status, requestedLastDate, exitAppliedAt])
+  @@map("offboarding_cases")
+  @@schema("hris")
+}
+
+model HandoverItem {
+  id             String         @id @default(uuid())
+  caseId         String         @map("case_id")
+  subject        String
+  projectLeader  String?        @map("project_leader")
+  jobDesc        String         @db.Text @map("job_desc")
+  outputDetail   String?        @db.Text @map("output_detail")
+  outputLocation String?        @map("output_location")
+  followUp       String?        @db.Text @map("follow_up")
+  receiverId     String?        @map("receiver_id")
+  status         HandoverStatus @default(DRAFT)
+  reviewNote     String?        @db.Text @map("review_note")
+  verifiedById   String?        @map("verified_by_id")
+  verifiedAt     DateTime?      @map("verified_at") @db.Timestamptz(6)
+  sortOrder      Int            @default(0) @map("sort_order")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  case     OffboardingCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  receiver Employee?       @relation("HandoverReceiver", fields: [receiverId], references: [id], onDelete: SetNull)
+
+  @@index([caseId])
+  @@index([receiverId])
+  @@map("offboarding_handover_items")
+  @@schema("hris")
+}
+
+model ClearanceItem {
+  id          String               @id @default(uuid())
+  caseId      String               @map("case_id")
+  source      ClearanceSource      @default(MANUAL)
+  responsible ClearanceResponsible @default(HR)
+  refId       String?              @map("ref_id")
+  title       String
+  detail      String?              @db.Text
+  status      ClearanceStatus      @default(PENDING)
+  doneById    String?              @map("done_by_id")
+  doneAt      DateTime?            @map("done_at") @db.Timestamptz(6)
+  note        String?              @db.Text
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  case OffboardingCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([responsible, status])
+  @@map("offboarding_clearance_items")
+  @@schema("hris")
+}
+
+model ExitInterview {
+  id              String      @id @default(uuid())
+  caseId          String      @unique @map("case_id")
+  reason          ExitReason?
+  explanation     String?     @db.Text
+  suggestions     String?     @db.Text
+  submittedAt     DateTime?   @map("submitted_at") @db.Timestamptz(6)
+  scheduledAt     DateTime?   @map("scheduled_at") @db.Timestamptz(6)
+  interviewerId   String?     @map("interviewer_id")
+  interviewerNote String?     @db.Text @map("interviewer_note")
+  completedAt     DateTime?   @map("completed_at") @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  case        OffboardingCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  interviewer Employee?       @relation("ExitInterviewer", fields: [interviewerId], references: [id], onDelete: SetNull)
+
+  @@index([interviewerId])
+  @@map("offboarding_exit_interviews")
+  @@schema("hris")
+}
+
+model OffboardingDocument {
+  id           String   @id @default(uuid())
+  caseId       String   @map("case_id")
+  category     String // RESIGN_LETTER, HANDOVER, OTHER
+  fileName     String   @map("file_name")
+  fileKey      String   @map("file_key")
+  fileSize     Int      @map("file_size")
+  mimeType     String   @map("mime_type")
+  sha256       String?
+  uploadedById String   @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  case OffboardingCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([fileKey])
+  @@map("offboarding_documents")
+  @@schema("hris")
+}
+
+model OffboardingEvent {
+  id         String             @id @default(uuid())
+  caseId     String             @map("case_id")
+  actorId    String             @map("actor_id")
+  action     String
+  fromStatus OffboardingStatus? @map("from_status")
+  toStatus   OffboardingStatus? @map("to_status")
+  note       String?            @db.Text
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  case OffboardingCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, createdAt])
+  @@map("offboarding_events")
   @@schema("hris")
 }
 
