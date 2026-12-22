@@ -274,6 +274,11 @@ export function CredentialTable({
                             cred.picEmployee.departmentName ||
                             cred.picEmployee.employeeNo}
                         </span>
+                        {cred.isPicOffboarding && (
+                          <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            PIC sedang offboarding
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <span className="text-slate-400 text-[11px] italic">
