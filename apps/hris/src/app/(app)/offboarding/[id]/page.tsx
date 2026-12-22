@@ -39,7 +39,11 @@ export default async function HrOffboardingDetailPage({
     redirect("/login");
   }
 
-  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const [{ id }, sp, authCtx] = await Promise.all([
+    params,
+    searchParams,
+    getAuthContext(session.user.id),
+  ]);
   if (!authCtx) {
     redirect("/forbidden");
   }

@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { prisma } from "@pspk/db";
 import {
   auth,
   hashPassword,
@@ -104,6 +105,57 @@ describe("@pspk/auth configuration and exports", () => {
       delete env.NEXT_PHASE;
       env.BETTER_AUTH_SECRET = "super-secure-prod-secret-value-at-least-32-chars";
       expect(resolveAuthSecret()).toBe("super-secure-prod-secret-value-at-least-32-chars");
+    });
+  });
+
+  describe("databaseHooks.session.create.before", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("menolak pembuatan sesi ketika user nonaktif (isActive = false)", async () => {
+      const spy = vi
+        .spyOn(prisma.user, "findUnique")
+        .mockResolvedValueOnce({ isActive: false } as never);
+
+      const hook = auth.options.databaseHooks?.session?.create?.before;
+      expect(typeof hook).toBe("function");
+
+      await expect(
+        hook!({
+          id: "sess-1",
+          userId: "user-inactive",
+          token: "tok",
+          expiresAt: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ipAddress: "::ffff:127.0.0.1",
+          userAgent: "Vitest",
+        }),
+      ).rejects.toThrow(/nonaktif/i);
+
+      expect(spy).toHaveBeenCalledWith({
+        where: { id: "user-inactive" },
+        select: { isActive: true },
+      });
+    });
+
+    it("mengizinkan pembuatan sesi untuk user aktif dan menormalisasi IPv4-mapped IP", async () => {
+      vi.spyOn(prisma.user, "findUnique").mockResolvedValueOnce({ isActive: true } as never);
+
+      const hook = auth.options.databaseHooks?.session?.create?.before;
+      const result = (await hook!({
+        id: "sess-2",
+        userId: "user-active",
+        token: "tok2",
+        expiresAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ipAddress: "::ffff:10.0.0.5",
+        userAgent: "Vitest",
+      })) as { data?: { ipAddress?: string | null } } | undefined;
+
+      expect(result?.data?.ipAddress).toBe("10.0.0.5");
     });
   });
 });

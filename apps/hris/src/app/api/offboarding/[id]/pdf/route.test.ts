@@ -129,4 +129,34 @@ describe("GET /api/offboarding/[id]/pdf - Otorisasi & Audit PDF Offboarding", ()
     );
     expect(otherRes.status).toBe(403);
   });
+
+  it("mengizinkan penerima pemberitahuan HR_DIRECT mengunduh PDF Exit Clearance (viewer EMPLOYEE) dan menolak PDF Exit Interview (403)", async () => {
+    mockCaseFindUnique.mockResolvedValue({
+      ...SAMPLE_CASE,
+      finalApproverId: null,
+      finalApprovalNotifyEmployeeId: "emp-jody",
+      exitInterview: { interviewerId: "emp-iv" },
+    });
+
+    mockGetSession.mockResolvedValue({ user: { id: "u-jody", email: "jody@pspk.id" } });
+    mockGetAuthContext.mockResolvedValue({
+      userId: "u-jody",
+      employeeId: "emp-jody",
+      roles: ["manager"],
+      permissions: new Set(["hris.offboarding.request:own"]),
+    });
+
+    const clearanceRes = await GET(
+      new NextRequest("http://localhost:3001/api/offboarding/case-1/pdf?type=clearance"),
+      { params: Promise.resolve({ id: "case-1" }) },
+    );
+    expect(clearanceRes.status).toBe(200);
+    expect(mockGenClearance).toHaveBeenCalledWith("case-1", "EMPLOYEE");
+
+    const interviewRes = await GET(
+      new NextRequest("http://localhost:3001/api/offboarding/case-1/pdf?type=interview"),
+      { params: Promise.resolve({ id: "case-1" }) },
+    );
+    expect(interviewRes.status).toBe(403);
+  });
 });

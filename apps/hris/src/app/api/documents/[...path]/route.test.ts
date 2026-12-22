@@ -598,9 +598,11 @@ describe("GET /api/documents/[...path]", () => {
       employeeId: "emp-owner",
       approverManagerId: "emp-mgr",
       finalApproverId: "emp-dir",
+      finalApprovalNotifyEmployeeId: "emp-jody",
+      exitInterview: { interviewerId: "emp-iv" },
     };
 
-    it("mengizinkan HR, pemilik kasus, atasan pemilik, dan pengesah kasus terkait (200)", async () => {
+    it("mengizinkan HR, pemilik kasus, atasan pemilik, pengesah, penerima tembusan, dan pewawancara kasus terkait (200)", async () => {
       const allowedActors = [
         {
           userId: "u-hr",
@@ -628,6 +630,20 @@ describe("GET /api/documents/[...path]", () => {
           email: "dir@pspk.id",
           employeeId: "emp-dir",
           roles: ["staff"],
+          permissions: new Set(["hris.offboarding.request:own"]),
+        },
+        {
+          userId: "u-jody",
+          email: "jody@pspk.id",
+          employeeId: "emp-jody",
+          roles: ["manager"],
+          permissions: new Set(["hris.offboarding.request:own"]),
+        },
+        {
+          userId: "u-iv",
+          email: "iv@pspk.id",
+          employeeId: "emp-iv",
+          roles: ["manager"],
           permissions: new Set(["hris.offboarding.request:own"]),
         },
       ];

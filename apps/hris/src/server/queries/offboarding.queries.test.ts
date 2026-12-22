@@ -44,6 +44,9 @@ import {
   getManagerOffboardingCase,
   getFinalApproverTasks,
   getFinalApproverCase,
+  getNotifyRecipientOffboardingCase,
+  getInterviewerOffboardingCase,
+  getOffboardingNonHrAccessTarget,
   getHrOffboardingList,
   getHrOffboardingCase,
   getItClearanceTasks,
@@ -146,6 +149,62 @@ describe("offboarding.queries.ts - Isolasi Query Berbasis Peran", () => {
     const selectedKeys = collectKeysDeep(callArg.select);
     expect(selectedKeys.has("exitInterview")).toBe(false);
     expect(selectedKeys.has("interviewerNote")).toBe(false);
+  });
+
+  it("getNotifyRecipientOffboardingCase hanya membuka kasus tembusan HR_DIRECT tanpa exitInterview atau interviewerNote", async () => {
+    await getNotifyRecipientOffboardingCase("case-notify", "emp-jody");
+
+    const callArg = mockCaseFindFirst.mock.calls[0]?.[0];
+    expect(callArg.where).toEqual({
+      id: "case-notify",
+      finalApprovalNotifyEmployeeId: "emp-jody",
+      employeeId: { not: "emp-jody" },
+    });
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("exitInterview")).toBe(false);
+    expect(selectedKeys.has("interviewerNote")).toBe(false);
+  });
+
+  it("getInterviewerOffboardingCase menyembunyikan umpan balik, alasan wawancara, dan catatan pewawancara", async () => {
+    await getInterviewerOffboardingCase("case-iv", "emp-iv");
+
+    const callArg = mockCaseFindFirst.mock.calls[0]?.[0];
+    expect(callArg.where).toEqual({
+      id: "case-iv",
+      employeeId: { not: "emp-iv" },
+      exitInterview: { is: { interviewerId: "emp-iv" } },
+    });
+    const selectedKeys = collectKeysDeep(callArg.select);
+    expect(selectedKeys.has("scheduledAt")).toBe(true);
+    expect(selectedKeys.has("feedbackLearning")).toBe(false);
+    expect(selectedKeys.has("reason")).toBe(false);
+    expect(selectedKeys.has("explanation")).toBe(false);
+    expect(selectedKeys.has("suggestions")).toBe(false);
+    expect(selectedKeys.has("interviewerNote")).toBe(false);
+  });
+
+  it("getOffboardingNonHrAccessTarget mengarahkan pemilik ke /resign-saya, penerima tembusan ke /persetujuan-offboarding/[id], dan menolak pihak tak terkait", async () => {
+    mockCaseFindUnique.mockResolvedValueOnce({
+      id: "case-x",
+      employeeId: "emp-owner",
+      approverManagerId: "emp-mgr",
+      finalApproverId: null,
+      finalApprovalNotifyEmployeeId: "emp-jody",
+      exitInterview: { interviewerId: "emp-iv" },
+    });
+    expect(await getOffboardingNonHrAccessTarget("case-x", "emp-jody")).toBe(
+      "/persetujuan-offboarding/case-x",
+    );
+
+    mockCaseFindUnique.mockResolvedValueOnce({
+      id: "case-x",
+      employeeId: "emp-owner",
+      approverManagerId: "emp-mgr",
+      finalApproverId: null,
+      finalApprovalNotifyEmployeeId: "emp-jody",
+      exitInterview: { interviewerId: "emp-iv" },
+    });
+    expect(await getOffboardingNonHrAccessTarget("case-x", "emp-other")).toBeNull();
   });
 
   it("getMyOffboardingCase menyertakan exitInterview milik sendiri TANPA interviewerNote", async () => {
