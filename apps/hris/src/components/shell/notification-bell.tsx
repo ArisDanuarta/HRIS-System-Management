@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useTransition } from "react";
+import React, { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,28 +22,168 @@ import {
 } from "@/server/actions/notification.actions";
 import { NotificationItem } from "@/server/queries/notification.queries";
 
+export const NOTIFICATION_REFRESH_EVENT = "pspk:notifications-refresh";
+const POLL_INTERVAL_MS = 30_000;
+const BELL_RING_DURATION_MS = 1_900;
+
+export interface BellRingCheckParams {
+  isInitialFetch: boolean;
+  prevCount: number | null;
+  prevUnreadIds: ReadonlySet<string>;
+  nextCount: number;
+  nextUnreadIds: ReadonlyArray<string>;
+}
+
+/**
+ * Menentukan apakah ikon lonceng harus beranimasi:
+ * - Saat pertama kali masuk/login dengan notifikasi belum dibaca > 0
+ * - Saat jumlah notifikasi belum dibaca bertambah atau muncul ID notifikasi belum dibaca baru
+ */
+export function shouldRingNotificationBell(params: BellRingCheckParams): boolean {
+  if (params.nextCount <= 0) {
+    return false;
+  }
+  if (params.isInitialFetch) {
+    return true;
+  }
+  if (params.prevCount !== null && params.nextCount > params.prevCount) {
+    return true;
+  }
+  return params.nextUnreadIds.some((id) => !params.prevUnreadIds.has(id));
+}
+
+/**
+ * Memicu pembaruan data lonceng notifikasi secara instan dari komponen lain di tab aktif.
+ */
+export function dispatchNotificationRefresh(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(NOTIFICATION_REFRESH_EVENT));
+  }
+}
+
 export function NotificationBell() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [isRinging, setIsRinging] = useState(false);
   const [isPending, startTransition] = useTransition();
+
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
+  const inFlightRef = useRef(false);
+  const hasInitializedRef = useRef(false);
+  const prevCountRef = useRef<number | null>(null);
+  const prevUnreadIdsRef = useRef<Set<string>>(new Set());
+  const ringStartTimerRef = useRef<number | null>(null);
+  const ringStopTimerRef = useRef<number | null>(null);
 
-  // Fetch initial notifications
-  const loadNotifications = () => {
-    startTransition(async () => {
-      const res = await getNavbarNotificationsAction();
-      if (res.success && res.data) {
-        setUnreadCount(res.data.count);
-        setNotifications(res.data.recent);
-      }
-    });
-  };
+  const triggerBellRing = useCallback(() => {
+    if (ringStartTimerRef.current !== null) {
+      window.clearTimeout(ringStartTimerRef.current);
+      ringStartTimerRef.current = null;
+    }
+    if (ringStopTimerRef.current !== null) {
+      window.clearTimeout(ringStopTimerRef.current);
+      ringStopTimerRef.current = null;
+    }
 
-  useEffect(() => {
-    loadNotifications();
+    // Reset kelas sebentar agar animasi CSS dapat diputar ulang bila notifikasi masuk beruntun
+    setIsRinging(false);
+    ringStartTimerRef.current = window.setTimeout(() => {
+      if (!isMountedRef.current) return;
+      setIsRinging(true);
+      ringStopTimerRef.current = window.setTimeout(() => {
+        if (!isMountedRef.current) return;
+        setIsRinging(false);
+      }, BELL_RING_DURATION_MS);
+    }, 20);
   }, []);
+
+  const loadNotifications = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+
+    try {
+      const res = await getNavbarNotificationsAction();
+      if (!isMountedRef.current || !res.success || !res.data) {
+        return;
+      }
+
+      const nextCount = res.data.count;
+      const recent = res.data.recent;
+      const nextUnreadIds = recent.filter((n) => !n.isRead).map((n) => n.id);
+
+      const shouldRing = shouldRingNotificationBell({
+        isInitialFetch: !hasInitializedRef.current,
+        prevCount: prevCountRef.current,
+        prevUnreadIds: prevUnreadIdsRef.current,
+        nextCount,
+        nextUnreadIds,
+      });
+
+      hasInitializedRef.current = true;
+      prevCountRef.current = nextCount;
+      prevUnreadIdsRef.current = new Set(nextUnreadIds);
+
+      setUnreadCount(nextCount);
+      setNotifications(recent);
+
+      if (shouldRing) {
+        triggerBellRing();
+      }
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [triggerBellRing]);
+
+  // Fetch awal, polling berkala saat tab aktif, focus window, & event refresh lokal
+  useEffect(() => {
+    isMountedRef.current = true;
+
+    const initialTimer = window.setTimeout(() => {
+      void loadNotifications();
+    }, 0);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadNotifications();
+      }
+    }, POLL_INTERVAL_MS);
+
+    const handleFocus = () => {
+      void loadNotifications();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void loadNotifications();
+      }
+    };
+
+    const handleRefreshEvent = () => {
+      void loadNotifications();
+    };
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener(NOTIFICATION_REFRESH_EVENT, handleRefreshEvent);
+
+    return () => {
+      isMountedRef.current = false;
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      if (ringStartTimerRef.current !== null) {
+        window.clearTimeout(ringStartTimerRef.current);
+      }
+      if (ringStopTimerRef.current !== null) {
+        window.clearTimeout(ringStopTimerRef.current);
+      }
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener(NOTIFICATION_REFRESH_EVENT, handleRefreshEvent);
+    };
+  }, [loadNotifications]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -63,15 +203,27 @@ export function NotificationBell() {
 
   const handleToggle = () => {
     if (!isOpen) {
-      loadNotifications();
+      startTransition(() => {
+        void loadNotifications();
+      });
     }
-    setIsOpen(!isOpen);
+    setIsOpen((prev) => !prev);
   };
 
   const handleMarkAsRead = async (id: string, link: string | null) => {
+    const wasUnread = notifications.some((n) => n.id === id && !n.isRead);
     await markNotificationAsReadAction(id);
+    if (!isMountedRef.current) return;
+
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
-    setUnreadCount((prev) => Math.max(0, prev - 1));
+    if (wasUnread) {
+      setUnreadCount((prev) => {
+        const next = Math.max(0, prev - 1);
+        prevCountRef.current = next;
+        return next;
+      });
+      prevUnreadIdsRef.current.delete(id);
+    }
     setIsOpen(false);
 
     if (link) {
@@ -83,8 +235,12 @@ export function NotificationBell() {
 
   const handleMarkAllAsRead = async () => {
     await markAllNotificationsAsReadAction();
+    if (!isMountedRef.current) return;
+
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
+    prevCountRef.current = 0;
+    prevUnreadIdsRef.current.clear();
   };
 
   const getCategoryIcon = (category: string) => {
@@ -113,11 +269,19 @@ export function NotificationBell() {
         type="button"
         onClick={handleToggle}
         aria-label="Notifikasi sistem"
+        aria-expanded={isOpen}
         className="relative p-2 rounded-xl text-slate-600 hover:text-[#102E50] hover:bg-slate-100 transition-colors cursor-pointer outline-hidden"
       >
-        <Bell className="w-5 h-5" />
+        <Bell
+          className={`w-5 h-5 transition-colors ${isRinging ? "animate-bell-ring text-[#102E50]" : ""}`}
+          aria-hidden="true"
+        />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-[#A8281C] text-white text-[10px] font-bold ring-2 ring-white">
+          <span
+            className={`absolute top-1 right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-[#A8281C] text-white text-[10px] font-bold ring-2 ring-white transition-transform duration-200 ${
+              isRinging ? "scale-110" : "scale-100"
+            }`}
+          >
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
