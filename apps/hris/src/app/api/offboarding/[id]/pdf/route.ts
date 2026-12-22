@@ -3,7 +3,10 @@ import { headers } from "next/headers";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, writeAudit } from "@pspk/db";
-import { getCaseRole } from "../../../../../server/services/offboarding/access";
+import {
+  getCaseRole,
+  getPassiveCaseViewRole,
+} from "../../../../../server/services/offboarding/access";
 import {
   generateExitClearancePdf,
   generateExitInterviewPdf,
@@ -44,6 +47,8 @@ export async function GET(
         employeeId: true,
         approverManagerId: true,
         finalApproverId: true,
+        finalApprovalNotifyEmployeeId: true,
+        exitInterview: { select: { interviewerId: true } },
         employee: { select: { employeeNo: true } },
       },
     });
@@ -56,6 +61,14 @@ export async function GET(
       caseRow,
       actorEmployeeId: authCtx.employeeId,
       isHr: isHrPerm,
+    });
+    const passiveRole = getPassiveCaseViewRole({
+      caseRow: {
+        employeeId: caseRow.employeeId,
+        finalApprovalNotifyEmployeeId: caseRow.finalApprovalNotifyEmployeeId,
+        exitInterviewInterviewerId: caseRow.exitInterview?.interviewerId ?? null,
+      },
+      actorEmployeeId: authCtx.employeeId,
     });
 
     let pdfBuffer: Buffer;
@@ -72,8 +85,11 @@ export async function GET(
     } else {
       let viewer: "HR" | "MANAGER" | "EMPLOYEE" | null = null;
       if (role.isHr) viewer = "HR";
-      else if (role.isOwner || role.isFinalApprover) viewer = "EMPLOYEE";
-      else if (role.isManager) viewer = "MANAGER";
+      else if (role.isOwner || role.isFinalApprover || passiveRole.isNotifyRecipient) {
+        viewer = "EMPLOYEE";
+      } else if (role.isManager || passiveRole.isExitInterviewer) {
+        viewer = "MANAGER";
+      }
 
       if (!viewer) {
         return new Response("Forbidden: Anda tidak berwenang mengunduh dokumen kasus ini.", {

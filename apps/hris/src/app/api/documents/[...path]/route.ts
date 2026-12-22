@@ -355,6 +355,8 @@ async function checkDocumentAccess(
         employeeId: true,
         approverManagerId: true,
         finalApproverId: true,
+        finalApprovalNotifyEmployeeId: true,
+        exitInterview: { select: { interviewerId: true } },
       },
     });
 
@@ -365,7 +367,9 @@ async function checkDocumentAccess(
     return (
       effectiveActorEmployeeId === offboardingCase.employeeId ||
       effectiveActorEmployeeId === offboardingCase.approverManagerId ||
-      effectiveActorEmployeeId === offboardingCase.finalApproverId
+      effectiveActorEmployeeId === offboardingCase.finalApproverId ||
+      effectiveActorEmployeeId === offboardingCase.finalApprovalNotifyEmployeeId ||
+      effectiveActorEmployeeId === offboardingCase.exitInterview?.interviewerId
     );
   }
 

@@ -321,6 +321,80 @@ export async function getFinalApproverCase(caseId: string, actorEmployeeId: stri
   });
 }
 
+/**
+ * Mengambil detail kasus lihat-saja bagi penerima pemberitahuan pengesahan HR langsung
+ * (dengan umpan balik, TANPA exitInterview dan TANPA interviewerNote).
+ */
+export async function getNotifyRecipientOffboardingCase(
+  caseId: string,
+  actorEmployeeId: string,
+) {
+  return prisma.offboardingCase.findFirst({
+    where: {
+      id: caseId,
+      finalApprovalNotifyEmployeeId: actorEmployeeId,
+      employeeId: { not: actorEmployeeId },
+    },
+    select: FINAL_APPROVER_CASE_SELECT,
+  });
+}
+
+/**
+ * Mengambil detail kasus lihat-saja bagi pewawancara exit interview non-HR
+ * (TANPA umpan balik, TANPA jawaban exitInterview, dan TANPA interviewerNote).
+ */
+export async function getInterviewerOffboardingCase(caseId: string, actorEmployeeId: string) {
+  return prisma.offboardingCase.findFirst({
+    where: {
+      id: caseId,
+      employeeId: { not: actorEmployeeId },
+      exitInterview: {
+        is: { interviewerId: actorEmployeeId },
+      },
+    },
+    select: {
+      ...MANAGER_CASE_SELECT,
+      exitInterview: {
+        select: {
+          scheduledAt: true,
+          completedAt: true,
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Memeriksa keterkaitan pegawai non-HR pada sebuah kasus untuk menentukan tujuan pengalihan rute.
+ */
+export async function getOffboardingNonHrAccessTarget(
+  caseId: string,
+  actorEmployeeId: string,
+): Promise<"/resign-saya" | `/persetujuan-offboarding/${string}` | null> {
+  const row = await prisma.offboardingCase.findUnique({
+    where: { id: caseId },
+    select: {
+      id: true,
+      employeeId: true,
+      approverManagerId: true,
+      finalApproverId: true,
+      finalApprovalNotifyEmployeeId: true,
+      exitInterview: { select: { interviewerId: true } },
+    },
+  });
+  if (!row) return null;
+  if (row.employeeId === actorEmployeeId) return "/resign-saya";
+  if (
+    row.approverManagerId === actorEmployeeId ||
+    row.finalApproverId === actorEmployeeId ||
+    row.finalApprovalNotifyEmployeeId === actorEmployeeId ||
+    row.exitInterview?.interviewerId === actorEmployeeId
+  ) {
+    return `/persetujuan-offboarding/${row.id}`;
+  }
+  return null;
+}
+
 export interface HrOffboardingListFilters {
   status?: OffboardingStatus | "ACTIVE" | "ALL";
   type?: OffboardingType | "ALL";

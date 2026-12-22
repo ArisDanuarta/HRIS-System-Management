@@ -9,6 +9,7 @@ import {
   getFinalApproverCandidates,
   getHrOffboardingCase,
   getLastSelectedFinalApproverId,
+  getOffboardingNonHrAccessTarget,
 } from "@/server/queries/offboarding.queries";
 import { getOffboardingReadiness } from "@/server/services/offboarding/readiness";
 import { computeMinLastDate } from "@/server/services/offboarding/notice-rule";
@@ -38,12 +39,20 @@ export default async function HrOffboardingDetailPage({
     redirect("/login");
   }
 
-  const authCtx = await getAuthContext(session.user.id);
-  if (!authCtx || !can(authCtx, "hris.offboarding.manage:all")) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  if (!authCtx) {
     redirect("/forbidden");
   }
 
-  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  if (!can(authCtx, "hris.offboarding.manage:all")) {
+    if (authCtx.employeeId) {
+      const target = await getOffboardingNonHrAccessTarget(id, authCtx.employeeId);
+      if (target) {
+        redirect(target);
+      }
+    }
+    redirect("/forbidden");
+  }
   const caseRaw = await getHrOffboardingCase(id);
   if (!caseRaw) {
     notFound();

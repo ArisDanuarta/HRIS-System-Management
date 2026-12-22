@@ -25,6 +25,7 @@ import {
   formatOffboardingDate,
   formatTenureIndonesia,
   nextStepFor,
+  type NextStepGuidance,
 } from "./offboarding-labels";
 import { OffboardingStatusBadge, OffboardingTypeBadge } from "./status-badge";
 import { OffboardingCaseStepper } from "./case-stepper";
@@ -82,10 +83,26 @@ const APPROVER_TABS: ReadonlyArray<{
   { key: "riwayat", label: "Riwayat", Icon: History },
 ];
 
-export function FinalApprovalView({ caseData }: { caseData: FinalApproverCaseData }) {
+export function FinalApprovalView({
+  caseData,
+  readOnly = false,
+  roleLabel = "Peran Anda: Pengesah Akhir",
+  customGuidance,
+  hideFeedbackTab = false,
+}: {
+  caseData: FinalApproverCaseData;
+  readOnly?: boolean;
+  roleLabel?: string;
+  customGuidance?: NextStepGuidance;
+  hideFeedbackTab?: boolean;
+}) {
   const router = useRouter();
   const dialogId = useId();
   const lastRefreshRef = useRef(0);
+
+  const visibleTabs = hideFeedbackTab
+    ? APPROVER_TABS.filter((tab) => tab.key !== "umpan-balik")
+    : APPROVER_TABS;
 
   const [activeTab, setActiveTab] = useState<ApproverTabKey>("ringkasan");
   const [toast, setToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
@@ -133,13 +150,13 @@ export function FinalApprovalView({ caseData }: { caseData: FinalApproverCaseDat
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     let nextIdx = idx;
-    if (e.key === "ArrowRight") nextIdx = (idx + 1) % APPROVER_TABS.length;
-    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + APPROVER_TABS.length) % APPROVER_TABS.length;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % visibleTabs.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + visibleTabs.length) % visibleTabs.length;
     else if (e.key === "Home") nextIdx = 0;
-    else if (e.key === "End") nextIdx = APPROVER_TABS.length - 1;
+    else if (e.key === "End") nextIdx = visibleTabs.length - 1;
     else return;
     e.preventDefault();
-    const nextTab = APPROVER_TABS[nextIdx];
+    const nextTab = visibleTabs[nextIdx];
     if (nextTab) {
       setActiveTab(nextTab.key);
       document.getElementById(`appr-tab-${nextTab.key}`)?.focus();
@@ -181,10 +198,12 @@ export function FinalApprovalView({ caseData }: { caseData: FinalApproverCaseDat
     });
   };
 
-  const guidance = nextStepFor(
-    { status: caseData.status, exitAppliedAt: caseData.exitAppliedAt },
-    "FINAL_APPROVER",
-  );
+  const guidance =
+    customGuidance ??
+    nextStepFor(
+      { status: caseData.status, exitAppliedAt: caseData.exitAppliedAt },
+      "FINAL_APPROVER",
+    );
 
   return (
     <div className="max-w-5xl mx-auto w-full space-y-6">
@@ -206,7 +225,7 @@ export function FinalApprovalView({ caseData }: { caseData: FinalApproverCaseDat
               <OffboardingStatusBadge status={caseData.status} />
               <OffboardingTypeBadge type={caseData.type} />
               <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
-                Peran Anda: Pengesah Akhir
+                {roleLabel}
               </span>
             </div>
             <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#102E50]">
@@ -289,7 +308,7 @@ export function FinalApprovalView({ caseData }: { caseData: FinalApproverCaseDat
       <NextStepCard guidance={guidance} />
 
       {/* Panel Keputusan Pengesah Akhir */}
-      {caseData.status === "PENDING_APPROVAL" && (
+      {!readOnly && caseData.status === "PENDING_APPROVAL" && (
         <section
           aria-label="Keputusan pengesahan akhir"
           className="rounded-2xl border border-[#102E50]/20 bg-[#f8faff] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
@@ -339,7 +358,7 @@ export function FinalApprovalView({ caseData }: { caseData: FinalApproverCaseDat
           aria-label="Detail kasus untuk pengesahan akhir"
           className="flex overflow-x-auto border-b border-slate-200 bg-[#f8faff] px-2 pt-2 gap-1"
         >
-          {APPROVER_TABS.map((tab, idx) => {
+          {visibleTabs.map((tab, idx) => {
             const isSelected = activeTab === tab.key;
             const Icon = tab.Icon;
             return (
