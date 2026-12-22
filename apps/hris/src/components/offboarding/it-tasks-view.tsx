@@ -1,17 +1,22 @@
 "use client";
 
-import React, { useEffect, useId, useState, useTransition } from "react";
+import React, { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Calendar,
+  Check,
   CheckCircle2,
+  Clock,
+  ExternalLink,
   KeyRound,
   Loader2,
   ShieldCheck,
   X,
 } from "lucide-react";
+import { resolveAppUrl } from "@pspk/shared";
 import { itConfirmClearanceAction } from "@/server/actions/offboarding.actions";
+import type { CredentialSyncInfo } from "@/server/services/offboarding/it-credential-sync";
 import {
   clearanceSourceLabel,
   formatOffboardingDate,
@@ -31,17 +36,25 @@ export interface ItTaskItem {
   employeeName: string;
   employeeNo: string;
   departmentName: string | null;
+  credentialSync?: CredentialSyncInfo | null;
 }
 
-export function ItTasksView({ tasks }: { tasks: ItTaskItem[] }) {
+export interface ItTasksViewProps {
+  tasks: ItTaskItem[];
+  sysmgmtUrl?: string;
+}
+
+export function ItTasksView({ tasks, sysmgmtUrl }: ItTasksViewProps) {
   const router = useRouter();
   const dialogId = useId();
+  const effectiveSysmgmtUrl = resolveAppUrl("sysmgmt", sysmgmtUrl);
 
   const [selectedTask, setSelectedTask] = useState<ItTaskItem | null>(null);
   const [note, setNote] = useState("");
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [isPending, startTransition] = useTransition();
+  const lastFocusRefreshRef = useRef<number>(0);
 
   useEffect(() => {
     if (!toast) return;
@@ -57,6 +70,30 @@ export function ItTasksView({ tasks }: { tasks: ItTaskItem[] }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedTask, isPending]);
+
+  // Muat ulang status sinkronisasi SysMgmt saat Admin IT kembali ke tab Tugas IT
+  useEffect(() => {
+    const refreshIfNeeded = () => {
+      if (selectedTask || isPending) return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 3_000) return;
+      lastFocusRefreshRef.current = now;
+      router.refresh();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        refreshIfNeeded();
+      }
+    };
+
+    window.addEventListener("focus", refreshIfNeeded);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("focus", refreshIfNeeded);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [router, selectedTask, isPending]);
 
   const handleConfirm = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -143,12 +180,22 @@ export function ItTasksView({ tasks }: { tasks: ItTaskItem[] }) {
         <ul className="space-y-3">
           {tasks.map((task) => {
             const isOverdue = task.daysLeft <= 0;
+            const sync = task.credentialSync ?? null;
+            const isCredential = task.source === "CREDENTIAL";
+            const sysmgmtSearchHref = `${effectiveSysmgmtUrl.replace(/\/$/, "")}/kredensial?q=${encodeURIComponent(task.title)}`;
+
             return (
               <li
                 key={task.id}
-                className="rounded-2xl border border-[#dee9fc] bg-white p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+                className={`rounded-2xl border bg-white p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 ${
+                  sync?.state === "READY"
+                    ? "border-emerald-300 bg-emerald-50/15"
+                    : sync?.state === "PARTIAL"
+                      ? "border-amber-300"
+                      : "border-[#dee9fc]"
+                }`}
               >
-                <div className="space-y-1.5 min-w-0">
+                <div className="space-y-2 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-md bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
                       {clearanceSourceLabel(task.source)}
@@ -168,6 +215,32 @@ export function ItTasksView({ tasks }: { tasks: ItTaskItem[] }) {
                           ? "Hari terakhir hari ini"
                           : `Sisa ${task.daysLeft} hari`}
                     </span>
+                    {sync && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                          sync.state === "READY"
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : sync.state === "PARTIAL"
+                              ? "bg-amber-50 text-amber-900 border-amber-200"
+                              : "bg-slate-100 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        {sync.state === "READY" ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : sync.state === "PARTIAL" ? (
+                          <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {sync.state === "READY"
+                            ? "Siap dikonfirmasi"
+                            : sync.state === "PARTIAL"
+                              ? "Baru sebagian diperbarui"
+                              : "Menunggu perubahan di SysMgmt"}
+                        </span>
+                      </span>
+                    )}
                     {task.exitAppliedAt && (
                       <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
                         Akses HRIS sudah dicabut
@@ -177,6 +250,42 @@ export function ItTasksView({ tasks }: { tasks: ItTaskItem[] }) {
 
                   <h2 className="text-base font-bold text-slate-900">{task.title}</h2>
                   {task.detail && <p className="text-xs sm:text-sm text-slate-600">{task.detail}</p>}
+
+                  {sync && (
+                    <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs space-y-1.5">
+                      <p className="font-medium text-slate-700">{sync.summaryLabel}</p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <span
+                          className={`inline-flex items-center gap-1 font-medium ${
+                            sync.picChanged || !sync.isActive || !sync.credentialFound
+                              ? "text-emerald-800"
+                              : "text-amber-800"
+                          }`}
+                        >
+                          {sync.picChanged || !sync.isActive || !sync.credentialFound ? (
+                            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{sync.picStatusText}</span>
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 font-medium ${
+                            sync.passwordRotated || !sync.isActive || !sync.credentialFound
+                              ? "text-emerald-800"
+                              : "text-amber-800"
+                          }`}
+                        >
+                          {sync.passwordRotated || !sync.isActive || !sync.credentialFound ? (
+                            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{sync.passwordStatusText}</span>
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                   <p className="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
                     <span>
@@ -191,18 +300,35 @@ export function ItTasksView({ tasks }: { tasks: ItTaskItem[] }) {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDialogError(null);
-                    setNote("");
-                    setSelectedTask(task);
-                  }}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#102E50] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#193d68] cursor-pointer"
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  <span>Konfirmasi selesai</span>
-                </button>
+                <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                  {isCredential && (
+                    <a
+                      href={sysmgmtSearchHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#102E50] hover:bg-slate-50 transition-colors"
+                    >
+                      <span>Kelola di SysMgmt</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDialogError(null);
+                      setNote(sync?.suggestedNote ?? "");
+                      setSelectedTask(task);
+                    }}
+                    className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer transition-colors ${
+                      sync?.state === "READY"
+                        ? "bg-emerald-700 hover:bg-emerald-800"
+                        : "bg-[#102E50] hover:bg-[#193d68]"
+                    }`}
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Konfirmasi selesai</span>
+                  </button>
+                </div>
               </li>
             );
           })}
