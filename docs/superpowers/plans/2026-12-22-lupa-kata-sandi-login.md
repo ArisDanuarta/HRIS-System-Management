@@ -57,19 +57,19 @@
 - Consumes: `prisma`, `writeAudit` (`@pspk/db`), `resolveEmployeeDeliveryEmail` (`@pspk/shared`).
 - Produces: `sendResetPasswordEmail`, `sendResetPasswordSuccessEmail`, ekspor client `requestPasswordReset` & `resetPassword`, konfigurasi `sendResetPassword`, `onPasswordReset`, `revokeSessionsOnPasswordReset: true`, `resetPasswordTokenExpiresIn: 3600`, dan rate limit reset kata sandi.
 
-- [ ] Tambahkan `"nodemailer": "^10.0.10"` & `"@types/nodemailer": "^8.0.2"` ke `packages/auth/package.json` dan jalankan `pnpm install`.
-- [ ] Buat `packages/auth/src/reset-password-email.ts` berisi:
+- [x] Tambahkan `"nodemailer": "^10.0.10"` & `"@types/nodemailer": "^8.0.2"` ke `packages/auth/package.json` dan jalankan `pnpm install`.
+- [x] Buat `packages/auth/src/reset-password-email.ts` berisi:
   - `sendResetPasswordEmail`: template HTML PSPK berisi tautan reset (berlaku 1 jam), mode SMTP nyata atau simulasi aman non-produksi tanpa membocorkan token di log produksi.
   - `sendResetPasswordSuccessEmail`: template HTML PSPK konfirmasi bahwa kata sandi berhasil diubah & seluruh sesi lain dicabut.
-- [ ] Buat unit test `packages/auth/src/reset-password-email.test.ts` (simulasi dev tanpa SMTP, blokir log token di production tanpa SMTP, pembersihan spasi Gmail App Password).
-- [ ] Perbarui `packages/auth/src/index.ts`:
+- [x] Buat unit test `packages/auth/src/reset-password-email.test.ts` (simulasi dev tanpa SMTP, blokir log token di production tanpa SMTP, pembersihan spasi Gmail App Password).
+- [x] Perbarui `packages/auth/src/index.ts`:
   - `resetPasswordTokenExpiresIn: 3600`, `revokeSessionsOnPasswordReset: true`.
   - `sendResetPassword`: cek `prisma.user.findUnique` (`isActive`, `email`, `name`, `employee: { select: { workEmail, personalEmail, fullName } }`). Tolak kirim jika `!dbUser || !dbUser.isActive`; tentukan email tujuan via `resolveEmployeeDeliveryEmail` dengan fallback `dbUser.email`.
   - `onPasswordReset`: perbarui `mustChangePassword: false` & `passwordChangedAt: new Date()`, tulis `AuditLog` (`PASSWORD_RESET`), dan kirim email konfirmasi berhasil ke alamat tujuan yang sama (`workEmail` bila ada, atau `personalEmail`).
   - Tambahkan rate limit `"/request-password-reset": { window: 60, max: 3 }` dan `"/reset-password": { window: 60, max: 5 }`.
-- [ ] Perbarui `packages/auth/src/client.ts` untuk mengekspor `requestPasswordReset` dan `resetPassword`.
-- [ ] Perbarui `packages/auth/src/index.test.ts` untuk memverifikasi konfigurasi reset password & rate limit.
-- [ ] Verifikasi Quality Guard: `pnpm --filter @pspk/auth typecheck`, `pnpm exec vitest run packages/auth/`.
+- [x] Perbarui `packages/auth/src/client.ts` untuk mengekspor `requestPasswordReset` dan `resetPassword`.
+- [x] Perbarui `packages/auth/src/index.test.ts` untuk memverifikasi konfigurasi reset password & rate limit.
+- [x] Verifikasi Quality Guard: `pnpm --filter @pspk/auth typecheck`, `pnpm exec vitest run packages/auth/`.
 
 ---
 
@@ -85,14 +85,14 @@
 - Consumes: `AnimatePresence`, `motion`, `MotionConfig` (`motion/react`), `PspkLogo`, `PspkLockup`, `resolveAppUrl` (`@pspk/shared`).
 - Produces: `evaluatePasswordStrength`, `LoginPage` (dengan mode `login` / `forgot` / `forgot-sent`), `ResetPasswordPage`.
 
-- [ ] Buat helper murni `password-strength.ts` + unit test `password-strength.test.ts` (minimal 8 karakter, huruf besar & kecil, angka, konfirmasi cocok, skor 0–4).
-- [ ] Perbarui `LoginPage` (`packages/ui/src/login-page.tsx`):
+- [x] Buat helper murni `password-strength.ts` + unit test `password-strength.test.ts` (minimal 8 karakter, huruf besar & kecil, angka, konfirmasi cocok, skor 0–4).
+- [x] Perbarui `LoginPage` (`packages/ui/src/login-page.tsx`):
   - Tambah props `initialMode?: "login" | "forgot"` dan `onRequestPasswordReset?: (data: { email: string; redirectTo: string }) => Promise<{ error?: string } | void>`.
   - Gunakan `<MotionConfig reducedMotion="user">` dan `<AnimatePresence mode="wait" initial={false}>` untuk transisi halus antara mode `"login"`, `"forgot"`, dan `"forgot-sent"`.
   - Prefill input email dari form login saat berpindah ke `"forgot"`; tombol kirim dengan loading & cegah double submit; layar `"forgot-sent"` dengan animasi ikon halus, pesan aman *anti user-enumeration*, hitung mundur 60 detik sebelum kirim ulang, dan tombol kembali ke masuk.
-- [ ] Buat `ResetPasswordPage` (`packages/ui/src/reset-password-page.tsx`) senada 100% dengan `LoginPage` (shell 2 kolom PSPK, judul `Lora`, badge portal, 3 state bertransisi mulus: token invalid/kedaluwarsa dengan tombol *"Minta tautan baru"*, form sandi baru + kekuatan sandi + Caps Lock, dan konfirmasi sukses dengan tombol *"Masuk sekarang"*).
-- [ ] Ekspor `ResetPasswordPage` dan `password-strength` di `packages/ui/src/index.ts`.
-- [ ] Verifikasi Quality Guard: `pnpm exec vitest run packages/ui/`, `pnpm --filter @pspk/ui typecheck`, `pnpm --filter @pspk/hris typecheck`, `pnpm --filter @pspk/sysmgmt typecheck`.
+- [x] Buat `ResetPasswordPage` (`packages/ui/src/reset-password-page.tsx`) senada 100% dengan `LoginPage` (shell 2 kolom PSPK, judul `Lora`, badge portal, 3 state bertransisi mulus: token invalid/kedaluwarsa dengan tombol *"Minta tautan baru"*, form sandi baru + kekuatan sandi + Caps Lock, dan konfirmasi sukses dengan tombol *"Masuk sekarang"*).
+- [x] Ekspor `ResetPasswordPage` dan `password-strength` di `packages/ui/src/index.ts`.
+- [x] Verifikasi Quality Guard: `pnpm exec vitest run packages/ui/`, `pnpm --filter @pspk/ui typecheck`, `pnpm --filter @pspk/hris typecheck`, `pnpm --filter @pspk/sysmgmt typecheck`.
 
 ---
 
@@ -107,10 +107,10 @@
 **Interfaces:**
 - Consumes: `LoginPage`, `ResetPasswordPage` (`@pspk/ui`), `requestPasswordReset`, `resetPassword` (`@pspk/auth/client`).
 
-- [ ] Perbarui halaman `/login` dan `LoginPageClient` pada HRIS & SysMgmt: baca `searchParams.mode === "forgot"` untuk `initialMode`, serta sambungkan `onRequestPasswordReset` ke `requestPasswordReset({ email, redirectTo: `${window.location.origin}/reset-kata-sandi` })`.
-- [ ] Buat `/reset-kata-sandi` (`page.tsx` + `reset-password-client.tsx`) pada HRIS & SysMgmt: baca `searchParams.token` & `searchParams.error`, teruskan ke `ResetPasswordPage`, dan panggil `resetPassword({ newPassword, token })`.
-- [ ] Buat rute `/lupa-kata-sandi/page.tsx` pada HRIS & SysMgmt yang mengarahkan mulus ke `/login?mode=forgot`.
-- [ ] Verifikasi Quality Guard: `pnpm typecheck`, `pnpm lint`, dan cek referensi rute.
+- [x] Perbarui halaman `/login` dan `LoginPageClient` pada HRIS & SysMgmt: baca `searchParams.mode === "forgot"` untuk `initialMode`, serta sambungkan `onRequestPasswordReset` ke `requestPasswordReset({ email, redirectTo: `${window.location.origin}/reset-kata-sandi` })`.
+- [x] Buat `/reset-kata-sandi` (`page.tsx` + `reset-password-client.tsx`) pada HRIS & SysMgmt: baca `searchParams.token` & `searchParams.error`, teruskan ke `ResetPasswordPage`, dan panggil `resetPassword({ newPassword, token })`.
+- [x] Buat rute `/lupa-kata-sandi/page.tsx` pada HRIS & SysMgmt yang mengarahkan mulus ke `/login?mode=forgot`.
+- [x] Verifikasi Quality Guard: `pnpm typecheck`, `pnpm lint`, dan cek referensi rute.
 
 ---
 
@@ -118,11 +118,11 @@
 **Files:**
 - Modify: `docs/PROGRESS.md` & `docs/OPEN_QUESTIONS.md`
 
-- [ ] Jalankan seluruh unit/integrasi test (`pnpm test`), `pnpm typecheck`, `pnpm lint`, dan `pnpm build`.
-- [ ] Jalankan uji E2E live pada dev server HRIS (`:3001`) dan SysMgmt (`:3002`) dengan akun uji sementara:
+- [x] Jalankan seluruh unit/integrasi test (`pnpm test`), `pnpm typecheck`, `pnpm lint`, dan `pnpm build`.
+- [x] Jalankan uji E2E live pada dev server HRIS (`:3001`) dan SysMgmt (`:3002`) dengan akun uji sementara:
   - Permintaan reset kata sandi dari kedua portal (termasuk skenario pegawai hanya email pribadi vs pegawai dengan `@pspk.id`).
   - Akun nonaktif (`isActive = false`) tidak mendapat token/email reset.
   - Konsumsi token sekali pakai di `core.verifications`, verifikasi `mustChangePassword = false`, sesi lama tercabut, audit `PASSWORD_RESET` tercatat, dan berhasil login memakai kata sandi baru (bersihkan akun uji setelahnya).
-- [ ] Periksa responsivitas 360px dan 1366px serta transisi animasi di UI.
-- [ ] Perbarui `docs/PROGRESS.md` & `docs/OPEN_QUESTIONS.md` (#8 soal SMTP).
-- [ ] Susun Laporan Akhir Quality Guard lengkap.
+- [ ] Periksa responsivitas 360px dan 1366px serta transisi animasi di UI (terhambat Chrome DevTools `DevToolsActivePort` tidak aktif; perlu cek manual di browser).
+- [x] Perbarui `docs/PROGRESS.md` & `docs/OPEN_QUESTIONS.md` (#8 soal SMTP).
+- [x] Susun Laporan Akhir Quality Guard lengkap.

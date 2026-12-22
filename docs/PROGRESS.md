@@ -4,6 +4,36 @@ Dokumen ini diperbarui secara berkala pada setiap akhir fase/tugas.
 
 ---
 
+## [Fitur Lupa Kata Sandi & Atur Ulang Kata Sandi (HRIS & SysMgmt)] — 2026-12-22
+
+**Status:** Selesai diimplementasikan & terverifikasi (Task 1 sampai Task 4; tersisa pemeriksaan visual langsung di browser manual).
+
+### Ringkasan Implementasi
+
+1. **Backend Auth & Email (`@pspk/auth`):**
+   - Menambahkan dukungan alur *reset link* bawaan Better Auth `1.7.5` (`/request-password-reset`, `/reset-password/:token`, `/reset-password`) melalui konfigurasi `sendResetPassword`, `onPasswordReset`, `resetPasswordTokenExpiresIn: 3600` (1 jam), `revokeSessionsOnPasswordReset: true`, serta batas laju (*rate limit*) `3/60s` untuk permintaan reset dan `5/60s` untuk simpan sandi baru.
+   - Penentuan penerima email tautan reset dan email konfirmasi berhasil diubah memakai `resolveEmployeeDeliveryEmail` (`@pspk/shared`): mengirim ke alamat `@pspk.id` bila pegawai memiliki `workEmail`, atau ke `personalEmail` bila hanya memiliki email pribadi (dengan fallback `User.email`).
+   - Akun nonaktif (`User.isActive === false`) tidak dikirimkan tautan reset sementara API tetap mengembalikan respons generik agar status akun tidak bocor.
+   - Setelah reset berhasil: `mustChangePassword` disetel menjadi `false`, `passwordChangedAt` diisi, seluruh sesi aktif dicabut, `AuditLog` (`PASSWORD_RESET`, `app: "system"`) dicatat, dan email konfirmasi perubahan kata sandi dikirimkan via Nodemailer (`packages/auth/src/reset-password-email.ts`).
+2. **Komponen UI & Animasi (`@pspk/ui`):**
+   - Menambahkan helper `evaluatePasswordStrength` (`packages/ui/src/password-strength.ts`) beserta unit test.
+   - Memperbarui `LoginPage` (`packages/ui/src/login-page.tsx`) dengan mode `"login"`, `"forgot"`, dan `"forgot-sent"` bertransisi mulus menggunakan `motion/react` (`AnimatePresence` + `MotionConfig reducedMotion="user"`), prefill email, anti *double submit*, dan hitung mundur kirim ulang 60 detik.
+   - Membuat komponen bersama `ResetPasswordPage` (`packages/ui/src/reset-password-page.tsx`) yang selaras dengan shell `LoginPage` (status token tidak valid/kedaluwarsa, form sandi baru dengan indikator kekuatan sandi & deteksi Caps Lock, serta layar sukses).
+3. **Integrasi Rute Portal (`apps/hris` & `apps/sysmgmt`):**
+   - Memperbarui `/login` pada HRIS & SysMgmt agar mendukung `?mode=forgot` dan memanggil `requestPasswordReset` sesuai origin portal.
+   - Menambahkan halaman `/reset-kata-sandi` (beserta pengalihan `/lupa-kata-sandi` ke `/login?mode=forgot`) pada HRIS (`:3001`) dan System Management (`:3002`).
+
+### Hasil Verifikasi Task 4
+
+- `pnpm typecheck`: 9/9 paket lolos.
+- `pnpm lint`: 3/3 task lint lolos.
+- `pnpm test`: 128 file uji, 969 kasus uji lolos seluruhnya.
+- `pnpm build`: `@pspk/db#generate`, `@pspk/hris#build`, dan `@pspk/sysmgmt#build` lolos.
+- Uji E2E langsung terhadap server HRIS (`:3001`), SysMgmt (`:3002`), dan PostgreSQL lokal lolos (rute SSR publik, reset via email pribadi pada HRIS, reset via email `@pspk.id` pada SysMgmt, pencabutan sesi lama, audit log `PASSWORD_RESET`, token sekali pakai, akun nonaktif & email tak dikenal, serta redirect `INVALID_TOKEN`), dan seluruh data uji sementara telah dibersihkan.
+- Pemeriksaan visual di browser via Chrome DevTools belum berjalan karena `DevToolsActivePort` Chrome tidak tersedia; disarankan pengecekan visual manual di browser pada `360px` dan `1366px`.
+
+---
+
 ## [Fitur Offboarding Karyawan Lengkap (Task 0–14)] — 2026-12-21
 
 - **Status:** Selesai Diimplementasikan & Terverifikasi (unit/integrasi, live E2E lintas 5 peran + SysMgmt, `typecheck`, `lint`, `build`)
