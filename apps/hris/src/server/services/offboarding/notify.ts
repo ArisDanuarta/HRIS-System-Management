@@ -46,6 +46,35 @@ async function getActiveUserIdsForRole(roleKey: string, excludeUserId?: string |
   return Array.from(set);
 }
 
+async function hasHrOffboardingManageAccess(userId: string): Promise<boolean> {
+  const row = await prisma.userRole.findFirst({
+    where: {
+      userId,
+      user: { isActive: true },
+      role: {
+        permissions: {
+          some: {
+            permission: { key: "hris.offboarding.manage:all" },
+          },
+        },
+      },
+    },
+    select: { userId: true },
+  });
+  return Boolean(row);
+}
+
+async function resolveCaseLinkForRecipient(
+  userId: string,
+  caseId: string,
+  hrQuerySuffix = "",
+): Promise<string> {
+  const isHrUser = await hasHrOffboardingManageAccess(userId);
+  return isHrUser
+    ? `/offboarding/${caseId}${hrQuerySuffix}`
+    : `/persetujuan-offboarding/${caseId}`;
+}
+
 async function sendMany(
   userIds: Array<string | null | undefined>,
   payload: {
@@ -234,11 +263,16 @@ export async function notifyOffboarding(
         link: "/resign-saya",
       });
       if (extra?.interviewerUserId) {
+        const link = await resolveCaseLinkForRecipient(
+          extra.interviewerUserId,
+          caseId,
+          "?tab=exit-interview",
+        );
         await sendMany([extra.interviewerUserId], {
           title: "Penugasan Pewawancara Exit Interview",
           message: `Anda dijadwalkan sebagai pewawancara exit interview untuk ${empName}.`,
           type: "ACTION_REQUIRED",
-          link: `/offboarding/${caseId}?tab=exit-interview`,
+          link,
         });
       }
       break;
@@ -329,12 +363,15 @@ export async function notifyOffboarding(
           where: { id: extra.notifyEmployeeId },
           select: { userId: true },
         });
-        await sendMany([target?.userId], {
-          title: "Pemberitahuan Pengesahan Offboarding oleh HR",
-          message: `HR mengesahkan langsung proses offboarding ${empName} dengan tanggal terakhir bekerja ${lastDateStr}.`,
-          type: "INFO",
-          link: `/offboarding/${caseId}`,
-        });
+        if (target?.userId) {
+          const link = await resolveCaseLinkForRecipient(target.userId, caseId);
+          await sendMany([target.userId], {
+            title: "Pemberitahuan Pengesahan Offboarding oleh HR",
+            message: `HR mengesahkan langsung proses offboarding ${empName} dengan tanggal terakhir bekerja ${lastDateStr}.`,
+            type: "INFO",
+            link,
+          });
+        }
       }
       break;
     }

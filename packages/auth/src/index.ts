@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma, writeAudit } from "@pspk/db";
 import { cleanIpAddress, resolveEmployeeDeliveryEmail } from "@pspk/shared";
@@ -204,6 +205,18 @@ export const auth = betterAuth({
     session: {
       create: {
         before: async (session) => {
+          const dbUser = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { isActive: true },
+          });
+          if (!dbUser || !dbUser.isActive) {
+            throw APIError.from("FORBIDDEN", {
+              message:
+                "Akun Anda berstatus nonaktif dan tidak dapat masuk ke sistem. Hubungi Admin HR atau Administrator TI.",
+              code: "INACTIVE_USER",
+            });
+          }
+
           return {
             data: {
               ...session,

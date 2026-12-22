@@ -52,3 +52,39 @@ export function assertNotSelf(caseEmployeeId: string, actorEmployeeId: string | 
     throw new Error("Anda tidak dapat memproses kasus offboarding milik Anda sendiri.");
   }
 }
+
+export interface PassiveViewAccessInput {
+  caseRow: {
+    employeeId: string;
+    finalApprovalNotifyEmployeeId?: string | null;
+    exitInterviewInterviewerId?: string | null;
+  };
+  actorEmployeeId: string | null;
+}
+
+export interface PassiveViewRole {
+  isNotifyRecipient: boolean;
+  isExitInterviewer: boolean;
+}
+
+/**
+ * Menentukan akses lihat-saja (non-mutasi) untuk penerima tembusan pengesahan HR langsung
+ * maupun pewawancara exit interview non-HR, dengan tetap menjaga aturan konflik kepentingan.
+ */
+export function getPassiveCaseViewRole(p: PassiveViewAccessInput): PassiveViewRole {
+  const isOwner = Boolean(p.actorEmployeeId && p.actorEmployeeId === p.caseRow.employeeId);
+  if (isOwner || !p.actorEmployeeId) {
+    return { isNotifyRecipient: false, isExitInterviewer: false };
+  }
+
+  return {
+    isNotifyRecipient: Boolean(
+      p.caseRow.finalApprovalNotifyEmployeeId &&
+        p.actorEmployeeId === p.caseRow.finalApprovalNotifyEmployeeId,
+    ),
+    isExitInterviewer: Boolean(
+      p.caseRow.exitInterviewInterviewerId &&
+        p.actorEmployeeId === p.caseRow.exitInterviewInterviewerId,
+    ),
+  };
+}
