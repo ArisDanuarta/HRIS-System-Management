@@ -3,6 +3,8 @@ export * from "./input";
 export * from "./currency-input";
 export * from "./app-switcher";
 export * from "./login-page";
+export * from "./reset-password-page";
+export * from "./password-strength";
 export * from "./states";
 export * from "./help-center-view";
 export * from "./pspk-logo";
