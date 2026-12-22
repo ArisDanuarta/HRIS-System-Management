@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { getSession, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { getTodayDateStringInTimeZone, diffCalendarDays } from "@pspk/db";
+import { resolveAppUrl } from "@pspk/shared";
 import { getItClearanceTasks } from "@/server/queries/offboarding.queries";
 import { ItTasksView, type ItTaskItem } from "@/components/offboarding/it-tasks-view";
 
@@ -49,8 +50,14 @@ export default async function TugasItOffboardingPage() {
       employeeName: t.case.employee.fullName,
       employeeNo: t.case.employee.employeeNo,
       departmentName: t.case.employee.currentDepartment?.name ?? null,
+      credentialSync: t.credentialSync,
     };
   });
 
-  return <ItTasksView tasks={tasks} />;
+  const sysmgmtUrl = resolveAppUrl(
+    "sysmgmt",
+    process.env.SYSMGMT_URL || process.env.NEXT_PUBLIC_SYSMGMT_URL,
+  );
+
+  return <ItTasksView tasks={tasks} sysmgmtUrl={sysmgmtUrl} />;
 }
