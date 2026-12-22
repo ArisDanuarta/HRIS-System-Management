@@ -15,6 +15,9 @@ vi.mock("@pspk/db", async () => {
         count: vi.fn(),
         groupBy: vi.fn(),
       },
+      offboardingCase: {
+        findMany: vi.fn(),
+      },
     },
   };
 });
@@ -82,11 +85,22 @@ describe("credential.queries.ts", () => {
       { category: "SOCIAL_MEDIA", _count: { id: 1 } },
       { category: "WEBSITE_HOSTING", _count: { id: 1 } },
     ] as unknown as Awaited<ReturnType<typeof prisma.credential.groupBy>>);
+    vi.mocked(prisma.offboardingCase.findMany).mockResolvedValueOnce([
+      { employeeId: "emp-1" },
+    ] as unknown as Awaited<ReturnType<typeof prisma.offboardingCase.findMany>>);
 
     const result = await getCredentialsDirectory();
 
     expect(result.total).toBe(2);
     expect(result.credentials.length).toBe(2);
+    expect(prisma.offboardingCase.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          employeeId: { in: ["emp-1"] },
+        }),
+        select: { employeeId: true },
+      }),
+    );
 
     const first = result.credentials[0]!;
     expect(first.title).toBe("Instagram Resmi PSPK");
@@ -94,10 +108,12 @@ describe("credential.queries.ts", () => {
     // Memastikan field passwordEnc tidak diekspos di SerializedCredential
     expect("passwordEnc" in first).toBe(false);
     expect(first.needsRotation).toBe(false);
+    expect(first.isPicOffboarding).toBe(true);
 
     const second = result.credentials[1]!;
     expect(second.title).toBe("cPanel Rumahweb");
     expect(second.needsRotation).toBe(true); // > 90 hari
+    expect(second.isPicOffboarding).toBe(false);
   });
 
   it("harus menghitung metrik agregat kredensial dengan benar", async () => {
