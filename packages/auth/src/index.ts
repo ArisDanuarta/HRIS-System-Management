@@ -1,7 +1,11 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { prisma } from "@pspk/db";
-import { cleanIpAddress } from "@pspk/shared";
+import { prisma, writeAudit } from "@pspk/db";
+import { cleanIpAddress, resolveEmployeeDeliveryEmail } from "@pspk/shared";
+import {
+  sendPasswordResetSuccessEmail,
+  sendResetPasswordEmail,
+} from "./reset-password-email";
 
 const authCookieDomain = process.env.AUTH_COOKIE_DOMAIN?.trim();
 
@@ -19,6 +23,43 @@ export function resolveAuthSecret(): string {
   }
 
   return "development-and-build-secret-key-minimum-32-chars";
+}
+
+async function resolveActiveResetRecipient(userId: string) {
+  const dbUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      isActive: true,
+      employee: {
+        select: {
+          workEmail: true,
+          personalEmail: true,
+          fullName: true,
+        },
+      },
+    },
+  });
+
+  if (!dbUser || !dbUser.isActive) {
+    return null;
+  }
+
+  // Sesuai kebijakan email PSPK: prioritaskan akun @pspk.id bila ada, fallback ke email pribadi jika hanya punya pribadi
+  const delivery = dbUser.employee
+    ? resolveEmployeeDeliveryEmail({
+        workEmail: dbUser.employee.workEmail,
+        personalEmail: dbUser.employee.personalEmail,
+      })
+    : { email: null };
+
+  return {
+    to: delivery.email || dbUser.email,
+    fullName: dbUser.employee?.fullName || dbUser.name,
+    accountEmail: dbUser.email,
+  };
 }
 
 export const auth = betterAuth({
@@ -44,6 +85,61 @@ export const auth = betterAuth({
     enabled: true,
     disableSignUp: true,
     minPasswordLength: 8,
+    resetPasswordTokenExpiresIn: 3600,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      const recipient = await resolveActiveResetRecipient(user.id);
+      if (!recipient) {
+        // Akun nonaktif (termasuk mantan pegawai offboarding) diblokir diam-diam tanpa bocor status
+        return;
+      }
+
+      const sendRes = await sendResetPasswordEmail({
+        to: recipient.to,
+        fullName: recipient.fullName,
+        accountEmail: recipient.accountEmail,
+        resetUrl: url,
+      });
+
+      if (!sendRes.success) {
+        console.error("[AUTH] Gagal mengirim tautan atur ulang kata sandi:", sendRes.error || sendRes.message);
+      }
+    },
+    onPasswordReset: async ({ user }) => {
+      const now = new Date();
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          mustChangePassword: false,
+          passwordChangedAt: now,
+        },
+      });
+
+      const recipient = await resolveActiveResetRecipient(user.id);
+
+      await writeAudit({
+        actorUserId: user.id,
+        actorEmail: user.email,
+        app: "auth",
+        action: "PASSWORD_RESET",
+        entityType: "User",
+        entityId: user.id,
+        after: {
+          mustChangePassword: false,
+          notificationEmail: recipient?.to ?? user.email,
+          revokedOtherSessions: true,
+        },
+      });
+
+      if (recipient) {
+        await sendPasswordResetSuccessEmail({
+          to: recipient.to,
+          fullName: recipient.fullName,
+          accountEmail: recipient.accountEmail,
+          changedAt: now,
+        }).catch(() => undefined);
+      }
+    },
   },
   rateLimit: {
     enabled: true,
@@ -52,6 +148,14 @@ export const auth = betterAuth({
     storage: "memory",
     customRules: {
       "/sign-in/email": {
+        window: 60,
+        max: 5,
+      },
+      "/request-password-reset": {
+        window: 60,
+        max: 3,
+      },
+      "/reset-password": {
         window: 60,
         max: 5,
       },

@@ -37,16 +37,28 @@ describe("@pspk/auth configuration and exports", () => {
     expect(typeof getUserProfile).toBe("function");
   });
 
-  it("harus menerapkan konfigurasi keamanan ketat (disableSignUp, minPasswordLength 8, rateLimit)", () => {
+  it("harus menerapkan konfigurasi keamanan ketat (disableSignUp, minPasswordLength 8, resetPassword, rateLimit)", () => {
     const emailAndPasswordOpts = auth.options.emailAndPassword;
     expect(emailAndPasswordOpts).toBeDefined();
     expect(emailAndPasswordOpts?.disableSignUp).toBe(true);
     expect(emailAndPasswordOpts?.minPasswordLength).toBe(8);
+    expect(emailAndPasswordOpts?.resetPasswordTokenExpiresIn).toBe(3600);
+    expect(emailAndPasswordOpts?.revokeSessionsOnPasswordReset).toBe(true);
+    expect(typeof emailAndPasswordOpts?.sendResetPassword).toBe("function");
+    expect(typeof emailAndPasswordOpts?.onPasswordReset).toBe("function");
 
     const rateLimitOpts = auth.options.rateLimit;
     expect(rateLimitOpts).toBeDefined();
     expect(rateLimitOpts?.enabled).toBe(true);
     expect(rateLimitOpts?.customRules?.["/sign-in/email"]).toEqual({
+      window: 60,
+      max: 5,
+    });
+    expect(rateLimitOpts?.customRules?.["/request-password-reset"]).toEqual({
+      window: 60,
+      max: 3,
+    });
+    expect(rateLimitOpts?.customRules?.["/reset-password"]).toEqual({
       window: 60,
       max: 5,
     });
