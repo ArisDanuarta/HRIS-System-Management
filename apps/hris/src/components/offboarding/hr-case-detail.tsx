@@ -114,6 +114,7 @@ export interface HrCaseDetailProps {
   defaultApproverId: string | null;
   minLastDate: string;
   initialTab?: string;
+  isCurrentUserManager?: boolean;
 }
 
 type HrTabKey =
@@ -158,6 +159,7 @@ export function HrCaseDetail({
   defaultApproverId,
   minLastDate,
   initialTab,
+  isCurrentUserManager = false,
 }: HrCaseDetailProps) {
   const router = useRouter();
   const dialogId = useId();
@@ -594,6 +596,30 @@ export function HrCaseDetail({
           }
         }}
       />
+
+      {caseData.status === "PENDING_MANAGER" && isCurrentUserManager && (
+        <section
+          aria-label="Pintasan tinjauan atasan langsung"
+          className="rounded-2xl border border-[#F2AF3E]/60 bg-amber-50/75 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        >
+          <div className="space-y-1 min-w-0">
+            <p className="text-sm font-bold text-[#102E50]">
+              Anda tercatat sebagai atasan langsung pada pengajuan ini
+            </p>
+            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              Konfirmasi pengajuan atau pencatatan keberatan atasan dilakukan terlebih dahulu di
+              halaman Persetujuan Offboarding sebelum diproses lebih lanjut oleh HR.
+            </p>
+          </div>
+          <Link
+            href={`/persetujuan-offboarding/${caseData.id}`}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#102E50] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#193d68] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#102E50] transition-colors"
+          >
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            <span>Tinjau &amp; Konfirmasi sebagai Atasan</span>
+          </Link>
+        </section>
+      )}
 
       {/* Tabs HR */}
       <div className="rounded-2xl border border-[#dee9fc] bg-white overflow-hidden">

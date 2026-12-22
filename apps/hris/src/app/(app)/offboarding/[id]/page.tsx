@@ -162,6 +162,10 @@ export default async function HrOffboardingDetailPage({
       : null,
   };
 
+  const isCurrentUserManager = Boolean(
+    authCtx.employeeId && caseRaw.approverManager?.id === authCtx.employeeId,
+  );
+
   return (
     <HrCaseDetail
       caseData={caseData}
@@ -170,6 +174,7 @@ export default async function HrOffboardingDetailPage({
       defaultApproverId={defaultApproverId}
       minLastDate={minLastDate}
       initialTab={typeof sp.tab === "string" ? sp.tab : undefined}
+      isCurrentUserManager={isCurrentUserManager}
     />
   );
 }
