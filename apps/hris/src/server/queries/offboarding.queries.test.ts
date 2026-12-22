@@ -6,6 +6,7 @@ const {
   mockCaseFindUnique,
   mockCaseCount,
   mockClearanceFindMany,
+  mockCredentialFindMany,
   mockEmployeeFindMany,
 } = vi.hoisted(() => ({
   mockCaseFindFirst: vi.fn(),
@@ -13,6 +14,7 @@ const {
   mockCaseFindUnique: vi.fn(),
   mockCaseCount: vi.fn(),
   mockClearanceFindMany: vi.fn(),
+  mockCredentialFindMany: vi.fn(),
   mockEmployeeFindMany: vi.fn(),
 }));
 
@@ -26,6 +28,9 @@ vi.mock("@pspk/db", () => ({
     },
     clearanceItem: {
       findMany: mockClearanceFindMany,
+    },
+    credential: {
+      findMany: mockCredentialFindMany,
     },
     employee: {
       findMany: mockEmployeeFindMany,
@@ -190,8 +195,72 @@ describe("offboarding.queries.ts - Isolasi Query Berbasis Peran", () => {
     });
   });
 
-  it("getItClearanceTasks hanya mengambil item responsible IT tanpa memuat isi kasus sensitif maupun passwordEnc", async () => {
-    await getItClearanceTasks();
+  it("getItClearanceTasks hanya mengambil item responsible IT tanpa memuat isi kasus sensitif maupun passwordEnc, dan menyinkronkan metadata kredensial SysMgmt", async () => {
+    const submittedAt = new Date("2026-12-22T04:42:00.000Z");
+    mockClearanceFindMany.mockResolvedValueOnce([
+      {
+        id: "clr-cred-1",
+        caseId: "case-1",
+        source: "CREDENTIAL",
+        responsible: "IT",
+        refId: "cred-1",
+        title: "LPSE Pengadaan",
+        detail: "Alihkan PIC",
+        status: "PENDING",
+        note: null,
+        createdAt: new Date("2026-12-22T04:59:00.000Z"),
+        case: {
+          id: "case-1",
+          status: "IN_PROGRESS",
+          submittedAt,
+          requestedLastDate: new Date("2027-01-21T00:00:00.000Z"),
+          exitAppliedAt: null,
+          employee: {
+            id: "emp-anisa",
+            fullName: "Anisa Rahmawati",
+            employeeNo: "PSPK-016",
+            currentDepartment: { name: "Keuangan" },
+          },
+        },
+      },
+      {
+        id: "clr-acc-1",
+        caseId: "case-1",
+        source: "ACCOUNT",
+        responsible: "IT",
+        refId: "WORK_EMAIL",
+        title: "Email kantor",
+        detail: "Cabut email",
+        status: "PENDING",
+        note: null,
+        createdAt: new Date("2026-12-22T04:59:00.000Z"),
+        case: {
+          id: "case-1",
+          status: "IN_PROGRESS",
+          submittedAt,
+          requestedLastDate: new Date("2027-01-21T00:00:00.000Z"),
+          exitAppliedAt: null,
+          employee: {
+            id: "emp-anisa",
+            fullName: "Anisa Rahmawati",
+            employeeNo: "PSPK-016",
+            currentDepartment: { name: "Keuangan" },
+          },
+        },
+      },
+    ]);
+
+    mockCredentialFindMany.mockResolvedValueOnce([
+      {
+        id: "cred-1",
+        picEmployeeId: "emp-budi",
+        isActive: true,
+        lastRotatedAt: new Date("2026-12-22T06:15:00.000Z"),
+        picEmployee: { fullName: "Budi Prasetyo" },
+      },
+    ]);
+
+    const tasks = await getItClearanceTasks();
 
     const callArg = mockClearanceFindMany.mock.calls[0]?.[0];
     expect(callArg.where).toMatchObject({
@@ -203,6 +272,20 @@ describe("offboarding.queries.ts - Isolasi Query Berbasis Peran", () => {
     expect(selectedKeys.has("feedbackLearning")).toBe(false);
     expect(selectedKeys.has("exitInterview")).toBe(false);
     expect(selectedKeys.has("passwordEnc")).toBe(false);
+
+    const credCallArg = mockCredentialFindMany.mock.calls[0]?.[0];
+    expect(credCallArg.where).toEqual({ id: { in: ["cred-1"] } });
+    const credKeys = collectKeysDeep(credCallArg.select);
+    expect(credKeys.has("passwordEnc")).toBe(false);
+
+    expect(tasks).toHaveLength(2);
+    expect(tasks[0]?.credentialSync).toMatchObject({
+      state: "READY",
+      picChanged: true,
+      currentPicName: "Budi Prasetyo",
+      passwordRotated: true,
+    });
+    expect(tasks[1]?.credentialSync).toBeNull();
   });
 
   it("getOffboardingTaskCount menghitung tugas aktif sebagai atasan dan pengesah tanpa menghitung kasus sendiri", async () => {
