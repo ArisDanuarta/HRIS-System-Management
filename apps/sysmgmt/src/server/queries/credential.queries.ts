@@ -36,6 +36,7 @@ export interface SerializedCredential {
   lastRotatedAt: Date | null;
   daysSinceRotation: number | null;
   needsRotation: boolean;
+  isPicOffboarding: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -204,6 +205,34 @@ export async function getCredentialsDirectory(
     }),
   ]);
 
+  const picEmployeeIds = Array.from(
+    new Set(
+      rawItems
+        .map((item) => item.picEmployeeId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+
+  const activeOffboardingCases =
+    picEmployeeIds.length > 0 && prisma.offboardingCase?.findMany
+      ? (await prisma.offboardingCase.findMany({
+          where: {
+            employeeId: { in: picEmployeeIds },
+            status: {
+              in: [
+                "PENDING_MANAGER",
+                "PENDING_HR",
+                "IN_PROGRESS",
+                "PENDING_APPROVAL",
+                "APPROVED",
+              ],
+            },
+          },
+          select: { employeeId: true },
+        })) ?? []
+      : [];
+  const offboardingPicSet = new Set(activeOffboardingCases.map((c) => c.employeeId));
+
   const credentials: SerializedCredential[] = rawItems.map((item) => {
     const { daysSinceRotation, needsRotation } = calculateRotationMeta(item.lastRotatedAt);
     return {
@@ -232,6 +261,7 @@ export async function getCredentialsDirectory(
       lastRotatedAt: item.lastRotatedAt,
       daysSinceRotation,
       needsRotation,
+      isPicOffboarding: item.picEmployeeId ? offboardingPicSet.has(item.picEmployeeId) : false,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     };
