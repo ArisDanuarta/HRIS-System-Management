@@ -7,6 +7,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function HrisLoginPage() {
-  return <LoginPageClient />;
+export default async function HrisLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string }>;
+}) {
+  const sp = await searchParams;
+  const initialMode = sp.mode === "forgot" ? "forgot" : "login";
+  return <LoginPageClient initialMode={initialMode} />;
 }

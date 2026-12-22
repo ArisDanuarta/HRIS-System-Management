@@ -1,13 +1,17 @@
 "use client";
 
 import { LoginPage } from "@pspk/ui";
-import { signIn } from "@pspk/auth/client";
+import { requestPasswordReset, signIn } from "@pspk/auth/client";
 
-export function LoginPageClient() {
-
+export function LoginPageClient({
+  initialMode = "login",
+}: {
+  initialMode?: "login" | "forgot";
+}) {
   return (
     <LoginPage
       currentApp="hris"
+      initialMode={initialMode}
       hrisUrl={process.env.NEXT_PUBLIC_HRIS_URL || "http://localhost:3001"}
       sysmgmtUrl={process.env.NEXT_PUBLIC_SYSMGMT_URL || "http://localhost:3002"}
       onSubmit={async ({ email, password, remember }) => {
@@ -34,6 +38,26 @@ export function LoginPageClient() {
         const targetPath = userObj?.mustChangePassword ? "/ganti-password-wajib" : "/";
         // Menggunakan hard navigation pasca login agar sesi dan cookie Better Auth sinkron sempurna
         window.location.href = targetPath;
+      }}
+      onRequestPasswordReset={async ({ email, redirectTo }) => {
+        const res = await requestPasswordReset({
+          email,
+          redirectTo,
+        });
+
+        if (res.error) {
+          if (res.error.status === 429) {
+            return {
+              error:
+                "Terlalu banyak permintaan dalam waktu singkat. Tunggu sekitar 1 menit sebelum mencoba kembali.",
+            };
+          }
+          return {
+            error:
+              res.error.message ||
+              "Gagal memproses permintaan atur ulang kata sandi. Periksa alamat email Anda lalu coba lagi.",
+          };
+        }
       }}
     />
   );
