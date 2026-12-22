@@ -120,7 +120,7 @@ export const auth = betterAuth({
       await writeAudit({
         actorUserId: user.id,
         actorEmail: user.email,
-        app: "auth",
+        app: "system",
         action: "PASSWORD_RESET",
         entityType: "User",
         entityId: user.id,
