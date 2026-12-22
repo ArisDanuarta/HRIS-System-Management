@@ -5,6 +5,10 @@ import {
   type Prisma,
 } from "@pspk/db";
 import { ACTIVE_OFFBOARDING_STATUSES } from "../services/offboarding/exit.service";
+import {
+  evaluateCredentialSyncStatus,
+  type CredentialSyncInfo,
+} from "../services/offboarding/it-credential-sync";
 
 const EMPLOYEE_MINI_SELECT = {
   id: true,
@@ -422,47 +426,114 @@ export async function getHrOffboardingCase(caseId: string) {
 }
 
 /**
- * Mengambil daftar item fasilitas yang menjadi tanggung jawab Admin IT (halaman Tugas IT).
+ * Mengambil daftar item fasilitas yang menjadi tanggung jawab Admin IT (halaman Tugas IT),
+ * dilengkapi status sinkronisasi metadata kredensial dari System Management.
  * Tidak pernah memuat alasan resign, umpan balik, exit interview, maupun passwordEnc.
  */
 export async function getItClearanceTasks() {
-  return prisma.clearanceItem.findMany({
-    where: {
-      responsible: "IT",
-      status: "PENDING",
-      case: {
-        status: { in: ["IN_PROGRESS", "PENDING_APPROVAL", "APPROVED"] },
+  const rows =
+    (await prisma.clearanceItem.findMany({
+      where: {
+        responsible: "IT",
+        status: "PENDING",
+        case: {
+          status: { in: ["IN_PROGRESS", "PENDING_APPROVAL", "APPROVED"] },
+        },
       },
-    },
-    orderBy: [{ case: { requestedLastDate: "asc" } }, { createdAt: "asc" }],
-    select: {
-      id: true,
-      caseId: true,
-      source: true,
-      responsible: true,
-      refId: true,
-      title: true,
-      detail: true,
-      status: true,
-      note: true,
-      createdAt: true,
-      case: {
-        select: {
-          id: true,
-          status: true,
-          requestedLastDate: true,
-          exitAppliedAt: true,
-          employee: {
-            select: {
-              id: true,
-              fullName: true,
-              employeeNo: true,
-              currentDepartment: { select: { name: true } },
+      orderBy: [{ case: { requestedLastDate: "asc" } }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        caseId: true,
+        source: true,
+        responsible: true,
+        refId: true,
+        title: true,
+        detail: true,
+        status: true,
+        note: true,
+        createdAt: true,
+        case: {
+          select: {
+            id: true,
+            status: true,
+            submittedAt: true,
+            requestedLastDate: true,
+            exitAppliedAt: true,
+            employee: {
+              select: {
+                id: true,
+                fullName: true,
+                employeeNo: true,
+                currentDepartment: { select: { name: true } },
+              },
             },
           },
         },
       },
-    },
+    })) ?? [];
+
+  const credIds = Array.from(
+    new Set(
+      rows
+        .filter((row) => row.source === "CREDENTIAL" && typeof row.refId === "string" && row.refId.length > 0)
+        .map((row) => row.refId as string),
+    ),
+  );
+
+  const credMap = new Map<
+    string,
+    {
+      id: string;
+      picEmployeeId: string | null;
+      isActive: boolean;
+      lastRotatedAt: Date | null;
+      picEmployee: { fullName: string } | null;
+    }
+  >();
+
+  if (credIds.length > 0) {
+    const credRows =
+      (await prisma.credential.findMany({
+        where: { id: { in: credIds } },
+        select: {
+          id: true,
+          picEmployeeId: true,
+          isActive: true,
+          lastRotatedAt: true,
+          picEmployee: {
+            select: { fullName: true },
+          },
+        },
+      })) ?? [];
+
+    for (const c of credRows) {
+      credMap.set(c.id, c);
+    }
+  }
+
+  return rows.map((row) => {
+    let credentialSync: CredentialSyncInfo | null = null;
+    if (row.source === "CREDENTIAL" && row.refId) {
+      const cred = credMap.get(row.refId) ?? null;
+      credentialSync = evaluateCredentialSyncStatus({
+        offboardingEmployeeId: row.case.employee.id,
+        offboardingEmployeeName: row.case.employee.fullName,
+        referenceDate: row.case.submittedAt ?? row.createdAt,
+        credential: cred
+          ? {
+              picEmployeeId: cred.picEmployeeId,
+              picEmployeeName: cred.picEmployee?.fullName ?? null,
+              isActive: cred.isActive,
+              lastRotatedAt: cred.lastRotatedAt,
+            }
+          : null,
+      });
+    }
+
+    return {
+      ...row,
+      credentialSync,
+    };
   });
 }
 
