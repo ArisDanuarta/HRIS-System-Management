@@ -15,11 +15,13 @@
     "@pspk/db": "workspace:*",
     "@pspk/rbac": "workspace:*",
     "@pspk/shared": "workspace:*",
-    "better-auth": "^1.2.9"
+    "better-auth": "^1.2.9",
+    "nodemailer": "^10.0.10"
   },
   "devDependencies": {
     "@pspk/config": "workspace:*",
     "@types/node": "^20.17.19",
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.7.3"
   }
 }
