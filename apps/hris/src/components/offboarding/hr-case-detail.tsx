@@ -60,6 +60,7 @@ import {
 } from "./interview-hr-panel";
 import { CaseTimeline, type TimelineEventItem } from "./case-timeline";
 import { OffboardingDocumentPreview } from "./document-preview";
+import { dispatchNotificationRefresh } from "@/components/shell/notification-bell";
 import type { HandoverItemData } from "./handover-table";
 import type { ClearanceItemRow } from "./clearance-list";
 import type { MyOffboardingDocumentData } from "./my-offboarding-view";
@@ -261,6 +262,8 @@ export function HrCaseDetail({
         return;
       }
       showToast("success", "Pengingat telah dikirim ke pihak yang sedang ditunggu.");
+      dispatchNotificationRefresh();
+      router.refresh();
     });
   };
 
