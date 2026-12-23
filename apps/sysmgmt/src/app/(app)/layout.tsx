@@ -11,10 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SysmgmtProtectedLayout({ children }: { children: React.ReactNode }) {
   const reqHeaders = await headers();
-  const [session, moduleFlags] = await Promise.all([
-    getSession(reqHeaders),
-    getModuleFlags(prisma),
-  ]);
+  const session = await getSession(reqHeaders);
 
   if (!session || !session.user) {
     redirect("/login");
@@ -69,7 +66,7 @@ export default async function SysmgmtProtectedLayout({ children }: { children: R
   if (!isSuperAdmin && !isAdminIt) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
-        <SysmgmtNavbar user={userData} canAccessHris={canAccessHris} moduleFlags={moduleFlags} />
+        <SysmgmtNavbar user={userData} canAccessHris={canAccessHris} minimal />
         <main className="flex-1 max-w-lg w-full mx-auto px-4 py-16 flex items-center justify-center">
           <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center shadow-xs w-full">
             <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-200">
@@ -91,6 +88,8 @@ export default async function SysmgmtProtectedLayout({ children }: { children: R
       </div>
     );
   }
+
+  const moduleFlags = await getModuleFlags(prisma);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans overflow-x-hidden">

@@ -37,6 +37,7 @@ interface SysmgmtNavbarProps {
   hrisUrl?: string;
   sysmgmtUrl?: string;
   moduleFlags?: ModuleFlags;
+  minimal?: boolean;
 }
 
 export function SysmgmtNavbar({
@@ -45,6 +46,7 @@ export function SysmgmtNavbar({
   hrisUrl,
   sysmgmtUrl,
   moduleFlags,
+  minimal = false,
 }: SysmgmtNavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -123,27 +125,49 @@ export function SysmgmtNavbar({
         <div className="flex items-center justify-between h-16">
           {/* Sisi Kiri: Brand & Logo PSPK */}
           <div className="flex items-center gap-3 lg:gap-5 shrink-0">
-            <Link
-              href="/dashboard"
-              className="flex items-center shrink-0 group"
-              title="System Management PSPK"
-            >
-              <div className="h-9 px-2.5 py-1 bg-white border border-slate-200 rounded-xl shadow-2xs flex items-center justify-center group-hover:border-slate-300 transition-colors">
-                <Image
-                  src="/images/logo_pspk_horizontal.png"
-                  alt="Logo Resmi PSPK"
-                  width={485}
-                  height={80}
-                  className="h-6 w-auto object-contain"
-                  style={{ width: "auto" }}
-                  unoptimized
-                  priority
-                />
-              </div>
-            </Link>
+            {minimal ? (
+              <a
+                href={effectiveHrisUrl}
+                className="flex items-center shrink-0 group"
+                title="Kembali ke Portal HRIS PSPK"
+              >
+                <div className="h-9 px-2.5 py-1 bg-white border border-slate-200 rounded-xl shadow-2xs flex items-center justify-center group-hover:border-slate-300 transition-colors">
+                  <Image
+                    src="/images/logo_pspk_horizontal.png"
+                    alt="Logo Resmi PSPK"
+                    width={485}
+                    height={80}
+                    className="h-6 w-auto object-contain"
+                    style={{ width: "auto" }}
+                    unoptimized
+                    priority
+                  />
+                </div>
+              </a>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="flex items-center shrink-0 group"
+                title="System Management PSPK"
+              >
+                <div className="h-9 px-2.5 py-1 bg-white border border-slate-200 rounded-xl shadow-2xs flex items-center justify-center group-hover:border-slate-300 transition-colors">
+                  <Image
+                    src="/images/logo_pspk_horizontal.png"
+                    alt="Logo Resmi PSPK"
+                    width={485}
+                    height={80}
+                    className="h-6 w-auto object-contain"
+                    style={{ width: "auto" }}
+                    unoptimized
+                    priority
+                  />
+                </div>
+              </Link>
+            )}
 
             {/* Menu Navigasi Desktop — Pola Hirarkis Elegan (5 Item) */}
-            <nav className="hidden md:flex items-center gap-1 pl-3 lg:pl-4 border-l border-slate-200/80">
+            {!minimal && (
+              <nav className="hidden md:flex items-center gap-1 pl-3 lg:pl-4 border-l border-slate-200/80">
               {/* 1. Dashboard */}
               <Link
                 href="/dashboard"
@@ -423,6 +447,7 @@ export function SysmgmtNavbar({
                 )}
               </div>
             </nav>
+            )}
           </div>
 
           {/* Sisi Kanan: AppSwitcher & Profil Pengguna + Tombol Mobile Menu */}
@@ -476,14 +501,16 @@ export function SysmgmtNavbar({
                   </div>
 
                   <div className="py-1 border-b border-slate-100">
-                    <Link
-                      href="/pengaturan"
-                      onClick={() => setOpenDropdown(null)}
-                      className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-                    >
-                      <Settings className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Pengaturan & Master Data</span>
-                    </Link>
+                    {!minimal && (
+                      <Link
+                        href="/pengaturan"
+                        onClick={() => setOpenDropdown(null)}
+                        className="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                      >
+                        <Settings className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Pengaturan & Master Data</span>
+                      </Link>
+                    )}
 
                     <Link
                       href="/bantuan"
@@ -526,8 +553,10 @@ export function SysmgmtNavbar({
       {/* Menu Mobile / Drawer Terorganisir */}
       {mobileMenuOpen && (
         <div className="md:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-slate-200/90 bg-white/98 backdrop-blur-md px-4 pt-3 pb-6 space-y-4 animate-in slide-in-from-top duration-200 shadow-xl">
-          {/* Kelompok: Navigasi Utama */}
-          <div className="space-y-1">
+          {!minimal && (
+            <>
+              {/* Kelompok: Navigasi Utama */}
+              <div className="space-y-1">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1">
               Navigasi Utama
             </p>
@@ -635,6 +664,12 @@ export function SysmgmtNavbar({
               <Settings className="w-4 h-4" />
               <span>Pengaturan & Master Data</span>
             </Link>
+          </div>
+            </>
+          )}
+
+          {/* Kelompok: Bantuan */}
+          <div className={minimal ? "space-y-1" : "space-y-1 pt-2 border-t border-slate-100"}>
             <Link
               href="/bantuan"
               className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold ${
