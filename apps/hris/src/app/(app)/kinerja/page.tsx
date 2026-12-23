@@ -2,6 +2,7 @@ import React from "react";
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
 import {
   getPerformancePeriods,
@@ -55,9 +56,10 @@ export default async function PerformancePage({ searchParams }: PageProps) {
 
   const roleKeys = ctx.roles;
   const isSuperAdmin = roleKeys.includes("super_admin");
-  const isAdminHr = roleKeys.includes("admin_hr");
-  const isManager = roleKeys.includes("manager");
-  const isHrOrAdmin = isSuperAdmin || isAdminHr;
+  const canManageOrgPerf = can(ctx, "hris.performance.manage:all");
+  const canTeamPerf =
+    can(ctx, "hris.performance.read:team") || can(ctx, "hris.performance.review:team");
+  const canOwnPerf = can(ctx, "hris.performance.read:own");
 
   // Periksa preview cookie untuk Super Admin
   const cookieStore = await cookies();
@@ -70,19 +72,23 @@ export default async function PerformancePage({ searchParams }: PageProps) {
       ? rawPreviewCookie
       : null;
 
-  // Resolusi peran efektif
-  let effectiveRole: "admin" | "manager" | "staff" = "staff";
+  // Resolusi peran efektif berbasis izin RBAC
+  let effectiveRole: "admin" | "manager" | "staff";
   if (activePreviewRole) {
     if (activePreviewRole === "admin_hr") effectiveRole = "admin";
     else if (activePreviewRole === "manager") effectiveRole = "manager";
     else effectiveRole = "staff";
-  } else if (isHrOrAdmin) {
+  } else if (canManageOrgPerf) {
     effectiveRole = "admin";
-  } else if (isManager) {
+  } else if (canTeamPerf) {
     effectiveRole = "manager";
-  } else {
+  } else if (canOwnPerf) {
     effectiveRole = "staff";
+  } else {
+    redirect("/forbidden");
   }
+
+  const isHrOrAdmin = activePreviewRole === "admin_hr" || canManageOrgPerf;
 
   const resolvedParams = await searchParams;
 

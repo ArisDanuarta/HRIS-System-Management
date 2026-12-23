@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { getPendingLeaveApprovals, getAllLeaveRequests } from "@/server/queries/leave.queries";
 import { LeaveApprovalView } from "@/components/cuti/leave-approval-view";
 import { AttendanceLeaveSubnav } from "@/components/shell/attendance-leave-subnav";
@@ -24,10 +25,17 @@ export default async function PersetujuanCutiPage() {
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
-  const isSuperOrHr = roleKeys.includes("super_admin") || roleKeys.includes("admin_hr");
-  const isManager = roleKeys.includes("manager");
+  const [userProfile, authCtx] = await Promise.all([
+    getUserProfile(session.user.id),
+    getAuthContext(session.user.id),
+  ]);
+  if (!authCtx) {
+    redirect("/login");
+  }
+
+  const isSuperOrHr = can(authCtx, "hris.leave.approve:all");
+  const isManager = can(authCtx, "hris.leave.approve:team");
+  const canConfigureLeave = can(authCtx, "hris.leave.configure:all");
 
   if (!isSuperOrHr && !isManager) {
     redirect("/cuti");
@@ -57,7 +65,7 @@ export default async function PersetujuanCutiPage() {
       {/* Subnavigation Tabs Absensi & Cuti (HR Management) */}
       <AttendanceLeaveSubnav
         activeTab="persetujuan"
-        isHrOrAdmin={isSuperOrHr}
+        isHrOrAdmin={isSuperOrHr || canConfigureLeave}
         isManager={isManager}
         pendingLeavesCount={pendingRequests.length}
       />
@@ -97,7 +105,7 @@ export default async function PersetujuanCutiPage() {
               </span>
             </div>
 
-            {isSuperOrHr && (
+            {canConfigureLeave && (
               <Link
                 href="/tata-kelola?tab=jenis-cuti"
                 className="inline-flex items-center justify-center md:justify-end gap-1.5 text-xs text-slate-300 hover:text-[#f2af3e] transition-colors"
