@@ -26,6 +26,17 @@ function extractSessionTokenFromCookies(headers: Headers): string | null {
   return dotIndex > 0 ? decoded.slice(0, dotIndex) : decoded;
 }
 
+async function revokeAttemptSession(token: string | null | undefined) {
+  if (!token) return;
+  await prisma.session
+    .deleteMany({
+      where: { token },
+    })
+    .catch((err) => {
+      console.error("[SYSMGMT AUTH GATE] Gagal menghapus sesi percobaan login ditolak:", err);
+    });
+}
+
 /**
  * Membungkus handler POST Better Auth khusus portal System Management.
  * Hanya akun dengan role `super_admin` atau `admin_it` yang diizinkan membuat sesi di portal ini.
@@ -34,7 +45,7 @@ export function createSysmgmtAuthPostHandler(
   authPostHandler: (request: Request) => Promise<Response> = authHandlers.POST,
 ) {
   return async function handleSysmgmtAuthPost(request: Request): Promise<Response> {
-    const pathname = new URL(request.url).pathname;
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
     if (!pathname.endsWith("/sign-in/email")) {
       return authPostHandler(request);
     }
@@ -49,9 +60,20 @@ export function createSysmgmtAuthPostHandler(
       .json()
       .catch(() => null)) as SignInSuccessPayload | null;
 
+    const cookieToken = extractSessionTokenFromCookies(response.headers);
+    const sessionToken = payload?.token || cookieToken;
     const userId = payload?.user?.id;
+
+    // Fail-closed: jika payload sukses tidak memuat user.id, cabut sesi dan tolak login
     if (!userId) {
-      return response;
+      await revokeAttemptSession(sessionToken);
+      return NextResponse.json(
+        {
+          code: SYSMGMT_ACCESS_DENIED_CODE,
+          message: SYSMGMT_ACCESS_DENIED_MESSAGE,
+        },
+        { status: 403 },
+      );
     }
 
     const allowedRole = await prisma.userRole.findFirst({
@@ -69,14 +91,7 @@ export function createSysmgmtAuthPostHandler(
     }
 
     // Cabut hanya sesi yang baru dibuat oleh percobaan login ini (tidak memutus sesi HRIS aktif)
-    const sessionToken = payload?.token || extractSessionTokenFromCookies(response.headers);
-    if (sessionToken) {
-      await prisma.session
-        .deleteMany({
-          where: { token: sessionToken },
-        })
-        .catch(() => undefined);
-    }
+    await revokeAttemptSession(sessionToken);
 
     await writeAudit({
       actorUserId: userId,

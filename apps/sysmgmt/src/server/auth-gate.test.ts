@@ -152,4 +152,20 @@ describe("createSysmgmtAuthPostHandler", () => {
       where: { token: "tok_cookie_abc" },
     });
   });
+
+  it("fail-closed: menolak 403 dan mencabut cookie __Secure- jika respons 200 tidak memiliki user.id", async () => {
+    const headers = new Headers({
+      "content-type": "application/json",
+      "set-cookie": "__Secure-better-auth.session_token=tok_secure_777.sig; Path=/; Secure",
+    });
+    const upstream = new Response("not-json", { status: 200, headers });
+    mockAuthPost.mockResolvedValueOnce(upstream);
+
+    const res = await handler(createRequest("/api/auth/sign-in/email/"));
+    expect(res.status).toBe(403);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(prisma.session.deleteMany).toHaveBeenCalledWith({
+      where: { token: "tok_secure_777" },
+    });
+  });
 });

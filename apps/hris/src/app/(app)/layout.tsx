@@ -2,7 +2,6 @@ import React from "react";
 import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
-import { can } from "@pspk/rbac";
 import { prisma, getModuleFlags } from "@pspk/db";
 import { canUseTimesheet } from "@/lib/timesheet-access";
 import {
@@ -44,22 +43,6 @@ export default async function AppProtectedLayout({ children }: { children: React
   const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
   const isSuperAdmin = roleKeys.includes("super_admin");
   const canAccessSysmgmt = isSuperAdmin || roleKeys.includes("admin_it");
-  const canAccessTalentPool = Boolean(authCtx && can(authCtx, "hris.talent_pool.read:all"));
-  const canAccessRecruitment = Boolean(
-    authCtx &&
-      (can(authCtx, "hris.recruitment.read:all") || can(authCtx, "hris.recruitment.review:assigned")),
-  );
-  const canAccessPayroll = Boolean(authCtx && can(authCtx, "hris.payroll.read:all"));
-  const canAccessTataKelola = Boolean(
-    authCtx &&
-      (can(authCtx, "hris.org.manage:all") ||
-        can(authCtx, "hris.payroll.read:all") ||
-        can(authCtx, "hris.leave.configure:all")),
-  );
-  const canAccessOffboardingHr = Boolean(authCtx && can(authCtx, "hris.offboarding.manage:all"));
-  const canAccessOffboardingIt = Boolean(
-    authCtx && can(authCtx, "hris.offboarding.clearance_it:all"),
-  );
 
   const cookieStore = await cookies();
   const previewCookie = cookieStore.get("pspk_role_view")?.value;
@@ -87,7 +70,10 @@ export default async function AppProtectedLayout({ children }: { children: React
     effectivePermissionSet,
     "hris.timesheet.review:team",
   );
-  const hasLinkedEmployee = Boolean(userProfile?.employee?.id);
+  const canAccessOffboardingIt = hasSidebarPermission(
+    effectivePermissionSet,
+    "hris.offboarding.clearance_it:all",
+  );
 
   let initialRole: RoleViewType = "staff";
   let roleDisplayName = "Staff";
@@ -237,7 +223,6 @@ export default async function AppProtectedLayout({ children }: { children: React
       user={userData}
       initialRole={initialRole}
       userPermissions={effectivePermissions}
-      hasLinkedEmployee={hasLinkedEmployee}
       employeeCount={activeEmployeeCount}
       pendingLeavesCount={pendingLeavesCount}
       remainingLeaveDays={remainingLeaveDays}
@@ -247,12 +232,6 @@ export default async function AppProtectedLayout({ children }: { children: React
       isHourlyEmployee={isHourlyEmployee}
       isSuperAdmin={isSuperAdmin}
       canAccessSysmgmt={canAccessSysmgmt}
-      canAccessTalentPool={canAccessTalentPool}
-      canAccessRecruitment={canAccessRecruitment}
-      canAccessPayroll={canAccessPayroll}
-      canAccessTataKelola={canAccessTataKelola}
-      canAccessOffboardingHr={canAccessOffboardingHr}
-      canAccessOffboardingIt={canAccessOffboardingIt}
       moduleFlags={moduleFlags}
     >
       {children}

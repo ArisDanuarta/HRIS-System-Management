@@ -180,6 +180,7 @@ export function buildSidebarSections({
     "hris.contract.read:all",
     "hris.org.manage:all",
   ]);
+  // Pakai pengecekan eksak :team agar admin_it (yang punya employee.read:all untuk SysMgmt) tidak terbaca sebagai Manajer
   const hasTeamDirectory = !hasFullDirectory && permSet.has("hris.employee.read:team");
   const hasAllAttendance = has("hris.attendance.read:all");
   const hasTeamLeaveApproval = !hasAllAttendance && has("hris.leave.approve:team");
@@ -532,6 +533,8 @@ export function resolveMobileBottomNavPlan({
     has(["hris.timesheet.read:own", "hris.timesheet.create:own"]);
   const canCreateLeave = has("hris.leave.create:own");
   const canItClearance = has("hris.offboarding.clearance_it:all");
+  const canReadAllAttendance = has("hris.attendance.read:all");
+  const canReadOwnCalendar = has("hris.calendar.read:own");
 
   const centerAction: MobileNavItemConfig = canOwnTimesheet
     ? {
@@ -560,23 +563,50 @@ export function resolveMobileBottomNavPlan({
             icon: "plus",
             badge: 0,
           }
-        : canItClearance
+        : isLeaveReviewer
           ? {
-              id: "center-it-offboarding",
-              href: "/offboarding/tugas-it",
-              label: "Tugas IT",
-              ariaLabel: "Tugas IT Offboarding",
-              icon: "shield_check",
-              badge: pendingItClearanceCount,
+              id: "center-leave-review",
+              href: "/cuti/persetujuan",
+              label: "Persetujuan",
+              ariaLabel: "Persetujuan Cuti",
+              icon: "calendar_check",
+              badge: pendingLeavesCount,
             }
-          : {
-              id: "center-profile",
-              href: "/profil",
-              label: "Profil",
-              ariaLabel: "Profil Saya",
-              icon: "user",
-              badge: 0,
-            };
+          : canReadAllAttendance
+            ? {
+                id: "center-attendance-recap",
+                href: "/absensi/rekap",
+                label: "Presensi Tim",
+                ariaLabel: "Rekap Presensi Pegawai",
+                icon: "fingerprint",
+                badge: 0,
+              }
+            : canItClearance
+              ? {
+                  id: "center-it-offboarding",
+                  href: "/offboarding/tugas-it",
+                  label: "Tugas IT",
+                  ariaLabel: "Tugas IT Offboarding",
+                  icon: "shield_check",
+                  badge: pendingItClearanceCount,
+                }
+              : canReadOwnCalendar
+                ? {
+                    id: "center-calendar",
+                    href: "/kalender",
+                    label: "Kalender",
+                    ariaLabel: "Kalender Kerja",
+                    icon: "clock",
+                    badge: 0,
+                  }
+                : {
+                    id: "center-profile",
+                    href: "/profil",
+                    label: "Profil",
+                    ariaLabel: "Profil Saya",
+                    icon: "user",
+                    badge: 0,
+                  };
 
   const rightItems: MobileNavItemConfig[] = [];
   if (has("hris.leave.read:own")) {
@@ -589,12 +619,14 @@ export function resolveMobileBottomNavPlan({
     });
   }
 
-  rightItems.push({
-    id: "profil",
-    href: "/profil",
-    label: "Profil",
-    icon: "user",
-  });
+  if (centerAction.href !== "/profil") {
+    rightItems.push({
+      id: "profil",
+      href: "/profil",
+      label: "Profil",
+      icon: "user",
+    });
+  }
 
   return {
     leftItems,

@@ -20,11 +20,9 @@ import styles from "./mobile-bottom-nav.module.css";
 
 export interface MobileBottomNavProps {
   userPermissions?: string[];
-  hasLinkedEmployee?: boolean;
   pendingLeavesCount?: number;
   pendingTimesheetsCount?: number;
   pendingItClearanceCount?: number;
-  currentRole?: string;
   isHourlyEmployee?: boolean;
   moduleFlags?: Record<string, boolean>;
 }
@@ -56,6 +54,26 @@ function isMobileHrefActive(pathname: string, href: string): boolean {
   }
   if (href === "/cuti/ajukan") {
     return pathname === "/cuti/ajukan";
+  }
+  if (href === "/cuti/persetujuan") {
+    return pathname.startsWith("/cuti/persetujuan");
+  }
+  if (href === "/cuti") {
+    return (
+      (pathname === "/cuti" || pathname.startsWith("/cuti/")) &&
+      !pathname.startsWith("/cuti/ajukan") &&
+      !pathname.startsWith("/cuti/persetujuan") &&
+      !pathname.startsWith("/cuti/pengaturan")
+    );
+  }
+  if (href === "/timesheet/persetujuan") {
+    return pathname.startsWith("/timesheet/persetujuan");
+  }
+  if (href === "/timesheet") {
+    return (
+      pathname === "/timesheet" ||
+      (pathname.startsWith("/timesheet/") && !pathname.startsWith("/timesheet/persetujuan"))
+    );
   }
   if (href === "/offboarding/tugas-it") {
     return pathname.startsWith("/offboarding/tugas-it");

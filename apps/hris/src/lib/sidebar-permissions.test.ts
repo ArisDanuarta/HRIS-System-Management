@@ -30,10 +30,8 @@ function getAllHrefs(roleKey: string | string[], extra?: { isHourlyEmployee?: bo
     showOrgChart: true,
     showPerformance: true,
     showTimesheet: true,
-    showTalentPool: effective.includes("hris.talent_pool.read:all"),
-    showRecruitment:
-      effective.includes("hris.recruitment.read:all") ||
-      effective.includes("hris.recruitment.review:assigned"),
+    showTalentPool: true,
+    showRecruitment: true,
     isHourlyEmployee: extra?.isHourlyEmployee ?? false,
   });
   return {
@@ -169,5 +167,42 @@ describe("sidebar-permissions", () => {
     });
     expect(itPlusStaffNav.rightItems.map((i) => i.href)).toEqual(["/cuti", "/profil"]);
     expect(itPlusStaffNav.centerAction.href).toBe("/cuti/ajukan");
+
+    // admin_hr saat modul timesheet nonaktif tidak boleh menduplikasi /profil
+    const hrNoTimesheetNav = resolveMobileBottomNavPlan({
+      permissions: getRolePerms("admin_hr"),
+      timesheetEnabled: false,
+      pendingLeavesCount: 3,
+    });
+    expect(hrNoTimesheetNav.centerAction.href).toBe("/cuti/persetujuan");
+    expect(hrNoTimesheetNav.centerAction.badge).toBe(3);
+    expect(hrNoTimesheetNav.rightItems.map((i) => i.href)).toEqual(["/cuti", "/profil"]);
+
+    // pegawai per jam aktif di timesheet
+    const hourlyStaffNav = resolveMobileBottomNavPlan({
+      permissions: getRolePerms("staff"),
+      timesheetEnabled: true,
+      isHourlyEmployee: true,
+    });
+    expect(hourlyStaffNav.centerAction.href).toBe("/timesheet");
+
+    // manajer dengan antrean timesheet
+    const managerNav = resolveMobileBottomNavPlan({
+      permissions: getRolePerms("manager"),
+      pendingTimesheetsCount: 4,
+      pendingLeavesCount: 2,
+    });
+    expect(managerNav.centerAction.href).toBe("/timesheet/persetujuan");
+    expect(managerNav.centerAction.badge).toBe(4);
+    expect(managerNav.rightItems.find((i) => i.href === "/cuti")?.badge).toBe(2);
+  });
+
+  it("buildSidebarSections menampilkan Persetujuan Offboarding bila pendingOffboardingTasksCount > 0", () => {
+    const sections = buildSidebarSections({
+      permissions: getRolePerms("staff"),
+      pendingOffboardingTasksCount: 2,
+    });
+    const hrefs = sections.flatMap((s) => s.items.map((i) => i.href));
+    expect(hrefs).toContain("/persetujuan-offboarding");
   });
 });

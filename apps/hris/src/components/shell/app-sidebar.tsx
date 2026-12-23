@@ -63,7 +63,6 @@ export type RoleViewType = "admin_hr" | "manager" | "staff";
 export interface AppSidebarProps {
   currentRole: RoleViewType;
   userPermissions?: string[];
-  hasLinkedEmployee?: boolean;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   employeeCount?: number;
@@ -74,12 +73,6 @@ export interface AppSidebarProps {
   pendingItClearanceCount?: number;
   isHourlyEmployee?: boolean;
   moduleFlags?: ModuleFlags;
-  canAccessTalentPool?: boolean;
-  canAccessRecruitment?: boolean;
-  canAccessPayroll?: boolean;
-  canAccessTataKelola?: boolean;
-  canAccessOffboardingHr?: boolean;
-  canAccessOffboardingIt?: boolean;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
   isMounted?: boolean;
@@ -122,8 +115,6 @@ export function AppSidebar({
   pendingItClearanceCount = 0,
   isHourlyEmployee = false,
   moduleFlags,
-  canAccessTalentPool = false,
-  canAccessRecruitment = false,
   mobileOpen = false,
   onCloseMobile,
   isMounted = true,
@@ -168,8 +159,8 @@ export function AppSidebar({
   const showOrgChart = isModuleActive(moduleFlags || {}, "org_chart");
   const showPerformance = isModuleActive(moduleFlags || {}, "performance");
   const showTimesheet = isModuleActive(moduleFlags || {}, "timesheet");
-  const showTalentPool = isModuleActive(moduleFlags || {}, "talent_pool") && canAccessTalentPool;
-  const showRecruitment = isModuleActive(moduleFlags || {}, "recruitment") && canAccessRecruitment;
+  const showTalentPool = isModuleActive(moduleFlags || {}, "talent_pool");
+  const showRecruitment = isModuleActive(moduleFlags || {}, "recruitment");
 
   const sections = useMemo(
     () =>

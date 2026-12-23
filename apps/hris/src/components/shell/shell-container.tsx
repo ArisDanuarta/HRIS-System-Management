@@ -16,7 +16,6 @@ export interface ShellContainerProps {
   };
   initialRole?: RoleViewType;
   userPermissions?: string[];
-  hasLinkedEmployee?: boolean;
   employeeCount?: number;
   pendingLeavesCount?: number;
   remainingLeaveDays?: number;
@@ -26,12 +25,6 @@ export interface ShellContainerProps {
   isHourlyEmployee?: boolean;
   isSuperAdmin?: boolean;
   canAccessSysmgmt?: boolean;
-  canAccessTalentPool?: boolean;
-  canAccessRecruitment?: boolean;
-  canAccessPayroll?: boolean;
-  canAccessTataKelola?: boolean;
-  canAccessOffboardingHr?: boolean;
-  canAccessOffboardingIt?: boolean;
   moduleFlags?: ModuleFlags;
   children: React.ReactNode;
 }
@@ -78,7 +71,6 @@ export function ShellContainer({
   user,
   initialRole = "admin_hr",
   userPermissions = [],
-  hasLinkedEmployee = false,
   employeeCount,
   pendingLeavesCount,
   remainingLeaveDays,
@@ -88,12 +80,6 @@ export function ShellContainer({
   isHourlyEmployee = false,
   isSuperAdmin = false,
   canAccessSysmgmt = false,
-  canAccessTalentPool = false,
-  canAccessRecruitment = false,
-  canAccessPayroll = true,
-  canAccessTataKelola = true,
-  canAccessOffboardingHr = false,
-  canAccessOffboardingIt = false,
   moduleFlags,
   children,
 }: ShellContainerProps) {
@@ -150,7 +136,6 @@ export function ShellContainer({
       <AppSidebar
         currentRole={currentRole}
         userPermissions={userPermissions}
-        hasLinkedEmployee={hasLinkedEmployee}
         isCollapsed={isCollapsed}
         isMounted={isMounted}
         onToggleCollapse={handleToggleCollapse}
@@ -162,12 +147,6 @@ export function ShellContainer({
         pendingItClearanceCount={pendingItClearanceCount}
         isHourlyEmployee={isHourlyEmployee}
         moduleFlags={moduleFlags}
-        canAccessTalentPool={canAccessTalentPool}
-        canAccessRecruitment={canAccessRecruitment}
-        canAccessPayroll={canAccessPayroll}
-        canAccessTataKelola={canAccessTataKelola}
-        canAccessOffboardingHr={canAccessOffboardingHr}
-        canAccessOffboardingIt={canAccessOffboardingIt}
         mobileOpen={mobileNavOpen}
         onCloseMobile={handleCloseMobile}
       />
@@ -202,11 +181,9 @@ export function ShellContainer({
       {/* Mobile Bottom Navigation Bar (Khusus Layar Ponsel < 768px) */}
       <MobileBottomNav
         userPermissions={userPermissions}
-        hasLinkedEmployee={hasLinkedEmployee}
         pendingLeavesCount={pendingLeavesCount}
         pendingTimesheetsCount={pendingTimesheetsCount}
         pendingItClearanceCount={pendingItClearanceCount}
-        currentRole={currentRole}
         isHourlyEmployee={isHourlyEmployee}
         moduleFlags={moduleFlags}
       />
