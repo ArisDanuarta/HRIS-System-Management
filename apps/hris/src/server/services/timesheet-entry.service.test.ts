@@ -78,6 +78,38 @@ describe("requireTimesheetContext (Guard Bersama)", () => {
     ).rejects.toThrow();
   });
 
+  it("mengizinkan manajer/penilai dengan izin hris.timesheet.review:team mengakses alur peninjauan", async () => {
+    mockGetAuthContext.mockResolvedValueOnce({
+      userId: "user-mgr",
+      employeeId: "emp-mgr",
+      roles: ["manager"],
+      permissions: new Set(["hris.timesheet.review:team"]),
+    });
+
+    const ctx = await requireTimesheetContext({
+      permission: "hris.timesheet.review:team",
+    });
+    expect(ctx.employeeId).toBe("emp-mgr");
+  });
+
+  it("mengizinkan akses jika pengguna memenuhi salah satu permission dalam array izin", async () => {
+    mockGetAuthContext.mockResolvedValueOnce({
+      userId: "user-reviewer",
+      employeeId: "emp-reviewer",
+      roles: ["custom_reviewer"],
+      permissions: new Set(["hris.timesheet.review:team"]),
+    });
+
+    const ctx = await requireTimesheetContext({
+      permission: [
+        "hris.timesheet.read:own",
+        "hris.timesheet.review:team",
+        "hris.timesheet.read:all",
+      ],
+    });
+    expect(ctx.employeeId).toBe("emp-reviewer");
+  });
+
   it("menolak akses jika requireTimesheetAccess=true untuk kontrak MONTHLY tanpa flag timesheetEnabled", async () => {
     mockFindFirstContract.mockResolvedValue({ wageType: "MONTHLY" });
     mockFindUniqueEmployee.mockResolvedValue({ timesheetEnabled: false });

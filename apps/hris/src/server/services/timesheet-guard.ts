@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { getSession, getAuthContext } from "@pspk/auth";
-import { assertCan, type AuthContext, type PermissionKey } from "@pspk/rbac";
+import { can, ForbiddenError, type AuthContext, type PermissionKey } from "@pspk/rbac";
 import {
   prisma,
   getModuleFlags,
@@ -21,12 +21,22 @@ export interface TimesheetActorContext {
   userAgent: string;
 }
 
+function hasScopedTimesheetPermission(authCtx: AuthContext, permission: PermissionKey): boolean {
+  if (permission.endsWith(":team")) {
+    return can(authCtx, permission, { managerEmployeeId: authCtx.employeeId });
+  }
+  if (permission.endsWith(":own")) {
+    return can(authCtx, permission, { ownerEmployeeId: authCtx.employeeId });
+  }
+  return can(authCtx, permission);
+}
+
 /**
  * Guard bersama untuk seluruh server action, route handler, dan query sensitif modul Timesheet.
  * Memverifikasi sesi, flag modul aktif, izin RBAC, dan (opsional) akses pencatatan timesheet pegawai.
  */
 export async function requireTimesheetContext(options: {
-  permission: PermissionKey;
+  permission: PermissionKey | readonly PermissionKey[];
   requireTimesheetAccess?: boolean;
 }): Promise<TimesheetActorContext> {
   const reqHeaders = await headers();
@@ -49,9 +59,16 @@ export async function requireTimesheetContext(options: {
     throw new Error("Akun Anda belum ditautkan ke data karyawan PSPK.");
   }
 
-  assertCan(authCtx, options.permission, {
-    ownerEmployeeId: authCtx.employeeId,
-  });
+  const requiredPermissions = Array.isArray(options.permission)
+    ? options.permission
+    : [options.permission];
+  const isAuthorized = requiredPermissions.some((perm) =>
+    hasScopedTimesheetPermission(authCtx, perm),
+  );
+
+  if (!isAuthorized) {
+    throw new ForbiddenError(requiredPermissions.join(" | "));
+  }
 
   if (options.requireTimesheetAccess) {
     const [activeContract, employee] = await Promise.all([
