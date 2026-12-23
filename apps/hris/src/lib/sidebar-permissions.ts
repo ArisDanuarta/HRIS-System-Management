@@ -180,7 +180,7 @@ export function buildSidebarSections({
     "hris.contract.read:all",
     "hris.org.manage:all",
   ]);
-  const hasTeamDirectory = !hasFullDirectory && has("hris.employee.read:team");
+  const hasTeamDirectory = !hasFullDirectory && permSet.has("hris.employee.read:team");
   const hasAllAttendance = has("hris.attendance.read:all");
   const hasTeamLeaveApproval = !hasAllAttendance && has("hris.leave.approve:team");
   const hasTeamAttendance = !hasAllAttendance && has("hris.attendance.read:team");
@@ -198,7 +198,8 @@ export function buildSidebarSections({
   ]);
   const isTeamManagerView =
     !isOrgManagerView &&
-    has(["hris.employee.read:team", "hris.leave.approve:team", "hris.timesheet.review:team"]);
+    (permSet.has("hris.employee.read:team") ||
+      has(["hris.leave.approve:team", "hris.timesheet.review:team"]));
   const isItAdminView =
     !isOrgManagerView && !isTeamManagerView && has("hris.offboarding.clearance_it:all");
 

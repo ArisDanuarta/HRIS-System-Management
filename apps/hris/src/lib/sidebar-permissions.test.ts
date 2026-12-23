@@ -72,6 +72,7 @@ describe("sidebar-permissions", () => {
     expect(hrefs).not.toContain("/kalender");
     expect(hrefs).not.toContain("/kinerja");
     expect(hrefs).not.toContain("/karyawan");
+    expect(hrefs).not.toContain("/karyawan?view=team");
 
     expect(hrefs).toContain("/dashboard");
     expect(hrefs).toContain("/offboarding/tugas-it");
