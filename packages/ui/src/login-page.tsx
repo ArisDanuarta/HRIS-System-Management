@@ -21,6 +21,12 @@ import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/
 import { PspkLoader, PspkLogo, PspkLockup } from "./pspk-logo";
 import { resolveAppUrl } from "@pspk/shared";
 
+export interface LoginErrorAction {
+  label: string;
+  switchToPortal?: "hris" | "sysmgmt";
+  href?: string;
+}
+
 export interface LoginPageProps {
   currentApp: "hris" | "sysmgmt";
   hrisUrl?: string;
@@ -31,7 +37,7 @@ export interface LoginPageProps {
     email: string;
     password: string;
     remember: boolean;
-  }) => Promise<{ error?: string } | void>;
+  }) => Promise<{ error?: string; action?: LoginErrorAction } | void>;
   onRequestPasswordReset?: (data: {
     email: string;
     redirectTo: string;
@@ -178,6 +184,7 @@ export function LoginPage({
   // Form states: "idle" | "loading" | "error"
   const [formState, setFormState] = useState<"idle" | "loading" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState<string>("");
+  const [errorAction, setErrorAction] = useState<LoginErrorAction | null>(null);
 
   const isHris = activeTab === "hris";
   const portal = PORTALS[activeTab];
@@ -229,12 +236,15 @@ export function LoginPage({
     if (!email || !password || formState === "loading") return;
 
     setFormState("loading");
+    setErrorMessage("");
+    setErrorAction(null);
 
     if (onSubmit) {
       try {
         const result = await onSubmit({ email, password, remember });
         if (result && result.error) {
           setErrorMessage(result.error);
+          setErrorAction(result.action ?? null);
           setFormState("error");
         } else {
           setFormState("idle");
@@ -246,6 +256,7 @@ export function LoginPage({
             ? err.message
             : "Gagal masuk ke sistem. Periksa koneksi internet Anda, lalu coba lagi.";
         setErrorMessage(msg);
+        setErrorAction(null);
         setFormState("error");
       }
     }
@@ -260,6 +271,7 @@ export function LoginPage({
       setFormState("idle");
     } else if (target === "login") {
       setErrorMessage("");
+      setErrorAction(null);
       setFormState("idle");
       setForgotError("");
       setForgotState("idle");
@@ -504,12 +516,36 @@ export function LoginPage({
                         <p className="mt-0.5 text-sm text-[#93000a]">
                           {errorMessage || "Email atau kata sandi yang Anda masukkan tidak sesuai."}
                         </p>
+                        {errorAction && (
+                          <div className="mt-3">
+                            <a
+                              href={
+                                errorAction.switchToPortal
+                                  ? getPortalLoginUrl(errorAction.switchToPortal)
+                                  : errorAction.href || getPortalLoginUrl("hris")
+                              }
+                              onClick={(e) => {
+                                if (errorAction.switchToPortal) {
+                                  e.preventDefault();
+                                  handleSwitchPortal(errorAction.switchToPortal);
+                                }
+                              }}
+                              className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#102e50] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#001934] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#102e50]"
+                            >
+                              <span>{errorAction.label}</span>
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"
                         aria-label="Tutup pesan kesalahan"
                         className="text-[#ba1a1a] transition-opacity hover:opacity-75 cursor-pointer"
-                        onClick={() => setFormState("idle")}
+                        onClick={() => {
+                          setErrorAction(null);
+                          setFormState("idle");
+                        }}
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>

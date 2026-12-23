@@ -22,6 +22,22 @@ export function LoginPageClient({
         });
 
         if (res.error) {
+          const errCode = "code" in res.error ? res.error.code : undefined;
+          const isAccessDenied =
+            errCode === "SYSMGMT_ACCESS_DENIED" ||
+            res.error.message?.includes("portal System Management");
+
+          if (isAccessDenied) {
+            return {
+              error:
+                "Akun tidak ditemukan atau tidak memiliki akses ke portal System Management.",
+              action: {
+                label: "Masuk ke Portal HRIS",
+                switchToPortal: "hris",
+              },
+            };
+          }
+
           return {
             error:
               res.error.message ||
