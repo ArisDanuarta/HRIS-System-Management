@@ -49,6 +49,8 @@ export type RoleViewType = "admin_hr" | "manager" | "staff";
 
 export interface AppSidebarProps {
   currentRole: RoleViewType;
+  userPermissions?: string[];
+  hasLinkedEmployee?: boolean;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   employeeCount?: number;
@@ -72,6 +74,8 @@ export interface AppSidebarProps {
 
 export function AppSidebar({
   currentRole,
+  userPermissions = [],
+  hasLinkedEmployee = false,
   isCollapsed,
   onToggleCollapse,
   employeeCount = 0,

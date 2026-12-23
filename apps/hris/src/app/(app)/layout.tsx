@@ -5,6 +5,10 @@ import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { prisma, getModuleFlags } from "@pspk/db";
 import { canUseTimesheet } from "@/lib/timesheet-access";
+import {
+  resolveEffectiveSidebarPermissions,
+  hasSidebarPermission,
+} from "@/lib/sidebar-permissions";
 import { getOffboardingTaskCount } from "@/server/queries/offboarding.queries";
 import { ShellContainer } from "@/components/shell/shell-container";
 import { RoleViewType } from "@/components/shell/app-sidebar";
@@ -65,6 +69,26 @@ export default async function AppProtectedLayout({ children }: { children: React
       ? (previewCookie as RoleViewType)
       : null;
 
+  const effectivePermissions = resolveEffectiveSidebarPermissions({
+    roles: roleKeys,
+    permissions: authCtx.permissions,
+    activePreviewRole,
+  });
+  const effectivePermissionSet = new Set(effectivePermissions);
+  const canReadOwnLeave = hasSidebarPermission(effectivePermissionSet, "hris.leave.read:own");
+  const canUseOwnTimesheet = hasSidebarPermission(effectivePermissionSet, [
+    "hris.timesheet.read:own",
+    "hris.timesheet.create:own",
+  ]);
+  const canApproveAllLeaves = hasSidebarPermission(effectivePermissionSet, "hris.leave.approve:all");
+  const canApproveTeamLeaves = hasSidebarPermission(effectivePermissionSet, "hris.leave.approve:team");
+  const canReadAllTimesheets = hasSidebarPermission(effectivePermissionSet, "hris.timesheet.read:all");
+  const canReviewTeamTimesheets = hasSidebarPermission(
+    effectivePermissionSet,
+    "hris.timesheet.review:team",
+  );
+  const hasLinkedEmployee = Boolean(userProfile?.employee?.id);
+
   let initialRole: RoleViewType = "staff";
   let roleDisplayName = "Staff";
 
@@ -94,83 +118,98 @@ export default async function AppProtectedLayout({ children }: { children: React
   const currentYear = new Date().getFullYear();
 
   if (userProfile?.employee?.id) {
-    const [activeContract, empTimesheet, balances, defaultAnnualType, offboardingTasks] = await Promise.all([
-      prisma.employmentContract.findFirst({
-        where: {
-          employeeId: userProfile.employee.id,
-          status: "ACTIVE",
-        },
-        select: { wageType: true },
-        orderBy: { startDate: "desc" },
-      }),
-      prisma.employee.findUnique({
-        where: { id: userProfile.employee.id },
-        select: { timesheetEnabled: true },
-      }),
-      prisma.leaveBalance.findMany({
-        where: {
-          employeeId: userProfile.employee.id,
-          year: currentYear,
-        },
-        include: { leaveType: true },
-      }),
-      prisma.leaveType.findFirst({
-        where: {
-          name: { contains: "Tahunan", mode: "insensitive" },
-          isActive: true,
-        },
-        select: { defaultQuotaDays: true },
-      }),
-      getOffboardingTaskCount(userProfile.employee.id),
-    ]);
+    const [activeContract, empTimesheet, balances, defaultAnnualType, offboardingTasks] =
+      await Promise.all([
+        canUseOwnTimesheet
+          ? prisma.employmentContract.findFirst({
+              where: {
+                employeeId: userProfile.employee.id,
+                status: "ACTIVE",
+              },
+              select: { wageType: true },
+              orderBy: { startDate: "desc" },
+            })
+          : Promise.resolve(null),
+        canUseOwnTimesheet
+          ? prisma.employee.findUnique({
+              where: { id: userProfile.employee.id },
+              select: { timesheetEnabled: true },
+            })
+          : Promise.resolve(null),
+        canReadOwnLeave
+          ? prisma.leaveBalance.findMany({
+              where: {
+                employeeId: userProfile.employee.id,
+                year: currentYear,
+              },
+              include: { leaveType: true },
+            })
+          : Promise.resolve([]),
+        canReadOwnLeave
+          ? prisma.leaveType.findFirst({
+              where: {
+                name: { contains: "Tahunan", mode: "insensitive" },
+                isActive: true,
+              },
+              select: { defaultQuotaDays: true },
+            })
+          : Promise.resolve(null),
+        getOffboardingTaskCount(userProfile.employee.id),
+      ]);
 
     pendingOffboardingTasksCount = offboardingTasks.asManager + offboardingTasks.asFinalApprover;
 
-    isHourlyEmployee = canUseTimesheet({
-      wageType: activeContract?.wageType,
-      timesheetEnabled: empTimesheet?.timesheetEnabled,
-    });
-
-    const annualBalance =
-      balances.find((b) => b.leaveType.name.toLowerCase().includes("tahunan")) || balances[0];
-    if (annualBalance) {
-      remainingLeaveDays = Math.max(0, annualBalance.quotaDays - Number(annualBalance.usedDays));
-    } else if (defaultAnnualType) {
-      remainingLeaveDays = defaultAnnualType.defaultQuotaDays;
+    if (canUseOwnTimesheet) {
+      isHourlyEmployee = canUseTimesheet({
+        wageType: activeContract?.wageType,
+        timesheetEnabled: empTimesheet?.timesheetEnabled,
+      });
     }
 
-    if (initialRole === "manager") {
-      [pendingTimesheetsCount, pendingLeavesCount] = await Promise.all([
-        prisma.timesheetReviewer.count({
-          where: {
-            reviewerId: userProfile.employee.id,
+    if (canReadOwnLeave) {
+      const annualBalance =
+        balances.find((b) => b.leaveType.name.toLowerCase().includes("tahunan")) || balances[0];
+      if (annualBalance) {
+        remainingLeaveDays = Math.max(0, annualBalance.quotaDays - Number(annualBalance.usedDays));
+      } else if (defaultAnnualType) {
+        remainingLeaveDays = defaultAnnualType.defaultQuotaDays;
+      }
+    }
+
+    if (!canReadAllTimesheets && canReviewTeamTimesheets) {
+      pendingTimesheetsCount = await prisma.timesheetReviewer.count({
+        where: {
+          reviewerId: userProfile.employee.id,
+          status: { in: ["PENDING", "IN_REVIEW"] },
+          submission: {
             status: { in: ["PENDING", "IN_REVIEW"] },
-            submission: {
-              status: { in: ["PENDING", "IN_REVIEW"] },
-            },
           },
-        }),
-        prisma.leaveRequest.count({
-          where: {
-            status: "PENDING",
-            employee: { managerId: userProfile.employee.id },
-          },
-        }),
-      ]);
+        },
+      });
+    }
+
+    if (!canApproveAllLeaves && canApproveTeamLeaves) {
+      pendingLeavesCount = await prisma.leaveRequest.count({
+        where: {
+          status: "PENDING",
+          employee: { managerId: userProfile.employee.id },
+        },
+      });
     }
   }
 
-  if (initialRole === "admin_hr") {
-    [pendingTimesheetsCount, pendingLeavesCount] = await Promise.all([
-      prisma.timesheetSubmission.count({
-        where: {
-          status: { in: ["PENDING", "IN_REVIEW"] },
-        },
-      }),
-      prisma.leaveRequest.count({
-        where: { status: "PENDING" },
-      }),
-    ]);
+  if (canReadAllTimesheets) {
+    pendingTimesheetsCount = await prisma.timesheetSubmission.count({
+      where: {
+        status: { in: ["PENDING", "IN_REVIEW"] },
+      },
+    });
+  }
+
+  if (canApproveAllLeaves) {
+    pendingLeavesCount = await prisma.leaveRequest.count({
+      where: { status: "PENDING" },
+    });
   }
 
   if (canAccessOffboardingIt) {
@@ -197,6 +236,8 @@ export default async function AppProtectedLayout({ children }: { children: React
     <ShellContainer
       user={userData}
       initialRole={initialRole}
+      userPermissions={effectivePermissions}
+      hasLinkedEmployee={hasLinkedEmployee}
       employeeCount={activeEmployeeCount}
       pendingLeavesCount={pendingLeavesCount}
       remainingLeaveDays={remainingLeaveDays}

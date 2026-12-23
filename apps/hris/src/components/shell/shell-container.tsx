@@ -15,6 +15,8 @@ export interface ShellContainerProps {
     roleName?: string;
   };
   initialRole?: RoleViewType;
+  userPermissions?: string[];
+  hasLinkedEmployee?: boolean;
   employeeCount?: number;
   pendingLeavesCount?: number;
   remainingLeaveDays?: number;
@@ -75,6 +77,8 @@ const getServerMountedSnapshot = () => false;
 export function ShellContainer({
   user,
   initialRole = "admin_hr",
+  userPermissions = [],
+  hasLinkedEmployee = false,
   employeeCount,
   pendingLeavesCount,
   remainingLeaveDays,
@@ -145,6 +149,8 @@ export function ShellContainer({
       {/* Dynamic Left Sidebar (Desktop Static & Mobile Slide-Over Drawer) */}
       <AppSidebar
         currentRole={currentRole}
+        userPermissions={userPermissions}
+        hasLinkedEmployee={hasLinkedEmployee}
         isCollapsed={isCollapsed}
         isMounted={isMounted}
         onToggleCollapse={handleToggleCollapse}
@@ -195,6 +201,8 @@ export function ShellContainer({
 
       {/* Mobile Bottom Navigation Bar (Khusus Layar Ponsel < 768px) */}
       <MobileBottomNav
+        userPermissions={userPermissions}
+        hasLinkedEmployee={hasLinkedEmployee}
         pendingLeavesCount={pendingLeavesCount}
         pendingTimesheetsCount={pendingTimesheetsCount}
         currentRole={currentRole}
