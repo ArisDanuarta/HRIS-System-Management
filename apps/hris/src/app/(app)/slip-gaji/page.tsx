@@ -2,6 +2,7 @@ import React from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { getMyPayslips } from "@/server/queries/payslip.queries";
 import { PayslipListView } from "@/components/slip-gaji/payslip-list-view";
 
@@ -28,7 +29,7 @@ export default async function SlipGajiPage({ searchParams }: SlipGajiPageProps) 
   }
 
   const ctx = await getAuthContext(session.user.id);
-  if (!ctx || !ctx.employeeId) {
+  if (!ctx || !can(ctx, "hris.payslip.read:own") || !ctx.employeeId) {
     redirect("/forbidden");
   }
 

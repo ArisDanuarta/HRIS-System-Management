@@ -1,7 +1,8 @@
 import React from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { TaxGuideView } from "@/components/tax/tax-guide-view";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,11 @@ export default async function PanduanPajakPage() {
 
   if (!session?.user) {
     redirect("/login");
+  }
+
+  const ctx = await getAuthContext(session.user.id);
+  if (!ctx || !can(ctx, "hris.payslip.read:own")) {
+    redirect("/forbidden");
   }
 
   return <TaxGuideView />;
