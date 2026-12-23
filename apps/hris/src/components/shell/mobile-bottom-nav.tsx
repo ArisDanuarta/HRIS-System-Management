@@ -36,8 +36,6 @@ const NOTCH_CLIP_PATH =
   "path('M 0 0 C 19 0 20 38 46 38 C 72 38 73 0 92 0 L 92 64 L 0 64 Z')";
 
 export function MobileBottomNav({
-  userPermissions = [],
-  hasLinkedEmployee = false,
   pendingLeavesCount = 0,
   pendingTimesheetsCount = 0,
   currentRole,
