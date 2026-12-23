@@ -205,6 +205,7 @@ export function ShellContainer({
         hasLinkedEmployee={hasLinkedEmployee}
         pendingLeavesCount={pendingLeavesCount}
         pendingTimesheetsCount={pendingTimesheetsCount}
+        pendingItClearanceCount={pendingItClearanceCount}
         currentRole={currentRole}
         isHourlyEmployee={isHourlyEmployee}
         moduleFlags={moduleFlags}
