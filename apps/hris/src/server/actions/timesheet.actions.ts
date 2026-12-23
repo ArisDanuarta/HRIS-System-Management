@@ -1602,7 +1602,11 @@ export async function loadTimesheetPeriodPreviewAction(payrollYear: number, payr
 export async function loadTimesheetSubmissionDetailAction(submissionId: string) {
   try {
     const actor = await requireTimesheetContext({
-      permission: "hris.timesheet.read:own",
+      permission: [
+        "hris.timesheet.read:own",
+        "hris.timesheet.review:team",
+        "hris.timesheet.read:all",
+      ],
     });
 
     const detail = await getTimesheetSubmissionDetail(submissionId, actor.authCtx);

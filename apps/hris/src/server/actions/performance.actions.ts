@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma, writeAudit } from "@pspk/db";
 import { getSession, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
 import {
   createPerformancePeriodSchema,
@@ -38,8 +39,8 @@ async function getActorInfo() {
     throw new Error("Pengguna tidak aktif atau hak akses tidak valid.");
   }
 
-  const isSuperAdmin = authCtx.roles.includes("super_admin");
-  const isAdminHr = authCtx.roles.includes("admin_hr");
+  const canManagePerformance = can(authCtx, "hris.performance.manage:all");
+  const canReadAllPerformance = can(authCtx, "hris.performance.read:all");
 
   const ip = extractClientIp(reqHeaders);
   const userAgent = reqHeaders.get("user-agent") || "unknown";
@@ -48,8 +49,8 @@ async function getActorInfo() {
     userId: session.user.id,
     email: session.user.email,
     authCtx,
-    isSuperAdmin,
-    isAdminHr,
+    canManagePerformance,
+    canReadAllPerformance,
     ip,
     userAgent,
   };
@@ -62,7 +63,7 @@ export async function createPerformancePeriodAction(rawData: unknown) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
+    if (!actor.canManagePerformance) {
       return {
         success: false,
         error: "Anda tidak memiliki hak akses untuk membuat periode evaluasi kinerja.",
@@ -155,7 +156,7 @@ export async function updatePerformancePeriodStatusAction(rawData: unknown) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
+    if (!actor.canManagePerformance) {
       return {
         success: false,
         error: "Anda tidak memiliki wewenang untuk mengubah status periode kinerja.",
@@ -219,7 +220,7 @@ export async function finalizePerformanceReviewAction(rawData: unknown) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
+    if (!actor.canManagePerformance) {
       return {
         success: false,
         error: "Hanya Admin HR dan Pimpinan yang berwenang memfinalisasi nilai kinerja.",
@@ -320,7 +321,7 @@ export async function exportPerformanceReportAction(periodId: string) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
+    if (!actor.canReadAllPerformance && !actor.canManagePerformance) {
       return {
         success: false,
         error: "Anda tidak memiliki wewenang untuk mengekspor data evaluasi kinerja.",
@@ -358,7 +359,7 @@ export async function exportPerformanceExcelAction(periodId: string) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
+    if (!actor.canReadAllPerformance && !actor.canManagePerformance) {
       return {
         success: false,
         error: "Anda tidak memiliki wewenang untuk mengekspor data evaluasi kinerja.",
@@ -414,6 +415,16 @@ export async function submitStaffSelfReviewAction(rawData: unknown) {
 
     if (!currentEmployee) {
       return { success: false, error: "Profil pegawai tidak ditemukan untuk akun ini." };
+    }
+
+    const canSelfReview =
+      can(authCtx, "hris.performance.review:own", { ownerEmployeeId: currentEmployee.id }) ||
+      can(authCtx, "hris.performance.manage:all");
+    if (!canSelfReview) {
+      return {
+        success: false,
+        error: "Anda tidak memiliki izin untuk mengisi evaluasi kinerja mandiri.",
+      };
     }
 
     const validated = submitStaffSelfReviewSchema.safeParse(rawData);
@@ -581,21 +592,26 @@ export async function createGoalAction(rawData: unknown) {
       select: { id: true, fullName: true },
     });
 
-    const isSuperAdmin = authCtx.roles.includes("super_admin");
-    const isAdminHr = authCtx.roles.includes("admin_hr");
+    const canManagePerf = can(authCtx, "hris.performance.manage:all");
     const isOwner = currentEmployee?.id === validated.data.employeeId;
+    const canActAsOwner =
+      isOwner &&
+      (can(authCtx, "hris.performance.read:own", { ownerEmployeeId: currentEmployee?.id }) ||
+        canManagePerf);
 
-    // Cek apakah user adalah atasan dari employeeId ini
-    let isManagerOfEmployee = false;
-    if (!isSuperAdmin && !isAdminHr && !isOwner) {
+    // Cek apakah user adalah atasan penilai yang sah untuk employeeId ini
+    let canActAsManager = false;
+    if (!canManagePerf && !canActAsOwner && currentEmployee) {
       const targetEmp = await prisma.employee.findUnique({
         where: { id: validated.data.employeeId },
         select: { managerId: true },
       });
-      isManagerOfEmployee = targetEmp?.managerId === currentEmployee?.id;
+      canActAsManager =
+        targetEmp?.managerId === currentEmployee.id &&
+        can(authCtx, "hris.performance.review:team", { managerEmployeeId: currentEmployee.id });
     }
 
-    if (!isOwner && !isManagerOfEmployee && !isSuperAdmin && !isAdminHr) {
+    if (!canActAsOwner && !canActAsManager && !canManagePerf) {
       return {
         success: false,
         error: "Anda tidak memiliki wewenang untuk menambahkan sasaran pada pegawai ini.",
@@ -752,11 +768,14 @@ export async function deleteGoalAction(rawData: unknown) {
       select: { id: true },
     });
 
-    const isSuperAdmin = authCtx.roles.includes("super_admin");
-    const isAdminHr = authCtx.roles.includes("admin_hr");
+    const canManagePerf = can(authCtx, "hris.performance.manage:all");
     const isOwner = currentEmployee?.id === goal.employeeId;
+    const canActAsOwner =
+      isOwner &&
+      (can(authCtx, "hris.performance.read:own", { ownerEmployeeId: currentEmployee?.id }) ||
+        canManagePerf);
 
-    if (!isOwner && !isSuperAdmin && !isAdminHr) {
+    if (!canActAsOwner && !canManagePerf) {
       return { success: false, error: "Anda tidak memiliki wewenang untuk menghapus sasaran ini." };
     }
 
@@ -873,20 +892,25 @@ export async function updateGoalAction(rawData: unknown) {
       select: { id: true },
     });
 
-    const isSuperAdmin = authCtx.roles.includes("super_admin");
-    const isAdminHr = authCtx.roles.includes("admin_hr");
+    const canManagePerf = can(authCtx, "hris.performance.manage:all");
     const isOwner = currentEmployee?.id === goal.employeeId;
+    const canActAsOwner =
+      isOwner &&
+      (can(authCtx, "hris.performance.read:own", { ownerEmployeeId: currentEmployee?.id }) ||
+        canManagePerf);
 
-    let isManagerOfEmployee = false;
-    if (!isSuperAdmin && !isAdminHr && !isOwner && currentEmployee) {
+    let canActAsManager = false;
+    if (!canManagePerf && !canActAsOwner && currentEmployee) {
       const targetEmp = await prisma.employee.findUnique({
         where: { id: goal.employeeId },
         select: { managerId: true },
       });
-      isManagerOfEmployee = targetEmp?.managerId === currentEmployee.id;
+      canActAsManager =
+        targetEmp?.managerId === currentEmployee.id &&
+        can(authCtx, "hris.performance.review:team", { managerEmployeeId: currentEmployee.id });
     }
 
-    if (!isOwner && !isManagerOfEmployee && !isSuperAdmin && !isAdminHr) {
+    if (!canActAsOwner && !canActAsManager && !canManagePerf) {
       return {
         success: false,
         error: "Anda tidak memiliki wewenang untuk mengubah sasaran pada pegawai ini.",
@@ -984,18 +1008,20 @@ export async function submitManagerReviewAction(rawData: unknown) {
       return { success: false, error: "Data evaluasi kinerja tidak ditemukan." };
     }
 
-    const isSuperAdmin = authCtx.roles.includes("super_admin");
-    const isAdminHr = authCtx.roles.includes("admin_hr");
+    const canManagePerf = can(authCtx, "hris.performance.manage:all");
 
-    // Pastikan yang submit adalah atasan langsung dari pegawai atau admin_hr/super_admin
+    // Pastikan yang submit adalah atasan penilai yang berizin atau pengelola kinerja HR
     const actorEmployee = await prisma.employee.findUnique({
       where: { userId: session.user.id },
       select: { id: true },
     });
 
-    const isReviewer = actorEmployee?.id === review.reviewerId;
+    const isReviewer =
+      Boolean(actorEmployee?.id) &&
+      actorEmployee?.id === review.reviewerId &&
+      can(authCtx, "hris.performance.review:team", { managerEmployeeId: actorEmployee?.id });
 
-    if (!isReviewer && !isSuperAdmin && !isAdminHr) {
+    if (!isReviewer && !canManagePerf) {
       return {
         success: false,
         error:
@@ -1109,17 +1135,19 @@ export async function requestReviewRevisionAction(rawData: unknown) {
       return { success: false, error: "Periode evaluasi kinerja ini telah ditutup." };
     }
 
-    const isSuperAdmin = authCtx.roles.includes("super_admin");
-    const isAdminHr = authCtx.roles.includes("admin_hr");
+    const canManagePerf = can(authCtx, "hris.performance.manage:all");
 
     const actorEmployee = await prisma.employee.findUnique({
       where: { userId: session.user.id },
       select: { id: true },
     });
 
-    const isReviewer = actorEmployee?.id === review.reviewerId;
+    const isReviewer =
+      Boolean(actorEmployee?.id) &&
+      actorEmployee?.id === review.reviewerId &&
+      can(authCtx, "hris.performance.review:team", { managerEmployeeId: actorEmployee?.id });
 
-    if (!isReviewer && !isSuperAdmin && !isAdminHr) {
+    if (!isReviewer && !canManagePerf) {
       return {
         success: false,
         error:
@@ -1174,7 +1202,7 @@ export async function unlockPerformanceReviewAction(rawData: unknown) {
   try {
     const actor = await getActorInfo();
 
-    if (!actor.isSuperAdmin && !actor.isAdminHr) {
+    if (!actor.canManagePerformance) {
       return {
         success: false,
         error:
