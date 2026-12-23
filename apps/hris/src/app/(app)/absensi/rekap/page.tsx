@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { getAttendanceRekap } from "@/server/queries/attendance.queries";
 import { getManagerTeamInfo } from "@/server/queries/employee.queries";
 import { AttendanceRekapView } from "@/components/absensi/attendance-rekap-view";
@@ -36,20 +37,24 @@ export default async function AttendanceRekapPage({ searchParams }: RekapPagePro
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
-  const isAuthorized =
-    roleKeys.includes("super_admin") ||
-    roleKeys.includes("admin_hr") ||
-    roleKeys.includes("manager");
+  const [userProfile, authCtx] = await Promise.all([
+    getUserProfile(session.user.id),
+    getAuthContext(session.user.id),
+  ]);
+  if (!authCtx) {
+    redirect("/login");
+  }
 
-  if (!isAuthorized) {
+  const canReadAllAttendance = can(authCtx, "hris.attendance.read:all");
+  const canReadTeamAttendance = can(authCtx, "hris.attendance.read:team");
+  const canCorrectAttendance = can(authCtx, "hris.attendance.correct:all");
+
+  if (!canReadAllAttendance && !canReadTeamAttendance) {
     redirect("/absensi");
   }
 
-  const isHrOrAdmin = roleKeys.includes("super_admin") || roleKeys.includes("admin_hr");
-  const isManager = roleKeys.includes("manager");
-  const isTeamView = isManager && !isHrOrAdmin;
+  const isManager = canReadTeamAttendance || can(authCtx, "hris.leave.approve:team");
+  const isTeamView = !canReadAllAttendance && canReadTeamAttendance;
 
   const currentEmployee = userProfile?.employee || null;
   const managerTeamInfo =
@@ -124,7 +129,11 @@ export default async function AttendanceRekapPage({ searchParams }: RekapPagePro
       {/* Unified Subnavigation Tabs */}
       <AttendanceLeaveSubnav
         activeTab="rekap"
-        isHrOrAdmin={isHrOrAdmin}
+        isHrOrAdmin={
+          canReadAllAttendance ||
+          can(authCtx, "hris.leave.approve:all") ||
+          can(authCtx, "hris.leave.configure:all")
+        }
         isManager={isManager}
         pendingLeavesCount={pendingLeavesCount}
       />
@@ -209,7 +218,7 @@ export default async function AttendanceRekapPage({ searchParams }: RekapPagePro
         currentMonth={currentMonth}
         selectedDeptId={selectedDeptId}
         searchQuery={searchQuery}
-        isHrOrAdmin={isHrOrAdmin}
+        isHrOrAdmin={canCorrectAttendance}
         isTeamView={isTeamView}
         departmentName={managerTeamInfo?.currentDepartment?.name}
       />

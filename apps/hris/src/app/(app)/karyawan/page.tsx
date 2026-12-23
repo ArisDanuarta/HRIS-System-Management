@@ -3,7 +3,8 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Plus, Upload, Users, UserCheck, UserX, Clock, Building2, Briefcase, Network } from "lucide-react";
-import { getSession, getUserProfile } from "@pspk/auth";
+import { getSession, getUserProfile, getAuthContext } from "@pspk/auth";
+import { can } from "@pspk/rbac";
 import { prisma, getModuleFlags, isModuleActive } from "@pspk/db";
 import {
   getEmployeesDirectory,
@@ -46,19 +47,31 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
     redirect("/login");
   }
 
-  const userProfile = await getUserProfile(session.user.id);
-  const roleKeys = userProfile?.roles.map((r) => r.role.key) || [];
-  const isSuperOrHr = roleKeys.includes("super_admin") || roleKeys.includes("admin_hr");
-  const isManager = roleKeys.includes("manager");
+  const [userProfile, authCtx] = await Promise.all([
+    getUserProfile(session.user.id),
+    getAuthContext(session.user.id),
+  ]);
+  if (!authCtx) {
+    redirect("/login");
+  }
 
-  // Proteksi Akses: Staf biasa hanya memiliki menu mandiri (/profil) dan dilarang mengakses direktori pegawai
-  if (!isSuperOrHr && !isManager) {
+  const canViewFullDirectory =
+    can(authCtx, "hris.employee.write:all") ||
+    can(authCtx, "hris.contract.read:all") ||
+    can(authCtx, "hris.org.manage:all");
+  // Cek eksak :team agar admin_it (yang memiliki hris.employee.read:all untuk SysMgmt) tidak terbaca sebagai manajer tim
+  const canViewTeam = authCtx.permissions.has("hris.employee.read:team");
+  const canManageEmployees = can(authCtx, "hris.employee.write:all");
+  const canImportEmployees = can(authCtx, "hris.employee.import:all");
+
+  // Proteksi Akses: Staf biasa / akun tanpa izin direktori dialihkan ke beranda
+  if (!canViewFullDirectory && !canViewTeam) {
     redirect("/dashboard");
   }
 
   const resolvedParams = await searchParams;
-  // Mode tim aktif jika pengguna mengakses lewat ?view=team atau jika memiliki role manager non-HR
-  const isTeamView = resolvedParams.view === "team" || (isManager && !isSuperOrHr);
+  // Mode tim aktif jika pengguna mengakses lewat ?view=team atau hanya memiliki izin tim tanpa direktori penuh
+  const isTeamView = resolvedParams.view === "team" || (canViewTeam && !canViewFullDirectory);
 
   const page = parseInt(resolvedParams.page || "1", 10);
   const search = resolvedParams.search || "";
@@ -133,7 +146,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
         {/* 1. Mobile Action Section (Khusus Layar Ponsel < 640px) */}
         <div className="flex flex-col gap-2.5 w-full min-w-0 max-w-full sm:hidden">
           {/* Tombol Utama Tambah Pegawai (Full Width, Ramah Sentuhan Jempol) */}
-          {isSuperOrHr && !isTeamView && (
+          {canManageEmployees && !isTeamView && (
             <Link
               href="/karyawan/baru"
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#102E50] text-white hover:bg-[#0c233d] transition-all cursor-pointer active:scale-[0.98] shadow-xs"
@@ -173,7 +186,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
               <span>Status Kepegawaian</span>
             </Link>
 
-            {isSuperOrHr && !isTeamView && (
+            {canImportEmployees && !isTeamView && (
               <Link
                 href="/karyawan/impor"
                 className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition-all cursor-pointer active:scale-[0.98] shadow-xs"
@@ -183,7 +196,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
               </Link>
             )}
 
-            {isSuperOrHr && isTeamView && (
+            {canViewFullDirectory && isTeamView && (
               <Link
                 href="/karyawan"
                 className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all cursor-pointer active:scale-[0.98]"
@@ -224,29 +237,33 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
             <span>Status Kepegawaian</span>
           </Link>
 
-          {/* Tombol aksi eksklusif Admin HR: hanya muncul jika bukan mode tim */}
-          {isSuperOrHr && !isTeamView && (
+          {/* Tombol aksi eksklusif pengelola pegawai: hanya muncul jika bukan mode tim */}
+          {!isTeamView && (canImportEmployees || canManageEmployees) && (
             <>
-              <Link
-                href="/karyawan/impor"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition-all cursor-pointer active:scale-[0.98] shadow-xs"
-              >
-                <Upload className="w-4 h-4 text-slate-500" />
-                <span>Impor Excel</span>
-              </Link>
+              {canImportEmployees && (
+                <Link
+                  href="/karyawan/impor"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition-all cursor-pointer active:scale-[0.98] shadow-xs"
+                >
+                  <Upload className="w-4 h-4 text-slate-500" />
+                  <span>Impor Excel</span>
+                </Link>
+              )}
 
-              <Link
-                href="/karyawan/baru"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#102E50] text-white hover:bg-[#0c233d] transition-all cursor-pointer active:scale-[0.98] shadow-xs"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Tambah Pegawai</span>
-              </Link>
+              {canManageEmployees && (
+                <Link
+                  href="/karyawan/baru"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#102E50] text-white hover:bg-[#0c233d] transition-all cursor-pointer active:scale-[0.98] shadow-xs"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tambah Pegawai</span>
+                </Link>
+              )}
             </>
           )}
 
-          {/* Quick link untuk Admin HR yang sedang meninjau mode tim agar bisa kembali ke seluruh direktori */}
-          {isSuperOrHr && isTeamView && (
+          {/* Quick link untuk pengelola direktori penuh yang sedang meninjau mode tim */}
+          {canViewFullDirectory && isTeamView && (
             <Link
               href="/karyawan"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all cursor-pointer active:scale-[0.98]"
@@ -324,7 +341,7 @@ export default async function KaryawanPage({ searchParams }: KaryawanPageProps) 
         page={directoryData.page}
         pageSize={directoryData.pageSize}
         totalPages={directoryData.totalPages}
-        canManageEmployees={isSuperOrHr && !isTeamView}
+        canManageEmployees={canManageEmployees && !isTeamView}
       />
     </div>
   );
