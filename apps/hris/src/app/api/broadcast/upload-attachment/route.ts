@@ -61,8 +61,7 @@ export async function POST(request: NextRequest) {
     }
 
     const canSendBroadcast =
-      can(authCtx, "hris.broadcast.send") ||
-      authCtx.roles.some((r) => ["super_admin", "admin_hr", "manager"].includes(r));
+      can(authCtx, "hris.broadcast.send:all") || can(authCtx, "hris.broadcast.send:team");
 
     if (!canSendBroadcast) {
       return Response.json(

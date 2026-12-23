@@ -90,10 +90,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Hanya Super Admin, Admin HR, dan Manajer (pemilik hak send broadcast) yang diizinkan mengunggah gambar broadcast
+    // Hanya pemilik hak kirim broadcast (organisasi atau tim) yang diizinkan mengunggah aset gambar broadcast
     const canSendBroadcast =
-      can(authCtx, "hris.broadcast.send") ||
-      authCtx.roles.some((r) => ["super_admin", "admin_hr", "manager"].includes(r));
+      can(authCtx, "hris.broadcast.send:all") || can(authCtx, "hris.broadcast.send:team");
 
     if (!canSendBroadcast) {
       return Response.json(
