@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -31,6 +39,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { ModuleFlags, isModuleActive } from "@pspk/db";
+import {
+  buildSidebarSections,
+  type SidebarIconKey,
+  type SidebarNavItem,
+} from "@/lib/sidebar-permissions";
 import styles from "./app-sidebar.module.css";
 
 interface SidebarNavContextValue {
@@ -72,8 +85,33 @@ export interface AppSidebarProps {
   isMounted?: boolean;
 }
 
+const SIDEBAR_ICONS: Record<SidebarIconKey, React.ReactNode> = {
+  dashboard: <LayoutDashboard className="w-5 h-5 shrink-0" />,
+  calendar_range: <CalendarRange className="w-5 h-5 shrink-0" />,
+  users: <Users className="w-5 h-5 shrink-0" />,
+  network: <Network className="w-5 h-5 shrink-0" />,
+  briefcase: <Briefcase className="w-5 h-5 shrink-0" />,
+  folder_search: <FolderSearch className="w-5 h-5 shrink-0" />,
+  calendar_check: <CalendarCheck className="w-5 h-5 shrink-0" />,
+  check_square: <CheckSquare className="w-5 h-5 shrink-0" />,
+  calendar_clock: <CalendarClock className="w-5 h-5 shrink-0" />,
+  receipt: <Receipt className="w-5 h-5 shrink-0" />,
+  clock: <Clock className="w-5 h-5 shrink-0" />,
+  user_minus: <UserMinus className="w-5 h-5 shrink-0" />,
+  shield_check: <ShieldCheck className="w-5 h-5 shrink-0" />,
+  file_check: <FileCheck2 className="w-5 h-5 shrink-0" />,
+  trending_up: <TrendingUp className="w-5 h-5 shrink-0" />,
+  line_chart: <LineChart className="w-5 h-5 shrink-0" />,
+  mail: <Mail className="w-5 h-5 shrink-0" />,
+  sliders: <SlidersHorizontal className="w-5 h-5 shrink-0" />,
+  user: <User className="w-5 h-5 shrink-0" />,
+  fingerprint: <Fingerprint className="w-5 h-5 shrink-0" />,
+  calendar: <Calendar className="w-5 h-5 shrink-0" />,
+};
+
 export function AppSidebar({
   currentRole,
+  userPermissions = [],
   isCollapsed,
   onToggleCollapse,
   employeeCount = 0,
@@ -86,10 +124,6 @@ export function AppSidebar({
   moduleFlags,
   canAccessTalentPool = false,
   canAccessRecruitment = false,
-  canAccessPayroll = true,
-  canAccessTataKelola = true,
-  canAccessOffboardingHr = false,
-  canAccessOffboardingIt = false,
   mobileOpen = false,
   onCloseMobile,
   isMounted = true,
@@ -136,6 +170,30 @@ export function AppSidebar({
   const showTimesheet = isModuleActive(moduleFlags || {}, "timesheet");
   const showTalentPool = isModuleActive(moduleFlags || {}, "talent_pool") && canAccessTalentPool;
   const showRecruitment = isModuleActive(moduleFlags || {}, "recruitment") && canAccessRecruitment;
+
+  const sections = useMemo(
+    () =>
+      buildSidebarSections({
+        permissions: userPermissions,
+        showOrgChart,
+        showPerformance,
+        showTimesheet,
+        showTalentPool,
+        showRecruitment,
+        isHourlyEmployee,
+        pendingOffboardingTasksCount,
+      }),
+    [
+      userPermissions,
+      showOrgChart,
+      showPerformance,
+      showTimesheet,
+      showTalentPool,
+      showRecruitment,
+      isHourlyEmployee,
+      pendingOffboardingTasksCount,
+    ],
+  );
 
   const [pendingNav, setPendingNav] = useState<{ href: string; atPathname: string } | null>(null);
   const optimisticHref =
@@ -187,27 +245,18 @@ export function AppSidebar({
       cancelAnimationFrame(frameId);
       observer?.disconnect();
     };
-  }, [
-    pathname,
-    optimisticHref,
-    currentRole,
-    isCollapsed,
-    showOrgChart,
-    showPerformance,
-    showTimesheet,
-    showTalentPool,
-    showRecruitment,
-    pendingOffboardingTasksCount,
-    pendingItClearanceCount,
-    canAccessOffboardingHr,
-    canAccessOffboardingIt,
-  ]);
+  }, [pathname, optimisticHref, currentRole, isCollapsed, sections]);
 
-  const isNavActive = (href: string) => {
+  const isNavActive = (item: SidebarNavItem) => {
+    if (item.matchPaths?.some((p) => pathname.startsWith(p))) {
+      return true;
+    }
+
+    const href = item.href;
     if (href === "/dashboard") {
       return pathname === "/" || pathname === "/dashboard";
     }
-    if (href === "/karyawan") {
+    if (href === "/karyawan" || href === "/karyawan?view=team") {
       return (
         pathname === "/karyawan" ||
         (pathname.startsWith("/karyawan/") &&
@@ -218,12 +267,6 @@ export function AppSidebar({
     }
     if (href === "/karyawan/struktur") {
       return pathname.startsWith("/karyawan/struktur");
-    }
-    if (href === "/karyawan/organisasi") {
-      return pathname.startsWith("/karyawan/organisasi");
-    }
-    if (href === "/karyawan/ikatan-kerja") {
-      return pathname.startsWith("/karyawan/ikatan-kerja");
     }
     if (href === "/absensi/rekap") {
       return pathname.startsWith("/absensi/rekap") || pathname.startsWith("/cuti/pengaturan");
@@ -278,86 +321,59 @@ export function AppSidebar({
     return pathname.startsWith(href);
   };
 
-  const renderPersonalSection = (includeKinerja = false) => (
-    <>
-      <div className="my-3 mx-4 border-t border-white/10" />
-
-      {!isCollapsed && (
-        <div className="px-5 pb-1">
-          <span className="text-[11px] uppercase tracking-wider text-[#adc8f2]/80 font-bold">
-            Layanan Mandiri
+  const renderBadge = (item: SidebarNavItem): React.ReactNode => {
+    switch (item.badgeKind) {
+      case "employee_count":
+        return (
+          <span className="bg-[#feba48] text-[#805600] text-[10px] px-2 py-0.5 rounded font-bold">
+            {employeeCount}
           </span>
-        </div>
-      )}
-      <nav className="flex flex-col gap-1 px-2.5">
-        <NavItem
-          href="/profil"
-          label="Profil Saya"
-          icon={<User className="w-5 h-5 shrink-0" />}
-          isActive={isNavActive("/profil")}
-          isCollapsed={isCollapsed}
-        />
-        <NavItem
-          href="/absensi"
-          label="Presensi Saya"
-          icon={<Fingerprint className="w-5 h-5 shrink-0" />}
-          isActive={isNavActive("/absensi")}
-          isCollapsed={isCollapsed}
-        />
-        <NavItem
-          href="/cuti"
-          label="Cuti Saya"
-          icon={<Calendar className="w-5 h-5 shrink-0" />}
-          isActive={isNavActive("/cuti")}
-          isCollapsed={isCollapsed}
-          badge={
-            <span className="bg-[#0c233d] text-[#ffddb0] text-[11px] px-2 py-0.5 rounded font-semibold">
-              {remainingLeaveDays} Hari
+        );
+      case "pending_leaves":
+        if (pendingLeavesCount <= 0) return undefined;
+        if (item.id === "absensi-rekap-hr") {
+          return (
+            <span className="bg-[#ba1a1a] text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+              {pendingLeavesCount}
             </span>
-          }
-        />
-        <NavItem
-          href="/slip-gaji"
-          label="Slip Gaji"
-          icon={<Receipt className="w-5 h-5 shrink-0" />}
-          isActive={isNavActive("/slip-gaji")}
-          isCollapsed={isCollapsed}
-        />
-        <NavItem
-          href="/panduan-pajak"
-          label="Panduan Pajak"
-          icon={<CheckSquare className="w-5 h-5 shrink-0" />}
-          isActive={isNavActive("/panduan-pajak")}
-          isCollapsed={isCollapsed}
-        />
-        <NavItem
-          href="/resign-saya"
-          label="Resign Saya"
-          icon={<UserMinus className="w-5 h-5 shrink-0" />}
-          isActive={isNavActive("/resign-saya")}
-          isCollapsed={isCollapsed}
-        />
-        {isHourlyEmployee && showTimesheet && (
-          <NavItem
-            href="/timesheet"
-            label="Timesheet Saya"
-            icon={<Clock className="w-5 h-5 shrink-0" />}
-            isActive={isNavActive("/timesheet")}
-            isCollapsed={isCollapsed}
-          />
-        )}
-        {includeKinerja && showPerformance && (
-          <NavItem
-            href="/kinerja"
-            label="Kinerja Saya"
-            icon={<LineChart className="w-5 h-5 shrink-0" />}
-            isActive={isNavActive("/kinerja")}
-            isCollapsed={isCollapsed}
-          />
-        )}
-      </nav>
-    </>
-  );
+          );
+        }
+        return (
+          <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+            {pendingLeavesCount}
+          </span>
+        );
+      case "pending_timesheets":
+        if (pendingTimesheetsCount <= 0) return undefined;
+        return (
+          <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+            {pendingTimesheetsCount}
+          </span>
+        );
+      case "pending_it_clearance":
+        if (pendingItClearanceCount <= 0) return undefined;
+        return (
+          <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+            {pendingItClearanceCount}
+          </span>
+        );
+      case "pending_offboarding":
+        if (pendingOffboardingTasksCount <= 0) return undefined;
+        return (
+          <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
+            {pendingOffboardingTasksCount}
+          </span>
+        );
+      case "remaining_leave":
+        return (
+          <span className="bg-[#0c233d] text-[#ffddb0] text-[11px] px-2 py-0.5 rounded font-semibold">
+            {remainingLeaveDays} Hari
+          </span>
+        );
+      default:
+        return undefined;
+    }
+  };
 
   return (
     <>
@@ -379,9 +395,7 @@ export function AppSidebar({
         }}
         className={`${styles.sidebarGlass} fixed left-0 top-0 h-full text-white z-50 flex flex-col justify-between select-none print:hidden ${
           isMounted ? styles.asideAnimated : ""
-        } ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        } ${
+        } ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"} ${
           isCollapsed ? "w-[272px] md:w-20" : "w-[272px] md:w-[264px]"
         }`}
       >
@@ -439,7 +453,7 @@ export function AppSidebar({
               onSelectItem: (href) => setPendingNav({ href, atPathname: pathname }),
             }}
           >
-            <div ref={menuContainerRef} className="relative flex flex-col">
+            <div ref={menuContainerRef} className="relative flex flex-col py-3">
               {/* Kapsul Aktif Dark-Glass Glossy yang Meluncur Halus Antar Menu */}
               {pillRect && (
                 <div
@@ -459,434 +473,71 @@ export function AppSidebar({
                 </div>
               )}
 
-        {/* ADMIN HR VIEW NAVIGATION */}
-        {currentRole === "admin_hr" && (
-          <div className="py-3">
-            {!isCollapsed && (
-              <div className="px-5 py-2 flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-wider text-[#adc8f2]/80 font-bold">
-                  Manajemen Organisasi
-                </span>
-                <span className="bg-[#feba48]/20 text-[#ffddb0] text-[10px] px-1.5 py-0.5 rounded font-bold">
-                  HR ADMIN
-                </span>
-              </div>
-            )}
-            <nav className="flex flex-col gap-1 px-2.5">
-              <NavItem
-                href="/dashboard"
-                label="Beranda"
-                icon={<LayoutDashboard className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/dashboard")}
-                isCollapsed={isCollapsed}
-              />
-              <NavItem
-                href="/kalender"
-                label="Kalender Kerja"
-                icon={<CalendarRange className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/kalender")}
-                isCollapsed={isCollapsed}
-              />
-              <NavItem
-                href="/karyawan"
-                label="Direktori Pegawai"
-                icon={<Users className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/karyawan")}
-                isCollapsed={isCollapsed}
-                badge={
-                  <span className="bg-[#feba48] text-[#805600] text-[10px] px-2 py-0.5 rounded font-bold">
-                    {employeeCount}
-                  </span>
-                }
-              />
-              {showOrgChart && (
-                <NavItem
-                  href="/karyawan/struktur"
-                  label="Bagan Organisasi"
-                  icon={<Network className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/karyawan/struktur")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {showRecruitment && (
-                <NavItem
-                  href="/rekrutmen"
-                  label="Rekrutmen"
-                  icon={<Briefcase className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/rekrutmen")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {showTalentPool && (
-                <NavItem
-                  href="/cv-vault"
-                  label="Arsip CV"
-                  icon={<FolderSearch className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/cv-vault")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              <NavItem
-                href="/absensi/rekap"
-                label="Presensi Pegawai"
-                icon={<CalendarCheck className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/absensi/rekap") || pathname.startsWith("/cuti/persetujuan")}
-                isCollapsed={isCollapsed}
-                badge={
-                  pendingLeavesCount > 0 ? (
-                    <span className="bg-[#ba1a1a] text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">
-                      {pendingLeavesCount}
-                    </span>
-                  ) : undefined
-                }
-              />
-              {canAccessPayroll && (
-                <NavItem
-                  href="/payroll"
-                  label="Penggajian"
-                  icon={<Receipt className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/payroll")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {showTimesheet && (
-                <NavItem
-                  href="/timesheet/persetujuan"
-                  label="Persetujuan Timesheet"
-                  icon={<Clock className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/timesheet/persetujuan")}
-                  isCollapsed={isCollapsed}
-                  badge={
-                    pendingTimesheetsCount > 0 ? (
-                      <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
-                        {pendingTimesheetsCount}
+              {sections.map((section, idx) => (
+                <React.Fragment key={section.id}>
+                  {idx > 0 && <div className="my-3 mx-4 border-t border-white/10" />}
+
+                  {!isCollapsed && (
+                    <div
+                      className={
+                        section.roleBadge
+                          ? "px-5 py-2 flex items-center justify-between"
+                          : "px-5 pb-1"
+                      }
+                    >
+                      <span className="text-[11px] uppercase tracking-wider text-[#adc8f2]/80 font-bold">
+                        {section.title}
                       </span>
-                    ) : undefined
-                  }
-                />
-              )}
-              {canAccessOffboardingHr && (
-                <NavItem
-                  href="/offboarding"
-                  label="Offboarding"
-                  icon={<UserMinus className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/offboarding")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {canAccessOffboardingIt && (
-                <NavItem
-                  href="/offboarding/tugas-it"
-                  label="Tugas IT Offboarding"
-                  icon={<ShieldCheck className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/offboarding/tugas-it")}
-                  isCollapsed={isCollapsed}
-                  badge={
-                    pendingItClearanceCount > 0 ? (
-                      <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
-                        {pendingItClearanceCount}
-                      </span>
-                    ) : undefined
-                  }
-                />
-              )}
-              {pendingOffboardingTasksCount > 0 && (
-                <NavItem
-                  href="/persetujuan-offboarding"
-                  label="Persetujuan Offboarding"
-                  icon={<FileCheck2 className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/persetujuan-offboarding")}
-                  isCollapsed={isCollapsed}
-                  badge={
-                    <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
-                      {pendingOffboardingTasksCount}
-                    </span>
-                  }
-                />
-              )}
-              {showPerformance && (
-                <NavItem
-                  href="/kinerja"
-                  label="Kinerja Organisasi"
-                  icon={<TrendingUp className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/kinerja")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              <NavItem
-                href="/komunikasi/baru"
-                label="Pengumuman Email"
-                icon={<Mail className="w-5 h-5 shrink-0" />}
-                isActive={pathname.startsWith("/komunikasi")}
-                isCollapsed={isCollapsed}
-              />
-              {canAccessTataKelola && (
-                <NavItem
-                  href="/tata-kelola"
-                  label="Tata Kelola HR"
-                  icon={<SlidersHorizontal className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/tata-kelola")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-            </nav>
+                      {section.roleBadge && (
+                        <span className="bg-[#feba48]/20 text-[#ffddb0] text-[10px] px-1.5 py-0.5 rounded font-bold">
+                          {section.roleBadge}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
-            {renderPersonalSection(false)}
-          </div>
-        )}
-
-        {/* MANAGER VIEW NAVIGATION */}
-        {currentRole === "manager" && (
-          <div className="py-3">
-            {!isCollapsed && (
-              <div className="px-5 py-2 flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-wider text-[#adc8f2]/80 font-bold">
-                  Manajemen Tim
-                </span>
-                <span className="bg-[#feba48]/20 text-[#ffddb0] text-[10px] px-1.5 py-0.5 rounded font-bold">
-                  MANAJER
-                </span>
-              </div>
-            )}
-            <nav className="flex flex-col gap-1 px-2.5">
-              <NavItem
-                href="/dashboard"
-                label="Beranda"
-                icon={<LayoutDashboard className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/dashboard")}
-                isCollapsed={isCollapsed}
-              />
-              <NavItem
-                href="/kalender"
-                label="Kalender Kerja"
-                icon={<CalendarRange className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/kalender")}
-                isCollapsed={isCollapsed}
-              />
-              <NavItem
-                href="/karyawan?view=team"
-                label="Tim Saya"
-                icon={<Users className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/karyawan")}
-                isCollapsed={isCollapsed}
-              />
-              {showOrgChart && (
-                <NavItem
-                  href="/karyawan/struktur"
-                  label="Bagan Organisasi"
-                  icon={<Network className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/karyawan/struktur")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {showRecruitment && (
-                <NavItem
-                  href="/rekrutmen"
-                  label="Rekrutmen"
-                  icon={<Briefcase className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/rekrutmen")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {showTalentPool && (
-                <NavItem
-                  href="/cv-vault"
-                  label="Arsip CV"
-                  icon={<FolderSearch className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/cv-vault")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              <NavItem
-                href="/cuti/persetujuan"
-                label="Persetujuan Cuti"
-                icon={<CheckSquare className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/cuti/persetujuan")}
-                isCollapsed={isCollapsed}
-                badge={
-                  pendingLeavesCount > 0 ? (
-                    <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
-                      {pendingLeavesCount}
-                    </span>
-                  ) : undefined
-                }
-              />
-              <NavItem
-                href="/absensi/rekap"
-                label="Presensi Tim"
-                icon={<CalendarClock className="w-5 h-5 shrink-0" />}
-                isActive={pathname.startsWith("/absensi/rekap")}
-                isCollapsed={isCollapsed}
-              />
-              {showTimesheet && (
-                <NavItem
-                  href="/timesheet/persetujuan"
-                  label="Persetujuan Timesheet"
-                  icon={<Clock className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/timesheet/persetujuan")}
-                  isCollapsed={isCollapsed}
-                  badge={
-                    pendingTimesheetsCount > 0 ? (
-                      <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
-                        {pendingTimesheetsCount}
-                      </span>
-                    ) : undefined
-                  }
-                />
-              )}
-              {pendingOffboardingTasksCount > 0 && (
-                <NavItem
-                  href="/persetujuan-offboarding"
-                  label="Persetujuan Offboarding"
-                  icon={<FileCheck2 className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/persetujuan-offboarding")}
-                  isCollapsed={isCollapsed}
-                  badge={
-                    <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
-                      {pendingOffboardingTasksCount}
-                    </span>
-                  }
-                />
-              )}
-              {showPerformance && (
-                <NavItem
-                  href="/kinerja"
-                  label="Kinerja Tim"
-                  icon={<LineChart className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/kinerja")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              <NavItem
-                href="/komunikasi/baru"
-                label="Kirim Email Tim"
-                icon={<Mail className="w-5 h-5 shrink-0" />}
-                isActive={pathname.startsWith("/komunikasi")}
-                isCollapsed={isCollapsed}
-              />
-            </nav>
-
-            {renderPersonalSection(false)}
-          </div>
-        )}
-
-        {/* STAFF VIEW NAVIGATION */}
-        {currentRole === "staff" && (
-          <div className="py-3">
-            {!isCollapsed && (
-              <div className="px-5 py-2 flex items-center justify-between">
-                <span className="text-[11px] uppercase tracking-wider text-[#adc8f2]/80 font-bold">
-                  Ringkasan
-                </span>
-                <span className="bg-[#feba48]/20 text-[#ffddb0] text-[10px] px-1.5 py-0.5 rounded font-bold">
-                  STAFF
-                </span>
-              </div>
-            )}
-            <nav className="flex flex-col gap-1 px-2.5">
-              <NavItem
-                href="/dashboard"
-                label="Beranda"
-                icon={<LayoutDashboard className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/dashboard")}
-                isCollapsed={isCollapsed}
-              />
-              <NavItem
-                href="/kalender"
-                label="Kalender Kerja"
-                icon={<CalendarRange className="w-5 h-5 shrink-0" />}
-                isActive={isNavActive("/kalender")}
-                isCollapsed={isCollapsed}
-              />
-              {showOrgChart && (
-                <NavItem
-                  href="/karyawan/struktur"
-                  label="Bagan Organisasi"
-                  icon={<Network className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/karyawan/struktur")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {showRecruitment && (
-                <NavItem
-                  href="/rekrutmen"
-                  label="Rekrutmen"
-                  icon={<Briefcase className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/rekrutmen")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {showTalentPool && (
-                <NavItem
-                  href="/cv-vault"
-                  label="Arsip CV"
-                  icon={<FolderSearch className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/cv-vault")}
-                  isCollapsed={isCollapsed}
-                />
-              )}
-              {canAccessOffboardingIt && (
-                <NavItem
-                  href="/offboarding/tugas-it"
-                  label="Tugas IT Offboarding"
-                  icon={<ShieldCheck className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/offboarding/tugas-it")}
-                  isCollapsed={isCollapsed}
-                  badge={
-                    pendingItClearanceCount > 0 ? (
-                      <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
-                        {pendingItClearanceCount}
-                      </span>
-                    ) : undefined
-                  }
-                />
-              )}
-              {pendingOffboardingTasksCount > 0 && (
-                <NavItem
-                  href="/persetujuan-offboarding"
-                  label="Persetujuan Offboarding"
-                  icon={<FileCheck2 className="w-5 h-5 shrink-0" />}
-                  isActive={isNavActive("/persetujuan-offboarding")}
-                  isCollapsed={isCollapsed}
-                  badge={
-                    <span className="bg-[#feba48] text-[#102e50] text-[11px] px-2 py-0.5 rounded-full font-bold shadow-xs">
-                      {pendingOffboardingTasksCount}
-                    </span>
-                  }
-                />
-              )}
-            </nav>
-
-            {renderPersonalSection(true)}
-          </div>
-        )}
+                  <nav className="flex flex-col gap-1 px-2.5">
+                    {section.items.map((item) => (
+                      <NavItem
+                        key={item.id}
+                        href={item.href}
+                        label={item.label}
+                        icon={SIDEBAR_ICONS[item.icon]}
+                        isActive={isNavActive(item)}
+                        isCollapsed={isCollapsed}
+                        badge={renderBadge(item)}
+                      />
+                    ))}
+                  </nav>
+                </React.Fragment>
+              ))}
             </div>
           </SidebarNavContext.Provider>
         </div>
 
-      {/* Sidebar Footer — Dark Glass Bezel */}
-      <div
-        className={`${styles.sidebarFooterGlass} p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:pb-3 border-t border-white/15 flex items-center justify-between text-[#adc8f2] text-xs shrink-0`}
-      >
-        {!isCollapsed && (
-          <span className="text-[11px] opacity-80 truncate">v1.0.0 • PSPK Internal</span>
-        )}
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-label={isCollapsed ? "Perluas Sidebar" : "Perkecil Sidebar"}
-          className="p-1.5 rounded-lg hover:bg-white/12 hover:text-white transition-colors cursor-pointer ml-auto hidden md:inline-flex"
-          title={isCollapsed ? "Perluas Sidebar" : "Perkecil Sidebar"}
+        {/* Sidebar Footer — Dark Glass Bezel */}
+        <div
+          className={`${styles.sidebarFooterGlass} p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] md:pb-3 border-t border-white/15 flex items-center justify-between text-[#adc8f2] text-xs shrink-0`}
         >
-          {isCollapsed ? (
-            <PanelLeftOpen className="w-4 h-4" />
-          ) : (
-            <PanelLeftClose className="w-4 h-4" />
+          {!isCollapsed && (
+            <span className="text-[11px] opacity-80 truncate">v1.0.0 • PSPK Internal</span>
           )}
-        </button>
-      </div>
-    </aside>
-  </>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={isCollapsed ? "Perluas Sidebar" : "Perkecil Sidebar"}
+            className="p-1.5 rounded-lg hover:bg-white/12 hover:text-white transition-colors cursor-pointer ml-auto hidden md:inline-flex"
+            title={isCollapsed ? "Perluas Sidebar" : "Perkecil Sidebar"}
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        </div>
+      </aside>
+    </>
   );
 }
 

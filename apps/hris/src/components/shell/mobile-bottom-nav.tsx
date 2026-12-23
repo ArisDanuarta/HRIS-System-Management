@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -10,7 +10,12 @@ import {
   User,
   Plus,
   Clock,
+  ShieldCheck,
 } from "lucide-react";
+import {
+  resolveMobileBottomNavPlan,
+  type MobileNavItemConfig,
+} from "@/lib/sidebar-permissions";
 import styles from "./mobile-bottom-nav.module.css";
 
 export interface MobileBottomNavProps {
@@ -18,92 +23,91 @@ export interface MobileBottomNavProps {
   hasLinkedEmployee?: boolean;
   pendingLeavesCount?: number;
   pendingTimesheetsCount?: number;
+  pendingItClearanceCount?: number;
   currentRole?: string;
   isHourlyEmployee?: boolean;
   moduleFlags?: Record<string, boolean>;
 }
 
-interface NavTabItem {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
+interface NavTabItem extends MobileNavItemConfig {
   isActive: boolean;
-  badge?: number;
 }
+
+const MOBILE_ICONS: Record<
+  MobileNavItemConfig["icon"],
+  React.ComponentType<{ className?: string; strokeWidth?: number }>
+> = {
+  dashboard: LayoutDashboard,
+  fingerprint: Fingerprint,
+  calendar_check: CalendarCheck,
+  user: User,
+  plus: Plus,
+  clock: Clock,
+  shield_check: ShieldCheck,
+};
 
 // Lekuk cekung 92x64px untuk tombol tengah — dipakai clip-path agar efek kaca reflektif menyatu mulus
 const NOTCH_CLIP_PATH =
   "path('M 0 0 C 19 0 20 38 46 38 C 72 38 73 0 92 0 L 92 64 L 0 64 Z')";
 
+function isMobileHrefActive(pathname: string, href: string): boolean {
+  if (href === "/dashboard") {
+    return pathname === "/" || pathname === "/dashboard";
+  }
+  if (href === "/cuti/ajukan") {
+    return pathname === "/cuti/ajukan";
+  }
+  if (href === "/offboarding/tugas-it") {
+    return pathname.startsWith("/offboarding/tugas-it");
+  }
+  return pathname.startsWith(href);
+}
+
 export function MobileBottomNav({
+  userPermissions = [],
   pendingLeavesCount = 0,
   pendingTimesheetsCount = 0,
-  currentRole,
+  pendingItClearanceCount = 0,
   isHourlyEmployee = false,
   moduleFlags = {},
 }: MobileBottomNavProps) {
   const pathname = usePathname();
   const timesheetEnabled = moduleFlags.timesheet !== false;
-  const isReviewerRole = currentRole === "manager" || currentRole === "admin_hr";
 
-  const leftItems: NavTabItem[] = [
-    {
-      href: "/dashboard",
-      label: "Beranda",
-      icon: LayoutDashboard,
-      isActive: pathname === "/" || pathname === "/dashboard",
-    },
-    {
-      href: "/absensi",
-      label: "Presensi",
-      icon: Fingerprint,
-      isActive: pathname.startsWith("/absensi"),
-    },
-  ];
+  const plan = useMemo(
+    () =>
+      resolveMobileBottomNavPlan({
+        permissions: userPermissions,
+        timesheetEnabled,
+        isHourlyEmployee,
+        pendingLeavesCount,
+        pendingTimesheetsCount,
+        pendingItClearanceCount,
+      }),
+    [
+      userPermissions,
+      timesheetEnabled,
+      isHourlyEmployee,
+      pendingLeavesCount,
+      pendingTimesheetsCount,
+      pendingItClearanceCount,
+    ],
+  );
 
-  const rightItems: NavTabItem[] = [
-    {
-      href: "/cuti",
-      label: "Cuti",
-      icon: CalendarCheck,
-      isActive: pathname.startsWith("/cuti"),
-      badge: currentRole !== "staff" && pendingLeavesCount > 0 ? pendingLeavesCount : undefined,
-    },
-    {
-      href: "/profil",
-      label: "Profil",
-      icon: User,
-      isActive: pathname.startsWith("/profil"),
-    },
-  ];
+  const leftItems: NavTabItem[] = plan.leftItems.map((item) => ({
+    ...item,
+    isActive: isMobileHrefActive(pathname, item.href),
+  }));
 
-  const centerAction =
-    timesheetEnabled && isHourlyEmployee
-      ? {
-          href: "/timesheet",
-          label: "Timesheet",
-          ariaLabel: "Tambah Catatan Timesheet",
-          icon: Plus,
-          isActive: pathname.startsWith("/timesheet"),
-          badge: 0,
-        }
-      : timesheetEnabled && isReviewerRole
-        ? {
-            href: "/timesheet/persetujuan",
-            label: "Timesheet",
-            ariaLabel: "Persetujuan Timesheet",
-            icon: Clock,
-            isActive: pathname.startsWith("/timesheet"),
-            badge: pendingTimesheetsCount,
-          }
-        : {
-            href: "/cuti/ajukan",
-            label: "Ajukan Cuti",
-            ariaLabel: "Ajukan Cuti Baru",
-            icon: Plus,
-            isActive: pathname === "/cuti/ajukan",
-            badge: 0,
-          };
+  const rightItems: NavTabItem[] = plan.rightItems.map((item) => ({
+    ...item,
+    isActive: isMobileHrefActive(pathname, item.href),
+  }));
+
+  const centerAction: NavTabItem = {
+    ...plan.centerAction,
+    isActive: isMobileHrefActive(pathname, plan.centerAction.href),
+  };
 
   // Respons taktil instan saat pengguna mengetuk tab sebelum navigasi rute selesai
   const [pendingTab, setPendingTab] = useState<{ href: string; atPathname: string } | null>(null);
@@ -166,18 +170,18 @@ export function MobileBottomNav({
       cancelAnimationFrame(frameId);
       observer?.disconnect();
     };
-  }, [resolvedSideIndex]);
+  }, [resolvedSideIndex, leftItems.length, rightItems.length]);
 
-  const CenterIcon = centerAction.icon;
+  const CenterIcon = MOBILE_ICONS[centerAction.icon];
 
   const renderSideItem = (item: NavTabItem, index: number) => {
-    const Icon = item.icon;
+    const Icon = MOBILE_ICONS[item.icon];
     const isVisualActive = resolvedSideIndex === index;
     const showStaticFallbackPill = !pillRect && isVisualActive;
 
     return (
       <Link
-        key={item.href}
+        key={item.id}
         ref={(el) => {
           tabRefs.current[index] = el;
         }}
@@ -252,7 +256,9 @@ export function MobileBottomNav({
 
         {/* Sayap Kiri — Reflective Glossy iPhone Liquid Glass */}
         <div
-          className={`${styles.glassSurface} relative flex-1 rounded-l-[24px] border-y border-l border-white/85 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.98),inset_1.5px_0_1px_rgba(255,255,255,0.75),inset_0_-2px_5px_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(16,46,80,0.16)] grid grid-cols-2 items-center pl-2 pr-1`}
+          className={`${styles.glassSurface} relative flex-1 rounded-l-[24px] border-y border-l border-white/85 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.98),inset_1.5px_0_1px_rgba(255,255,255,0.75),inset_0_-2px_5px_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(16,46,80,0.16)] grid ${
+            leftItems.length === 1 ? "grid-cols-1" : "grid-cols-2"
+          } items-center pl-2 pr-1`}
         >
           <span
             aria-hidden="true"
@@ -272,9 +278,7 @@ export function MobileBottomNav({
             }}
             className={`${styles.glassSurface} absolute inset-0 pointer-events-none shadow-[inset_0_-2px_5px_rgba(255,255,255,0.55)]`}
           >
-            <span
-              className={`${styles.glassGloss} absolute inset-0 pointer-events-none`}
-            />
+            <span className={`${styles.glassGloss} absolute inset-0 pointer-events-none`} />
           </div>
 
           {/* Garis Kilau Specular & Bevel Kaca Kurva Cekung (iPhone Glass Rim) */}
@@ -323,9 +327,9 @@ export function MobileBottomNav({
           {/* Tombol Tengah Mengambang — Ultra-Glossy Navy Crystal + Emas PSPK */}
           <Link
             href={centerAction.href}
-            aria-label={centerAction.ariaLabel}
+            aria-label={centerAction.ariaLabel || centerAction.label}
             aria-current={centerAction.isActive ? "page" : undefined}
-            title={centerAction.ariaLabel}
+            title={centerAction.ariaLabel || centerAction.label}
             onClick={() => {
               if (!isCenterVisualActive) {
                 setPendingTab({ href: centerAction.href, atPathname: pathname });
@@ -365,9 +369,9 @@ export function MobileBottomNav({
               className="relative z-10 w-6 h-6 drop-shadow-[0_1.5px_3px_rgba(0,0,0,0.45)]"
               strokeWidth={2.5}
             />
-            {centerAction.badge > 0 && (
+            {(centerAction.badge ?? 0) > 0 && (
               <span className="absolute -top-0.5 -right-0.5 z-20 bg-[#a8281c] text-white text-[9px] font-bold px-1.5 min-w-[18px] h-[18px] rounded-full flex items-center justify-center shadow-xs border-2 border-white">
-                {centerAction.badge > 99 ? "99+" : centerAction.badge}
+                {(centerAction.badge ?? 0) > 99 ? "99+" : centerAction.badge}
               </span>
             )}
           </Link>
@@ -383,7 +387,9 @@ export function MobileBottomNav({
 
         {/* Sayap Kanan — Reflective Glossy iPhone Liquid Glass */}
         <div
-          className={`${styles.glassSurface} relative flex-1 rounded-r-[24px] border-y border-r border-white/85 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.98),inset_-1.5px_0_1px_rgba(255,255,255,0.75),inset_0_-2px_5px_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(16,46,80,0.16)] grid grid-cols-2 items-center pl-1 pr-2`}
+          className={`${styles.glassSurface} relative flex-1 rounded-r-[24px] border-y border-r border-white/85 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.98),inset_-1.5px_0_1px_rgba(255,255,255,0.75),inset_0_-2px_5px_rgba(255,255,255,0.55),inset_0_-1px_0_rgba(16,46,80,0.16)] grid ${
+            rightItems.length === 1 ? "grid-cols-1" : "grid-cols-2"
+          } items-center pl-1 pr-2`}
         >
           <span
             aria-hidden="true"
