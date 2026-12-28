@@ -205,6 +205,7 @@ export default async function TimesheetPage(props: {
 
   return (
     <TimesheetView
+      employeeId={ctx.employeeId}
       todayStr={todayStr}
       config={config}
       availablePeriods={availablePeriods}

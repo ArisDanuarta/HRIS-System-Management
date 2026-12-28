@@ -10,6 +10,8 @@ export interface OfflineQueuedAttachment {
 
 export interface OfflineTimesheetQueueItem {
   clientId: string;
+  /** ID pegawai pemilik draft untuk isolasi antrean antar akun pada perangkat bersama. */
+  ownerEmployeeId?: string;
   workDate: string;
   mode: "RANGE" | "DURATION";
   startMinute: number | null;
@@ -69,7 +71,22 @@ export async function enqueueOfflineEntry(item: OfflineTimesheetQueueItem): Prom
   }
 }
 
-export async function listOfflineEntries(): Promise<OfflineTimesheetQueueItem[]> {
+/**
+ * Menyaring antrean offline agar hanya mengembalikan item milik pegawai aktif.
+ * Item lama tanpa `ownerEmployeeId` sengaja diabaikan untuk mencegah sinkronisasi ke akun yang salah.
+ */
+export function filterQueueByOwner(
+  items: OfflineTimesheetQueueItem[],
+  ownerEmployeeId: string,
+): OfflineTimesheetQueueItem[] {
+  const normalizedOwner = ownerEmployeeId.trim();
+  if (!normalizedOwner) return [];
+  return items.filter((item) => item.ownerEmployeeId === normalizedOwner);
+}
+
+export async function listOfflineEntries(
+  ownerEmployeeId?: string,
+): Promise<OfflineTimesheetQueueItem[]> {
   if (!hasIndexedDb()) return [];
   const db = await openOfflineDb();
   try {
@@ -77,7 +94,11 @@ export async function listOfflineEntries(): Promise<OfflineTimesheetQueueItem[]>
       const tx = db.transaction(STORE_NAME, "readonly");
       const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => {
-        const rows = (req.result as OfflineTimesheetQueueItem[] | undefined) ?? [];
+        const rawRows = (req.result as OfflineTimesheetQueueItem[] | undefined) ?? [];
+        const rows =
+          ownerEmployeeId !== undefined
+            ? filterQueueByOwner(rawRows, ownerEmployeeId)
+            : rawRows;
         rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         resolve(rows);
       };

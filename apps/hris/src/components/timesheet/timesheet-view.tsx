@@ -37,6 +37,7 @@ import { DayAccordion } from "./history/day-accordion";
 import { useTimesheetOfflineSync } from "@/hooks/use-timesheet-offline-sync";
 
 interface TimesheetViewProps {
+  employeeId: string;
   todayStr: string;
   config: TimesheetConfig;
   availablePeriods: TimesheetPeriod[];
@@ -60,6 +61,7 @@ interface TimesheetViewProps {
 }
 
 export function TimesheetView({
+  employeeId,
   todayStr,
   config,
   availablePeriods,
@@ -131,7 +133,7 @@ export function TimesheetView({
     enqueueEntry,
     syncNow,
     discardItem,
-  } = useTimesheetOfflineSync({ onSynced: refreshPage });
+  } = useTimesheetOfflineSync({ employeeId, onSynced: refreshPage });
 
   const projectTagSuggestions = useMemo(() => {
     const set = new Set<string>();

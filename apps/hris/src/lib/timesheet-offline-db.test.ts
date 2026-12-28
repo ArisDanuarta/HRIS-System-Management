@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { syncOfflineQueue, type OfflineTimesheetQueueItem } from "./timesheet-offline-db";
+import {
+  filterQueueByOwner,
+  syncOfflineQueue,
+  type OfflineTimesheetQueueItem,
+} from "./timesheet-offline-db";
 
 function makeQueueItem(overrides?: Partial<OfflineTimesheetQueueItem>): OfflineTimesheetQueueItem {
   return {
@@ -129,5 +133,27 @@ describe("timesheet-offline-db syncOfflineQueue", () => {
         retryCount: 1,
       }),
     );
+  });
+});
+
+describe("timesheet-offline-db filterQueueByOwner", () => {
+  it("hanya mengembalikan item milik ownerEmployeeId aktif dan mengabaikan item milik akun lain atau tanpa pemilik", () => {
+    const items: OfflineTimesheetQueueItem[] = [
+      makeQueueItem({ clientId: "c-emp-a", ownerEmployeeId: "emp-A" }),
+      makeQueueItem({ clientId: "c-emp-b", ownerEmployeeId: "emp-B" }),
+      makeQueueItem({ clientId: "c-legacy" }),
+    ];
+
+    const filtered = filterQueueByOwner(items, "emp-A");
+
+    expect(filtered.map((i) => i.clientId)).toEqual(["c-emp-a"]);
+  });
+
+  it("mengembalikan array kosong jika ownerEmployeeId kosong", () => {
+    const items: OfflineTimesheetQueueItem[] = [
+      makeQueueItem({ clientId: "c-emp-a", ownerEmployeeId: "emp-A" }),
+    ];
+
+    expect(filterQueueByOwner(items, "")).toEqual([]);
   });
 });

@@ -12,6 +12,7 @@ import {
 } from "@/lib/timesheet-offline-db";
 
 interface UseTimesheetOfflineSyncOptions {
+  employeeId: string;
   onSynced?: () => void;
 }
 
@@ -33,7 +34,10 @@ function getServerOnlineSnapshot(): boolean {
   return true;
 }
 
-export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOptions) {
+export function useTimesheetOfflineSync({
+  employeeId,
+  onSynced,
+}: UseTimesheetOfflineSyncOptions) {
   const isOnline = useSyncExternalStore(
     subscribeOnlineStatus,
     getOnlineSnapshot,
@@ -46,13 +50,13 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
 
   const reloadQueue = useCallback(async () => {
     try {
-      const items = await listOfflineEntries();
+      const items = await listOfflineEntries(employeeId);
       setQueuedEntries(items);
       return items;
     } catch {
       return [];
     }
-  }, []);
+  }, [employeeId]);
 
   const syncNow = useCallback(async () => {
     if (syncingRef.current) return;
@@ -121,7 +125,7 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
 
   useEffect(() => {
     let active = true;
-    listOfflineEntries()
+    listOfflineEntries(employeeId)
       .then((items) => {
         if (!active) return;
         setQueuedEntries(items);
@@ -152,11 +156,11 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
     };
-  }, [syncNow]);
+  }, [employeeId, syncNow]);
 
   const enqueueEntry = useCallback(
     async (item: OfflineTimesheetQueueItem) => {
-      await enqueueOfflineEntry(item);
+      await enqueueOfflineEntry({ ...item, ownerEmployeeId: employeeId });
       await reloadQueue();
 
       if ("serviceWorker" in navigator) {
@@ -173,7 +177,7 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
         }
       }
     },
-    [reloadQueue],
+    [employeeId, reloadQueue],
   );
 
   const discardItem = useCallback(
@@ -181,7 +185,7 @@ export function useTimesheetOfflineSync({ onSynced }: UseTimesheetOfflineSyncOpt
       await removeOfflineEntry(clientId);
       await reloadQueue();
     },
-    [reloadQueue],
+    [employeeId, reloadQueue],
   );
 
   return {
