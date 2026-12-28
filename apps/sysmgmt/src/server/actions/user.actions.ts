@@ -4,7 +4,13 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma, writeAudit } from "@pspk/db";
-import { auth, getSession, getAuthContext, hashPassword } from "@pspk/auth";
+import {
+  auth,
+  getSession,
+  getAuthContext,
+  hashPassword,
+  isOffboardedEmployeeStatus,
+} from "@pspk/auth";
 import { assertCan, ForbiddenError } from "@pspk/rbac";
 import { extractClientIp } from "@pspk/shared";
 import { generateSecureTemporaryPassword } from "../services/password.service";
@@ -379,6 +385,9 @@ export async function toggleUserStatusAction(input: { userId: string; isActive: 
     const targetUser = await prisma.user.findUnique({
       where: { id: input.userId },
       include: {
+        employee: {
+          select: { id: true, status: true, fullName: true },
+        },
         roles: {
           include: {
             role: true,
@@ -389,6 +398,18 @@ export async function toggleUserStatusAction(input: { userId: string; isActive: 
 
     if (!targetUser) {
       return { ok: false as const, error: "Pengguna tidak ditemukan." };
+    }
+
+    if (
+      input.isActive &&
+      targetUser.employee &&
+      isOffboardedEmployeeStatus(targetUser.employee.status)
+    ) {
+      return {
+        ok: false as const,
+        error:
+          "Akun ini terhubung dengan pegawai yang berstatus mengundurkan diri atau berhenti. Lakukan pengaktifan kembali melalui Direktori Pegawai di HRIS agar status kepegawaian dan kontrak tetap sinkron.",
+      };
     }
 
     const isTargetSuperAdmin = targetUser.roles.some((r) => r.role.key === "super_admin");
@@ -430,10 +451,16 @@ export async function toggleUserStatusAction(input: { userId: string; isActive: 
         data: { isActive: input.isActive },
       });
 
-      // Cabut seluruh sesi aktif saat akun dinonaktifkan
+      // Cabut seluruh sesi aktif dan hanguskan token reset kata sandi saat akun dinonaktifkan
       if (!input.isActive) {
         await tx.session.deleteMany({
           where: { userId: targetUser.id },
+        });
+        await tx.verification.deleteMany({
+          where: {
+            value: targetUser.id,
+            identifier: { startsWith: "reset-password:" },
+          },
         });
       }
 
@@ -489,6 +516,9 @@ export async function resetUserPasswordAction(input: { userId: string }) {
     const targetUser = await prisma.user.findUnique({
       where: { id: input.userId },
       include: {
+        employee: {
+          select: { id: true, status: true, fullName: true },
+        },
         roles: {
           include: {
             role: true,
@@ -499,6 +529,21 @@ export async function resetUserPasswordAction(input: { userId: string }) {
 
     if (!targetUser) {
       return { ok: false as const, error: "Pengguna tidak ditemukan." };
+    }
+
+    if (targetUser.employee && isOffboardedEmployeeStatus(targetUser.employee.status)) {
+      return {
+        ok: false as const,
+        error:
+          "Kata sandi tidak dapat diatur ulang karena pegawai terkait berstatus mengundurkan diri atau berhenti. Aktifkan kembali pegawai melalui HRIS terlebih dahulu bila diperlukan.",
+      };
+    }
+
+    if (!targetUser.isActive) {
+      return {
+        ok: false as const,
+        error: "Kata sandi tidak dapat diatur ulang untuk akun yang berstatus nonaktif.",
+      };
     }
 
     const isTargetSuperAdmin = targetUser.roles.some((r) => r.role.key === "super_admin");
@@ -628,6 +673,14 @@ export async function forceChangePasswordSysAction(data: ForceChangePasswordSysI
       return {
         success: false,
         error: "Sesi Anda telah kedaluwarsa. Silakan masuk kembali.",
+      };
+    }
+
+    const authCtx = await getAuthContext(session.user.id);
+    if (!authCtx) {
+      return {
+        success: false,
+        error: "Akun Anda berstatus nonaktif atau hak akses tidak valid.",
       };
     }
 
