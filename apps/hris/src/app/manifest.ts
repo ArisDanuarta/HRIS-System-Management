@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#f8f9ff",
     theme_color: "#102e50",
-    orientation: "portrait",
+    orientation: "any",
     scope: "/",
     icons: [
       {
@@ -35,13 +35,6 @@ export default function manifest(): MetadataRoute.Manifest {
     // untuk langsung mengakses fitur harian tanpa membuka aplikasi terlebih dahulu.
     shortcuts: [
       {
-        name: "Catat Timesheet",
-        short_name: "Timesheet",
-        description: "Catat jam kerja harian di portal timesheet",
-        url: "/timesheet",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
-      },
-      {
         name: "Presensi Hari Ini",
         short_name: "Presensi",
         description: "Check-in atau check-out kehadiran harian",
@@ -60,6 +53,13 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: "Beranda",
         description: "Ringkasan kepegawaian dan aktivitas harian",
         url: "/dashboard",
+        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+      {
+        name: "Catat Timesheet",
+        short_name: "Timesheet",
+        description: "Catat jam kerja harian di portal timesheet",
+        url: "/timesheet",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
       },
     ],
