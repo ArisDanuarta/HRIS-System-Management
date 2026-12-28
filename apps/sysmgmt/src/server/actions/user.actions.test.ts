@@ -24,6 +24,9 @@ const mockTx = {
   session: {
     deleteMany: vi.fn(),
   },
+  verification: {
+    deleteMany: vi.fn(),
+  },
   account: {
     findFirst: vi.fn(),
     create: vi.fn(),
@@ -53,6 +56,8 @@ vi.mock("@pspk/auth", () => ({
   })),
   getAuthContext: vi.fn(async () => mockActorCtx),
   hashPassword: vi.fn(async () => "hashed-pwd"),
+  isOffboardedEmployeeStatus: (status: string | null | undefined) =>
+    status === "RESIGNED" || status === "TERMINATED",
 }));
 
 vi.mock("@pspk/db", () => ({
@@ -74,12 +79,13 @@ describe("SysMgmt User Actions", () => {
     mockActorCtx.roles = ["admin_it"];
   });
 
-  it("toggleUserStatusAction menghapus semua sesi saat menonaktifkan pengguna", async () => {
+  it("toggleUserStatusAction menghapus semua sesi dan token reset saat menonaktifkan pengguna", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
       id: "user-staff-1",
       email: "staff@pspk.id",
       name: "Staff Satu",
       isActive: true,
+      employee: null,
       roles: [{ role: { key: "staff" } }],
     } as never);
 
@@ -93,6 +99,78 @@ describe("SysMgmt User Actions", () => {
     expect(mockTx.session.deleteMany).toHaveBeenCalledWith({
       where: { userId: "user-staff-1" },
     });
+    expect(mockTx.verification.deleteMany).toHaveBeenCalledWith({
+      where: {
+        value: "user-staff-1",
+        identifier: { startsWith: "reset-password:" },
+      },
+    });
+  });
+
+  it("toggleUserStatusAction menolak pengaktifan kembali akun milik pegawai RESIGNED atau TERMINATED", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: "user-resigned-1",
+      email: "anisa@pspk.id",
+      name: "Anisa Rahmawati",
+      isActive: false,
+      employee: { id: "emp-1", status: "RESIGNED", fullName: "Anisa Rahmawati, S.E." },
+      roles: [{ role: { key: "staff" } }],
+    } as never);
+
+    const resignedRes = await toggleUserStatusAction({
+      userId: "user-resigned-1",
+      isActive: true,
+    });
+    expect(resignedRes.ok).toBe(false);
+    expect(resignedRes.error).toContain("HRIS");
+    expect(mockTx.user.update).not.toHaveBeenCalled();
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: "user-term-1",
+      email: "budi.out@pspk.id",
+      name: "Budi Keluar",
+      isActive: false,
+      employee: { id: "emp-2", status: "TERMINATED", fullName: "Budi Keluar" },
+      roles: [{ role: { key: "staff" } }],
+    } as never);
+
+    const termRes = await toggleUserStatusAction({
+      userId: "user-term-1",
+      isActive: true,
+    });
+    expect(termRes.ok).toBe(false);
+    expect(termRes.error).toContain("HRIS");
+    expect(mockTx.user.update).not.toHaveBeenCalled();
+  });
+
+  it("resetUserPasswordAction menolak reset kata sandi untuk akun nonaktif atau pegawai RESIGNED/TERMINATED", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: "user-inactive-1",
+      email: "inactive@pspk.id",
+      name: "Nonaktif",
+      isActive: false,
+      employee: null,
+      roles: [{ role: { key: "staff" } }],
+    } as never);
+
+    const inactiveRes = await resetUserPasswordAction({ userId: "user-inactive-1" });
+    expect(inactiveRes.ok).toBe(false);
+    expect(inactiveRes.error).toContain("nonaktif");
+    expect(mockTx.account.update).not.toHaveBeenCalled();
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: "user-resigned-2",
+      email: "resigned@pspk.id",
+      name: "Mantan Pegawai",
+      isActive: true,
+      employee: { id: "emp-3", status: "RESIGNED", fullName: "Mantan Pegawai" },
+      roles: [{ role: { key: "staff" } }],
+    } as never);
+
+    const resignedResetRes = await resetUserPasswordAction({ userId: "user-resigned-2" });
+    expect(resignedResetRes.ok).toBe(false);
+    expect(resignedResetRes.error).toContain("HRIS");
+    expect(mockTx.account.update).not.toHaveBeenCalled();
   });
 
   it("admin_it dilarang menetapkan, mengubah status, atau mereset password akun admin_hr", async () => {

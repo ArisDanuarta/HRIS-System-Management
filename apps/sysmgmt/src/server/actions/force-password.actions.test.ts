@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { forceChangePasswordSysAction } from "./user.actions";
-import { auth, getSession } from "@pspk/auth";
+import { auth, getSession, getAuthContext } from "@pspk/auth";
 import { prisma, writeAudit } from "@pspk/db";
 
 // Mock @pspk/auth
@@ -13,6 +13,8 @@ vi.mock("@pspk/auth", () => ({
   getSession: vi.fn(),
   getAuthContext: vi.fn(),
   hashPassword: vi.fn(),
+  isOffboardedEmployeeStatus: (status: string | null | undefined) =>
+    status === "RESIGNED" || status === "TERMINATED",
 }));
 
 // Mock @pspk/db
@@ -40,6 +42,12 @@ type MockSession = Awaited<ReturnType<typeof getSession>>;
 describe("forceChangePasswordSysAction tests", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getAuthContext).mockResolvedValue({
+      userId: "admin-test-1",
+      employeeId: null,
+      roles: ["admin_it"],
+      permissions: new Set<string>(),
+    });
   });
 
   const mockAdminSession: MockSession = {
@@ -73,6 +81,21 @@ describe("forceChangePasswordSysAction tests", () => {
 
     expect(res.success).toBe(false);
     expect(res.error).toContain("Sesi Anda telah kedaluwarsa");
+  });
+
+  it("harus menolak jika akun pengguna nonaktif (getAuthContext null)", async () => {
+    vi.mocked(getSession).mockResolvedValueOnce(mockAdminSession);
+    vi.mocked(getAuthContext).mockResolvedValueOnce(null);
+
+    const res = await forceChangePasswordSysAction({
+      currentPassword: "TempPassword123!",
+      newPassword: "NewSysPassword2026!",
+      confirmPassword: "NewSysPassword2026!",
+    });
+
+    expect(res.success).toBe(false);
+    expect(res.error).toContain("nonaktif");
+    expect(auth.api.changePassword).not.toHaveBeenCalled();
   });
 
   it("harus menolak jika kata sandi baru sama dengan kata sandi sementara", async () => {
