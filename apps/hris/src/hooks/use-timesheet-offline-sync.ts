@@ -185,7 +185,7 @@ export function useTimesheetOfflineSync({
       await removeOfflineEntry(clientId);
       await reloadQueue();
     },
-    [employeeId, reloadQueue],
+    [reloadQueue],
   );
 
   return {
