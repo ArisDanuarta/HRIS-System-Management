@@ -1,12 +1,33 @@
 import { prisma } from "@pspk/db";
 import { AuthContext } from "@pspk/rbac";
 import { auth } from "./index";
+import { OFFBOARDED_EMPLOYEE_STATUSES, isUserAccountEligible } from "./account-guard";
 
 /**
  * Retrieves the active Better Auth session using standard Web Headers.
+ * Fail-closed: returns null if the linked user is inactive or the linked employee has exited.
  */
 export async function getSession(headers: Headers) {
-  return await auth.api.getSession({ headers });
+  const session = await auth.api.getSession({ headers });
+  if (!session?.user?.id) {
+    return null;
+  }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: {
+      isActive: true,
+      employee: {
+        select: { status: true, deletedAt: true },
+      },
+    },
+  });
+
+  if (!isUserAccountEligible(dbUser)) {
+    return null;
+  }
+
+  return session;
 }
 
 /**
@@ -18,7 +39,7 @@ export async function getAuthContext(userId: string): Promise<AuthContext | null
     where: { id: userId },
     include: {
       employee: {
-        select: { id: true, deletedAt: true },
+        select: { id: true, status: true, deletedAt: true },
       },
       roles: {
         include: {
@@ -36,18 +57,19 @@ export async function getAuthContext(userId: string): Promise<AuthContext | null
     },
   });
 
-  if (!user || !user.isActive) {
+  if (!user || !isUserAccountEligible(user)) {
     return null;
   }
 
   let employeeId = user.employee && !user.employee.deletedAt ? user.employee.id : null;
 
-  // Auto-heal link jika employeeId belum terhubung tapi ada data pegawai dengan email yang cocok
+  // Auto-heal link jika employeeId belum terhubung tapi ada data pegawai aktif dengan email yang cocok
   if (!employeeId && user.email) {
     try {
       const matchedEmp = await prisma.employee.findFirst({
         where: {
           deletedAt: null,
+          status: { notIn: [...OFFBOARDED_EMPLOYEE_STATUSES] },
           OR: [
             { workEmail: user.email },
             { personalEmail: user.email },
@@ -150,11 +172,12 @@ export async function getUserProfile(userId: string) {
         }
       : null;
 
-  if (!activeLinkedEmployee && profile.email) {
+  if (profile.isActive && !activeLinkedEmployee && profile.email) {
     try {
       const matchedEmp = await prisma.employee.findFirst({
         where: {
           deletedAt: null,
+          status: { notIn: [...OFFBOARDED_EMPLOYEE_STATUSES] },
           OR: [
             { workEmail: profile.email },
             { personalEmail: profile.email },

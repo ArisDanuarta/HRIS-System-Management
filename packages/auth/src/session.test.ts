@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getAuthContext, getUserProfile } from "./session";
+import { getSession, getAuthContext, getUserProfile } from "./session";
+import { auth } from "./index";
 import { prisma } from "@pspk/db";
 
 vi.mock("./index", () => ({
@@ -51,6 +52,7 @@ describe("@pspk/auth session helpers", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           deletedAt: null,
+          status: { notIn: ["RESIGNED", "TERMINATED"] },
         }),
       }),
     );
@@ -70,7 +72,29 @@ describe("@pspk/auth session helpers", () => {
     expect(ctx).toBeNull();
   });
 
-  it("getUserProfile strips soft-deleted employee and queries auto-heal with deletedAt: null", async () => {
+  it("getAuthContext returns null when linked employee is RESIGNED or TERMINATED even if user.isActive is true", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: "user-resigned",
+      email: "anisa@pspk.id",
+      isActive: true,
+      employee: { id: "emp-resigned", status: "RESIGNED", deletedAt: null },
+      roles: [{ role: { key: "staff", permissions: [] } }],
+    } as never);
+
+    expect(await getAuthContext("user-resigned")).toBeNull();
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: "user-terminated",
+      email: "budi.out@pspk.id",
+      isActive: true,
+      employee: { id: "emp-term", status: "TERMINATED", deletedAt: null },
+      roles: [{ role: { key: "staff", permissions: [] } }],
+    } as never);
+
+    expect(await getAuthContext("user-terminated")).toBeNull();
+  });
+
+  it("getUserProfile strips soft-deleted employee and queries auto-heal excluding offboarded statuses", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
       id: "user-1",
       name: "Budi",
@@ -86,6 +110,7 @@ describe("@pspk/auth session helpers", () => {
         fullName: "Budi Lama",
         nickname: null,
         workEmail: "budi@pspk.id",
+        status: "ACTIVE",
         deletedAt: new Date("2026-01-01"),
         currentDepartmentId: null,
         currentPosition: null,
@@ -101,9 +126,76 @@ describe("@pspk/auth session helpers", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           deletedAt: null,
+          status: { notIn: ["RESIGNED", "TERMINATED"] },
         }),
       }),
     );
     expect(profile?.employee).toBeNull();
+  });
+
+  describe("getSession fail-closed checks", () => {
+    const mockRawSession = {
+      session: { id: "sess-1", userId: "user-1", token: "tok" },
+      user: { id: "user-1", email: "user@pspk.id", name: "User" },
+    };
+
+    it("returns null when Better Auth has no session", async () => {
+      vi.mocked(auth.api.getSession).mockResolvedValueOnce(null as never);
+
+      const res = await getSession(new Headers());
+      expect(res).toBeNull();
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it("returns null when user.isActive is false", async () => {
+      vi.mocked(auth.api.getSession).mockResolvedValueOnce(mockRawSession as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        isActive: false,
+        employee: null,
+      } as never);
+
+      const res = await getSession(new Headers());
+      expect(res).toBeNull();
+    });
+
+    it("returns null when linked employee is RESIGNED or TERMINATED even if user.isActive is true", async () => {
+      vi.mocked(auth.api.getSession).mockResolvedValueOnce(mockRawSession as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        isActive: true,
+        employee: { status: "RESIGNED", deletedAt: null },
+      } as never);
+
+      expect(await getSession(new Headers())).toBeNull();
+
+      vi.mocked(auth.api.getSession).mockResolvedValueOnce(mockRawSession as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        isActive: true,
+        employee: { status: "TERMINATED", deletedAt: null },
+      } as never);
+
+      expect(await getSession(new Headers())).toBeNull();
+    });
+
+    it("returns session for active system admin without employee relation", async () => {
+      vi.mocked(auth.api.getSession).mockResolvedValueOnce(mockRawSession as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        isActive: true,
+        employee: null,
+      } as never);
+
+      const res = await getSession(new Headers());
+      expect(res).toEqual(mockRawSession);
+    });
+
+    it("returns session for active employee in progress of offboarding (status ACTIVE)", async () => {
+      vi.mocked(auth.api.getSession).mockResolvedValueOnce(mockRawSession as never);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        isActive: true,
+        employee: { status: "ACTIVE", deletedAt: null },
+      } as never);
+
+      const res = await getSession(new Headers());
+      expect(res).toEqual(mockRawSession);
+    });
   });
 });

@@ -136,12 +136,63 @@ describe("@pspk/auth configuration and exports", () => {
 
       expect(spy).toHaveBeenCalledWith({
         where: { id: "user-inactive" },
-        select: { isActive: true },
+        select: {
+          isActive: true,
+          employee: { select: { status: true, deletedAt: true } },
+        },
       });
     });
 
-    it("mengizinkan pembuatan sesi untuk user aktif dan menormalisasi IPv4-mapped IP", async () => {
-      vi.spyOn(prisma.user, "findUnique").mockResolvedValueOnce({ isActive: true } as never);
+    it("menolak pembuatan sesi ketika pegawai terhubung berstatus RESIGNED meski user.isActive = true", async () => {
+      vi.spyOn(prisma.user, "findUnique").mockResolvedValueOnce({
+        isActive: true,
+        employee: { status: "RESIGNED", deletedAt: null },
+      } as never);
+
+      const hook = auth.options.databaseHooks?.session?.create?.before;
+      expect(typeof hook).toBe("function");
+
+      await expect(
+        hook!({
+          id: "sess-resigned",
+          userId: "user-resigned",
+          token: "tok-resigned",
+          expiresAt: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ipAddress: "127.0.0.1",
+          userAgent: "Vitest",
+        }),
+      ).rejects.toThrow(/nonaktif/i);
+    });
+
+    it("menolak pembuatan sesi ketika pegawai terhubung berstatus TERMINATED meski user.isActive = true", async () => {
+      vi.spyOn(prisma.user, "findUnique").mockResolvedValueOnce({
+        isActive: true,
+        employee: { status: "TERMINATED", deletedAt: null },
+      } as never);
+
+      const hook = auth.options.databaseHooks?.session?.create?.before;
+
+      await expect(
+        hook!({
+          id: "sess-terminated",
+          userId: "user-terminated",
+          token: "tok-terminated",
+          expiresAt: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          ipAddress: "127.0.0.1",
+          userAgent: "Vitest",
+        }),
+      ).rejects.toThrow(/nonaktif/i);
+    });
+
+    it("mengizinkan pembuatan sesi untuk user aktif tanpa relasi employee (admin sistem) dan menormalisasi IPv4-mapped IP", async () => {
+      vi.spyOn(prisma.user, "findUnique").mockResolvedValueOnce({
+        isActive: true,
+        employee: null,
+      } as never);
 
       const hook = auth.options.databaseHooks?.session?.create?.before;
       const result = (await hook!({
@@ -156,6 +207,27 @@ describe("@pspk/auth configuration and exports", () => {
       })) as { data?: { ipAddress?: string | null } } | undefined;
 
       expect(result?.data?.ipAddress).toBe("10.0.0.5");
+    });
+
+    it("mengizinkan pembuatan sesi untuk pegawai ACTIVE yang sedang proses offboarding sebelum exitAppliedAt", async () => {
+      vi.spyOn(prisma.user, "findUnique").mockResolvedValueOnce({
+        isActive: true,
+        employee: { status: "ACTIVE", deletedAt: null },
+      } as never);
+
+      const hook = auth.options.databaseHooks?.session?.create?.before;
+      const result = (await hook!({
+        id: "sess-3",
+        userId: "user-active-emp",
+        token: "tok3",
+        expiresAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ipAddress: "127.0.0.1",
+        userAgent: "Vitest",
+      })) as { data?: { ipAddress?: string | null } } | undefined;
+
+      expect(result?.data?.ipAddress).toBe("127.0.0.1");
     });
   });
 });

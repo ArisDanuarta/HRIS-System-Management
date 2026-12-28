@@ -7,6 +7,7 @@ import {
   sendPasswordResetSuccessEmail,
   sendResetPasswordEmail,
 } from "./reset-password-email";
+import { isUserAccountEligible } from "./account-guard";
 
 const authCookieDomain = process.env.AUTH_COOKIE_DOMAIN?.trim();
 
@@ -39,12 +40,14 @@ async function resolveActiveResetRecipient(userId: string) {
           workEmail: true,
           personalEmail: true,
           fullName: true,
+          status: true,
+          deletedAt: true,
         },
       },
     },
   });
 
-  if (!dbUser || !dbUser.isActive) {
+  if (!dbUser || !isUserAccountEligible(dbUser)) {
     return null;
   }
 
@@ -207,9 +210,12 @@ export const auth = betterAuth({
         before: async (session) => {
           const dbUser = await prisma.user.findUnique({
             where: { id: session.userId },
-            select: { isActive: true },
+            select: {
+              isActive: true,
+              employee: { select: { status: true, deletedAt: true } },
+            },
           });
-          if (!dbUser || !dbUser.isActive) {
+          if (!isUserAccountEligible(dbUser)) {
             throw APIError.from("FORBIDDEN", {
               message:
                 "Akun Anda berstatus nonaktif dan tidak dapat masuk ke sistem. Hubungi Admin HR atau Administrator TI.",
@@ -235,4 +241,5 @@ export const authHandlers = toNextJsHandler(auth);
 
 export { hashPassword } from "better-auth/crypto";
 
+export * from "./account-guard";
 export * from "./session";
