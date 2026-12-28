@@ -34,6 +34,9 @@ const mockTx = {
   session: {
     deleteMany: vi.fn(),
   },
+  verification: {
+    deleteMany: vi.fn(),
+  },
   assetAssignment: {
     findMany: vi.fn(),
   },
