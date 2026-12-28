@@ -29,6 +29,9 @@ function createMockTx() {
     session: {
       deleteMany: vi.fn(),
     },
+    verification: {
+      deleteMany: vi.fn(),
+    },
     assetAssignment: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -118,6 +121,13 @@ describe("exit.service.ts - Mesin Penonaktifan Bersama & Penjaga", () => {
         where: { userId: "user-1" },
       });
 
+      expect(tx.verification.deleteMany).toHaveBeenCalledWith({
+        where: {
+          value: "user-1",
+          identifier: { startsWith: "reset-password:" },
+        },
+      });
+
       expect(tx.notification.createMany).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
@@ -179,6 +189,7 @@ describe("exit.service.ts - Mesin Penonaktifan Bersama & Penjaga", () => {
       });
       expect(tx.user.update).not.toHaveBeenCalled();
       expect(tx.session.deleteMany).not.toHaveBeenCalled();
+      expect(tx.verification.deleteMany).not.toHaveBeenCalled();
       expect(tx.notification.createMany).not.toHaveBeenCalled();
 
       expect(writeAudit).toHaveBeenCalledWith(

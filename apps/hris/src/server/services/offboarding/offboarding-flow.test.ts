@@ -188,6 +188,9 @@ const { state, memPrisma } = vi.hoisted(() => {
         return { count: 1 };
       }),
     },
+    verification: {
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
     userRole: {
       findMany: vi.fn(async ({ where }: { where?: { role?: { key?: string } } }) => {
         const key = where?.role?.key;

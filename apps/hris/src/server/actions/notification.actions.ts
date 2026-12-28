@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { getSession } from "@pspk/auth";
+import { getSession, getAuthContext } from "@pspk/auth";
 import { getUserNotifications, getUnreadNotificationCount } from "../queries/notification.queries";
 import {
   markNotificationAsRead,
@@ -14,6 +14,10 @@ async function getAuthUserId() {
   const session = await getSession(reqHeaders);
   if (!session?.user?.id) {
     throw new Error("Sesi tidak valid");
+  }
+  const authCtx = await getAuthContext(session.user.id);
+  if (!authCtx) {
+    throw new Error("Akun Anda berstatus nonaktif atau hak akses tidak valid");
   }
   return session.user.id;
 }

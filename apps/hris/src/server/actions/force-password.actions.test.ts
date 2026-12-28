@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { forceChangePasswordAction } from "./profile.actions";
-import { auth, getSession } from "@pspk/auth";
+import { auth, getSession, getAuthContext } from "@pspk/auth";
 import { prisma, writeAudit } from "@pspk/db";
 import { sendPasswordChangedConfirmationEmail } from "../services/email.service";
 
@@ -12,6 +12,7 @@ vi.mock("@pspk/auth", () => ({
     },
   },
   getSession: vi.fn(),
+  getAuthContext: vi.fn(),
 }));
 
 // Mock @pspk/db
@@ -45,6 +46,12 @@ type MockSession = Awaited<ReturnType<typeof getSession>>;
 describe("forceChangePasswordAction tests", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getAuthContext).mockResolvedValue({
+      userId: "user-test-1",
+      employeeId: "emp-test-1",
+      roles: ["staff"],
+      permissions: new Set<string>(),
+    });
   });
 
   const mockSession: MockSession = {
@@ -78,6 +85,21 @@ describe("forceChangePasswordAction tests", () => {
 
     expect(res.success).toBe(false);
     expect(res.error).toContain("Sesi Anda telah kedaluwarsa");
+  });
+
+  it("harus menolak jika akun pengguna sudah nonaktif (getAuthContext null)", async () => {
+    vi.mocked(getSession).mockResolvedValueOnce(mockSession);
+    vi.mocked(getAuthContext).mockResolvedValueOnce(null);
+
+    const res = await forceChangePasswordAction({
+      currentPassword: "TempPassword123!",
+      newPassword: "NewSecretPassword2026!",
+      confirmPassword: "NewSecretPassword2026!",
+    });
+
+    expect(res.success).toBe(false);
+    expect(res.error).toContain("nonaktif");
+    expect(auth.api.changePassword).not.toHaveBeenCalled();
   });
 
   it("harus menolak jika konfirmasi kata sandi tidak cocok", async () => {

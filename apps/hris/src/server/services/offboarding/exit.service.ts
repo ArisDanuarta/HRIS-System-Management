@@ -205,7 +205,7 @@ export async function applyEmployeeExit(
     },
   });
 
-  // 4. Nonaktifkan akun login dan cabut seluruh sesi aktif bila terhubung ke User
+  // 4. Nonaktifkan akun login, cabut seluruh sesi aktif, dan hanguskan token reset kata sandi bila terhubung ke User
   if (employee.userId) {
     await tx.user.update({
       where: { id: employee.userId },
@@ -213,6 +213,12 @@ export async function applyEmployeeExit(
     });
     await tx.session.deleteMany({
       where: { userId: employee.userId },
+    });
+    await tx.verification.deleteMany({
+      where: {
+        value: employee.userId,
+        identifier: { startsWith: "reset-password:" },
+      },
     });
   }
 

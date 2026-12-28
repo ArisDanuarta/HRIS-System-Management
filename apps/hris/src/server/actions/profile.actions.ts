@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { auth, getSession } from "@pspk/auth";
+import { auth, getSession, getAuthContext } from "@pspk/auth";
 import { prisma, writeAudit } from "@pspk/db";
 import { getStorageProvider } from "@pspk/storage";
 import { sendPasswordChangedConfirmationEmail } from "../services/email.service";
@@ -34,6 +34,14 @@ export async function changePasswordAction(data: ChangePasswordInput) {
       return {
         success: false,
         error: "Sesi Anda telah kedaluwarsa. Silakan masuk kembali.",
+      };
+    }
+
+    const authCtx = await getAuthContext(session.user.id);
+    if (!authCtx) {
+      return {
+        success: false,
+        error: "Akun Anda berstatus nonaktif atau hak akses tidak valid.",
       };
     }
 
@@ -179,6 +187,14 @@ export async function forceChangePasswordAction(data: ForceChangePasswordInput) 
       };
     }
 
+    const authCtx = await getAuthContext(session.user.id);
+    if (!authCtx) {
+      return {
+        success: false,
+        error: "Akun Anda berstatus nonaktif atau hak akses tidak valid.",
+      };
+    }
+
     try {
       await auth.api.changePassword({
         body: {
@@ -296,6 +312,14 @@ export async function uploadAvatarAction(formData: FormData) {
       return {
         success: false,
         error: "Sesi tidak valid. Silakan masuk kembali.",
+      };
+    }
+
+    const authCtx = await getAuthContext(session.user.id);
+    if (!authCtx) {
+      return {
+        success: false,
+        error: "Akun Anda berstatus nonaktif atau hak akses tidak valid.",
       };
     }
 
