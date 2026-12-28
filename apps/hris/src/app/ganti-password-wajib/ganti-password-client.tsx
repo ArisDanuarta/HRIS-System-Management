@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "@pspk/auth/client";
+import { clearProtectedPwaCache } from "@/lib/pwa-cache-cleanup";
 import { PspkLockup } from "@pspk/ui";
 import {
   ShieldCheck,
@@ -117,6 +118,7 @@ export function GantiPasswordWajibClient({
     try {
       setIsLoggingOut(true);
       await signOut();
+      await clearProtectedPwaCache();
       router.push("/login");
       router.refresh();
     } catch {

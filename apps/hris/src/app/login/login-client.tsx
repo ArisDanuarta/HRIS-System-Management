@@ -1,13 +1,19 @@
 "use client";
 
+import { useEffect } from "react";
 import { LoginPage } from "@pspk/ui";
 import { requestPasswordReset, signIn } from "@pspk/auth/client";
+import { clearProtectedPwaCache } from "@/lib/pwa-cache-cleanup";
 
 export function LoginPageClient({
   initialMode = "login",
 }: {
   initialMode?: "login" | "forgot";
 }) {
+  useEffect(() => {
+    void clearProtectedPwaCache();
+  }, []);
+
   return (
     <LoginPage
       currentApp="hris"

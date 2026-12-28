@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { authClient } from "@pspk/auth/client";
 import { resolveAppUrl } from "@pspk/shared";
+import { clearProtectedPwaCache } from "@/lib/pwa-cache-cleanup";
 
 export interface UserNavProps {
   user: {
@@ -56,6 +57,7 @@ export function UserNav({ user, canAccessSysmgmt = false, sysmgmtUrl }: UserNavP
     } catch {
       // ignore
     }
+    await clearProtectedPwaCache();
     router.push("/login");
     router.refresh();
   };
