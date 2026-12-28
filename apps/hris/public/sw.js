@@ -1,19 +1,35 @@
 // PSPK HRIS Progressive Web App Service Worker
-const CACHE_NAME = "pspk-hris-cache-v4";
+const CACHE_NAME = "pspk-hris-cache-v5";
+const MAX_STATIC_CACHE_ENTRIES = 80;
 
 const PRECACHE_ASSETS = [
   "/offline",
   "/favicon.png",
   "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/icon-maskable.png",
-  "/icons/apple-touch-icon.png",
   "/images/logo_pspk_horizontal.png",
-  "/images/logo_pspk_circle.jpg",
-  "/images/logo_pspk_vertikal.jpg",
 ];
 
-// 1. Install Event: Pra-simpan aset statis kritis dan halaman offline
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) return;
+    const protectedSet = new Set(
+      PRECACHE_ASSETS.map((p) => new URL(p, self.location.origin).href),
+    );
+    let excess = keys.length - maxEntries;
+    for (const req of keys) {
+      if (excess <= 0) break;
+      if (protectedSet.has(req.url)) continue;
+      await cache.delete(req);
+      excess--;
+    }
+  } catch {
+    // Abaikan kegagalan pembersihan cache agar tidak mengganggu respons
+  }
+}
+
+// 1. Install Event: Pra-simpan halaman offline dan aset kritis yang ringan
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -44,21 +60,24 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// 3. Fetch Event: Strategi Network-First untuk Navigasi, Cache-First untuk Aset Statis
+// 3. Fetch Event: Same-origin saja; Network-First untuk navigasi, Cache-First terbatas untuk aset statis
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Jangan tangani permintaan pada lingkungan development/localhost, non-GET, panggilan API, dan Server Actions
   const isLocalhost =
     self.location.hostname === "localhost" ||
     self.location.hostname === "127.0.0.1" ||
     self.location.hostname === "::1";
 
+  // Lewati development/localhost, permintaan lintas-origin, non-GET, API, Server Actions, dan file SW/manifest
   if (
     isLocalhost ||
+    url.origin !== self.location.origin ||
     request.method !== "GET" ||
     url.pathname.startsWith("/api/") ||
+    url.pathname === "/sw.js" ||
+    url.pathname === "/manifest.webmanifest" ||
     request.headers.get("x-action") ||
     request.headers.get("next-action")
   ) {
@@ -75,6 +94,7 @@ self.addEventListener("fetch", (event) => {
             isTimesheetShell &&
             networkResponse &&
             networkResponse.status === 200 &&
+            networkResponse.type === "basic" &&
             !networkResponse.redirected
           ) {
             const clone = networkResponse.clone();
@@ -94,7 +114,7 @@ self.addEventListener("fetch", (event) => {
             return cachedOffline;
           }
           return new Response(
-            "<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'><title>Offline - HRIS PSPK</title></head><body style='font-family:sans-serif;text-align:center;padding:40px;'><h2>Koneksi Terputus</h2><p>HRIS PSPK membutuhkan koneksi internet. Buka kembali saat terhubung ke internet.</p></body></html>",
+            "<!DOCTYPE html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Offline - HRIS PSPK</title></head><body style='font-family:sans-serif;text-align:center;padding:40px;'><h2>Koneksi Terputus</h2><p>HRIS PSPK membutuhkan koneksi internet. Buka kembali saat terhubung ke internet.</p></body></html>",
             {
               headers: { "Content-Type": "text/html; charset=utf-8" },
             },
@@ -104,20 +124,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // B. Aset Statis (CSS, JS Chunks, Gambar, Ikon, Web Fonts) -> Cache-First
+  // B. Aset Statis Terverifikasi (/_next/static/, /icons/, /images/, /favicon.png) -> Cache-First dengan batas entri
   const isStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/_next/image") ||
     url.pathname.startsWith("/icons/") ||
     url.pathname.startsWith("/images/") ||
-    url.pathname.endsWith(".png") ||
-    url.pathname.endsWith(".jpg") ||
-    url.pathname.endsWith(".jpeg") ||
-    url.pathname.endsWith(".svg") ||
-    url.pathname.endsWith(".webp") ||
-    url.pathname.endsWith(".woff2") ||
-    url.pathname.endsWith(".css") ||
-    url.pathname.endsWith(".js");
+    url.pathname === "/favicon.png";
 
   if (isStaticAsset) {
     event.respondWith(
@@ -127,27 +139,24 @@ self.addEventListener("fetch", (event) => {
         }
         return fetch(request)
           .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
+            if (
+              networkResponse &&
+              networkResponse.status === 200 &&
+              networkResponse.type === "basic"
+            ) {
               const responseClone = networkResponse.clone();
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(request, responseClone);
-              });
+              caches
+                .open(CACHE_NAME)
+                .then((cache) => cache.put(request, responseClone))
+                .then(() => trimCache(CACHE_NAME, MAX_STATIC_CACHE_ENTRIES));
             }
             return networkResponse;
           })
-          .catch(() => {
-            // Fallback jika fetch gagal saat koneksi terputus
-            return caches.match(request);
-          });
+          .catch(() => caches.match(request));
       }),
     );
     return;
   }
-
-  // C. Permintaan Lainnya -> Network dengan Fallback Cache
-  event.respondWith(
-    fetch(request).catch(() => caches.match(request)),
-  );
 });
 
 // 4. Background Sync Event: Beri tahu halaman /timesheet agar mengirim antrean offline
@@ -162,4 +171,3 @@ self.addEventListener("sync", (event) => {
     );
   }
 });
-

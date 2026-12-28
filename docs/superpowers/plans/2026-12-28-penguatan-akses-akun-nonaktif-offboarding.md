@@ -1,6 +1,6 @@
 # Rencana Implementasi Penguatan Akses Akun Nonaktif & Pasca-Offboarding
 
-> **Status:** Rencana Final (siap dieksekusi; belum ada kode diubah). Menggunakan alur kerja **1 task 1 respons** dengan pemeriksaan **Quality Guard** di setiap akhir task. Dilarang menjalankan `git commit` atau `git push` otomatis tanpa persetujuan eksplisit pengguna.
+> **Status:** Selesai Diimplementasikan (Task 1–4 lulus verifikasi penuh `typecheck`, `lint`, `test`, dan `build`; belum di-commit).
 
 **Tujuan:** Menutup seluruh potensi celah akses pada akun pengguna yang sudah offboarding (`RESIGNED` / `TERMINATED`) atau dinonaktifkan (`isActive: false`) di seluruh lapisan autentikasi, sesi, token reset kata sandi, server action, manajemen akun SysMgmt, hingga cache PWA client-side.
 
