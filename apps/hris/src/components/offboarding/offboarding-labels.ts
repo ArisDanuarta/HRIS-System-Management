@@ -212,6 +212,8 @@ export function eventActionLabel(action: string): string {
       return "Akses login dicabut otomatis";
     case "COMPLETED_NOW":
       return "Dinonaktifkan langsung oleh HR";
+    case "REASSIGN_SUBORDINATES":
+      return "Bawahan langsung dialihkan ke atasan baru";
     case "CLOSED":
       return "Kasus offboarding selesai";
     case "CANCELLED":

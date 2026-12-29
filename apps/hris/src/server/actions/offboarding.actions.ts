@@ -35,6 +35,7 @@ import {
   itConfirmClearanceSchema,
   markClearanceNotApplicableSchema,
   skipRequirementSchema,
+  reassignSubordinatesSchema,
   type SubmitResignationInput,
   type CreateCaseForEmployeeInput,
   type CancelCaseInput,
@@ -55,8 +56,13 @@ import {
   type ItConfirmClearanceInput,
   type MarkClearanceNotApplicableInput,
   type SkipRequirementInput,
+  type ReassignSubordinatesInput,
 } from "../schemas/offboarding.schema";
-import { getItClearanceTasks } from "../queries/offboarding.queries";
+import {
+  getItClearanceTasks,
+  getSubordinateReassignmentData,
+} from "../queries/offboarding.queries";
+import { reassignSubordinatesInTx } from "../services/offboarding/reassign-subordinates";
 import { canTransition } from "../services/offboarding/transitions";
 import { validateNoticeRule } from "../services/offboarding/notice-rule";
 import { assertNotSelf, getCaseRole } from "../services/offboarding/access";
@@ -2853,6 +2859,105 @@ export async function markClearanceNotApplicableAction(input: MarkClearanceNotAp
     return {
       success: false as const,
       message: formatErrorMessage(err, "Gagal menandai item fasilitas sebagai tidak berlaku."),
+    };
+  }
+}
+
+/**
+ * 29. Memuat data dialog pengalihan bawahan (daftar bawahan aktif, tanggungan tertunda, kandidat atasan baru, hierarki).
+ */
+export async function getSubordinateReassignmentDataAction(caseId: string) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.manage:all");
+    assertCan(actor.authCtx, "hris.employee.write:all");
+
+    const trimmedCaseId = typeof caseId === "string" ? caseId.trim() : "";
+    if (!trimmedCaseId) {
+      throw new OffboardingActionError("ID kasus offboarding tidak valid.");
+    }
+
+    const data = await getSubordinateReassignmentData(trimmedCaseId);
+    if (!data) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    assertNotSelf(data.oldManager.id, actor.employeeId);
+
+    return {
+      success: true as const,
+      data,
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal memuat data pengalihan bawahan."),
+    };
+  }
+}
+
+/**
+ * 30. Mengalihkan seluruh atau sebagian bawahan aktif dari pegawai offboarding ke satu atasan pengganti dalam satu transaksi.
+ */
+export async function reassignSubordinatesAction(input: ReassignSubordinatesInput) {
+  try {
+    const actor = await getAuthenticatedUser();
+    assertCan(actor.authCtx, "hris.offboarding.manage:all");
+    assertCan(actor.authCtx, "hris.employee.write:all");
+
+    const validated = reassignSubordinatesSchema.parse(input);
+
+    const caseOwner = await prisma.offboardingCase.findUnique({
+      where: { id: validated.caseId },
+      select: { id: true, employeeId: true },
+    });
+    if (!caseOwner) {
+      throw new OffboardingActionError("Kasus offboarding tidak ditemukan.");
+    }
+
+    assertNotSelf(caseOwner.employeeId, actor.employeeId);
+
+    const result = await prisma.$transaction((tx) =>
+      reassignSubordinatesInTx(tx, {
+        caseId: validated.caseId,
+        subordinateIds: validated.subordinateIds,
+        newManagerId: validated.newManagerId,
+        actor: {
+          userId: actor.userId,
+          userEmail: actor.userEmail,
+          userName: actor.userName,
+          ip: actor.ip,
+          userAgent: actor.userAgent,
+        },
+      }),
+    );
+
+    revalidateOffboardingPaths(validated.caseId);
+    revalidatePath("/cuti/persetujuan");
+    revalidatePath("/timesheet/persetujuan");
+    revalidatePath("/kinerja");
+    revalidatePath("/profil");
+
+    const messageParts = [
+      `${result.reassignedCount} pegawai berhasil dialihkan dari ${result.oldManagerName} ke ${result.newManagerName}.`,
+    ];
+    if (result.newManagerNeedsManagerRole) {
+      messageParts.push(
+        result.itNotifiedForRoleActivation
+          ? "Pengingat aktivasi peran Manajer telah dikirim otomatis ke Admin IT."
+          : "Pastikan peran Manajer diaktifkan agar atasan baru dapat menyetujui pengajuan tim.",
+      );
+    }
+
+    return {
+      success: true as const,
+      message: messageParts.join(" "),
+      data: result,
+    };
+  } catch (err) {
+    return {
+      success: false as const,
+      message: formatErrorMessage(err, "Gagal mengalihkan bawahan ke atasan baru."),
     };
   }
 }
