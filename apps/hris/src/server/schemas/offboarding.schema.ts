@@ -309,6 +309,21 @@ export const historicalEntrySchema = z.object({
     .optional(),
 });
 
+export const reassignSubordinatesSchema = z
+  .object({
+    caseId: nonEmptyId("ID kasus offboarding"),
+    subordinateIds: z
+      .array(nonEmptyId("ID bawahan"))
+      .min(1, { message: "Pilih minimal satu bawahan yang akan dialihkan." })
+      .max(500, { message: "Jumlah bawahan dalam satu pengalihan maksimal 500 pegawai." })
+      .transform((ids) => Array.from(new Set(ids))),
+    newManagerId: nonEmptyId("Atasan baru"),
+  })
+  .refine((val) => !val.subordinateIds.includes(val.newManagerId), {
+    message: "Atasan baru tidak boleh termasuk dalam daftar bawahan yang sedang dialihkan.",
+    path: ["newManagerId"],
+  });
+
 export type SubmitResignationInput = z.infer<typeof submitResignationSchema>;
 export type CreateCaseForEmployeeInput = z.infer<typeof createCaseForEmployeeSchema>;
 export type CancelCaseInput = z.infer<typeof cancelCaseSchema>;
@@ -329,3 +344,4 @@ export type SkipRequirementInput = z.infer<typeof skipRequirementSchema>;
 export type SubmitApprovalInput = z.infer<typeof submitApprovalSchema>;
 export type FinalDecisionInput = z.infer<typeof finalDecisionSchema>;
 export type HistoricalEntryInput = z.infer<typeof historicalEntrySchema>;
+export type ReassignSubordinatesInput = z.infer<typeof reassignSubordinatesSchema>;

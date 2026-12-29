@@ -14,6 +14,7 @@ import {
   waiverSchema,
   historicalEntrySchema,
   skipRequirementSchema,
+  reassignSubordinatesSchema,
 } from "./offboarding.schema";
 
 describe("offboarding.schema.ts - Validasi Zod Offboarding", () => {
@@ -209,5 +210,41 @@ describe("offboarding.schema.ts - Validasi Zod Offboarding", () => {
         lastWorkingDate: "2026-10-31",
       }).success,
     ).toBe(true);
+  });
+
+  it("reassignSubordinatesSchema memvalidasi bawahan wajib, deduplikasi ID, dan menolak atasan baru yang sama dengan bawahan terpilih", () => {
+    const valid = reassignSubordinatesSchema.safeParse({
+      caseId: "case-1",
+      subordinateIds: ["emp-b1", "emp-b2", "emp-b1"],
+      newManagerId: "emp-mgr-new",
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.subordinateIds).toEqual(["emp-b1", "emp-b2"]);
+    }
+
+    expect(
+      reassignSubordinatesSchema.safeParse({
+        caseId: "case-1",
+        subordinateIds: [],
+        newManagerId: "emp-mgr-new",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      reassignSubordinatesSchema.safeParse({
+        caseId: "case-1",
+        subordinateIds: ["emp-b1"],
+        newManagerId: "   ",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      reassignSubordinatesSchema.safeParse({
+        caseId: "case-1",
+        subordinateIds: ["emp-b1", "emp-b2"],
+        newManagerId: "emp-b2",
+      }).success,
+    ).toBe(false);
   });
 });
