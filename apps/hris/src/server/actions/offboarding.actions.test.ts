@@ -1245,6 +1245,7 @@ describe("offboarding.actions.ts - Alur Pengajuan sampai Pengesahan", () => {
       }
       expect(mockReassignSubordinatesInTx).toHaveBeenCalledTimes(1);
       expect(mockRevalidatePath).toHaveBeenCalledWith("/offboarding/case-1");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/karyawan/struktur");
       expect(mockRevalidatePath).toHaveBeenCalledWith("/cuti/persetujuan");
       expect(mockRevalidatePath).toHaveBeenCalledWith("/timesheet/persetujuan");
       expect(mockRevalidatePath).toHaveBeenCalledWith("/kinerja");

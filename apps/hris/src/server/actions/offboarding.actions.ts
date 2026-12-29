@@ -2933,6 +2933,7 @@ export async function reassignSubordinatesAction(input: ReassignSubordinatesInpu
     );
 
     revalidateOffboardingPaths(validated.caseId);
+    revalidatePath("/karyawan/struktur");
     revalidatePath("/cuti/persetujuan");
     revalidatePath("/timesheet/persetujuan");
     revalidatePath("/kinerja");

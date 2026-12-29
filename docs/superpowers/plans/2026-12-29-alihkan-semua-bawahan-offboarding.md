@@ -1,6 +1,6 @@
 # Rencana Implementasi: Fitur "Alihkan Semua Bawahan" pada Offboarding HRIS
 
-> **Status:** Siap Direview (Belum Dieksekusi)
+> **Status:** Selesai Diimplementasikan (Task 1–4 lulus verifikasi penuh `typecheck`, `lint`, `vitest`, dan `next build`; belum di-commit)
 > **Mode Eksekusi:** 1 Task = 1 Respons (kerjakan berurutan, verifikasi di akhir tiap task, tanpa `git commit`/`git push` otomatis).
 
 **Tujuan:** Memungkinkan Admin HR mengalihkan seluruh atau sebagian bawahan langsung aktif milik pegawai yang sedang offboarding ke satu atasan pengganti dalam sekali proses atomik—termasuk tanggungan tertunda terkait—langsung dari panel Peringatan Dampak Lintas Modul pada detail kasus offboarding.
