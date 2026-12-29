@@ -67,7 +67,10 @@ export async function getOffboardingImpact(
     db.timesheetReviewer.count({
       where: {
         reviewerId: caseRow.employeeId,
-        status: "PENDING",
+        status: { in: ["PENDING", "IN_REVIEW"] },
+        submission: {
+          status: { in: ["PENDING", "IN_REVIEW"] },
+        },
       },
     }),
     db.leaveRequest.count({

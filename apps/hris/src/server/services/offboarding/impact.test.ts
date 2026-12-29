@@ -95,6 +95,13 @@ describe("impact.ts - Peringatan Dampak Lintas Modul", () => {
     expect(warnings.find((w) => w.key === "interview_late")?.href).toBe(
       "/offboarding/case-2?tab=exit-interview",
     );
+    expect(db.timesheetReviewer.count).toHaveBeenCalledWith({
+      where: {
+        reviewerId: "emp-2",
+        status: { in: ["PENDING", "IN_REVIEW"] },
+        submission: { status: { in: ["PENDING", "IN_REVIEW"] } },
+      },
+    });
   });
 
   it("tidak memunculkan peringatan PKWT-resign untuk tipe CONTRACT_END", async () => {
