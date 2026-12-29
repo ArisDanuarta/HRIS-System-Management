@@ -27,7 +27,7 @@ import type {
   ReassignSubordinateItem,
   SubordinateReassignmentData,
 } from "@/server/queries/offboarding.queries";
-import { computeBlockedManagerIds } from "@/server/services/offboarding/reassign-subordinates";
+import { computeBlockedManagerIds } from "@/server/services/offboarding/reporting-hierarchy";
 
 export interface ReassignSubordinatesDialogProps {
   open: boolean;
@@ -149,15 +149,8 @@ export function ReassignSubordinatesDialog({
     return data.candidates.filter((c) => !blockedManagerIds.has(c.id));
   }, [data, blockedManagerIds]);
 
-  // Jika atasan terpilih menjadi terblokir akibat perubahan checkbox bawahan, reset dengan info jelas
-  useEffect(() => {
-    if (selectedManagerId && blockedManagerIds.has(selectedManagerId)) {
-      setSelectedManagerId("");
-      setSelectionNotice(
-        "Pilihan atasan baru dikosongkan karena pegawai tersebut kini termasuk dalam daftar bawahan atau rantai di bawahnya.",
-      );
-    }
-  }, [selectedManagerId, blockedManagerIds]);
+  const effectiveSelectedManagerId =
+    selectedManagerId && !blockedManagerIds.has(selectedManagerId) ? selectedManagerId : "";
 
   // Saring berdasarkan pencarian teks
   const filteredCandidates = useMemo(() => {
@@ -182,8 +175,8 @@ export function ReassignSubordinatesDialog({
   );
 
   const selectedManager: ReassignManagerCandidate | null = useMemo(
-    () => eligibleCandidates.find((c) => c.id === selectedManagerId) ?? null,
-    [eligibleCandidates, selectedManagerId],
+    () => eligibleCandidates.find((c) => c.id === effectiveSelectedManagerId) ?? null,
+    [eligibleCandidates, effectiveSelectedManagerId],
   );
 
   const selectedSubordinates: ReassignSubordinateItem[] = useMemo(() => {
@@ -214,23 +207,36 @@ export function ReassignSubordinatesDialog({
   const allSelected = Boolean(data && data.subordinates.length > 0 && selectedIds.length === data.subordinates.length);
   const effectiveOldManagerName = data?.oldManager.fullName ?? oldManagerName;
 
-  const toggleSubordinate = (id: string) => {
-    setSelectionNotice(null);
+  const applyNextSelectedIds = (nextIds: string[]) => {
     setSubmitError(null);
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
+    setSelectedIds(nextIds);
+    if (data && selectedManagerId) {
+      const nextBlocked = computeBlockedManagerIds({
+        oldManagerId: data.oldManager.id,
+        selectedSubordinateIds: nextIds,
+        hierarchy: data.hierarchy,
+      });
+      if (nextBlocked.has(selectedManagerId)) {
+        setSelectedManagerId("");
+        setSelectionNotice(
+          "Pilihan atasan baru dikosongkan karena pegawai tersebut kini termasuk dalam daftar bawahan atau rantai di bawahnya.",
+        );
+        return;
+      }
+    }
+    setSelectionNotice(null);
+  };
+
+  const toggleSubordinate = (id: string) => {
+    const nextIds = selectedIds.includes(id)
+      ? selectedIds.filter((item) => item !== id)
+      : [...selectedIds, id];
+    applyNextSelectedIds(nextIds);
   };
 
   const handleToggleAll = () => {
     if (!data) return;
-    setSelectionNotice(null);
-    setSubmitError(null);
-    if (allSelected) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(data.subordinates.map((s) => s.id));
-    }
+    applyNextSelectedIds(allSelected ? [] : data.subordinates.map((s) => s.id));
   };
 
   const handleRequestClose = () => {
@@ -260,7 +266,7 @@ export function ReassignSubordinatesDialog({
   };
 
   const renderCandidateRow = (candidate: ReassignManagerCandidate) => {
-    const isChecked = selectedManagerId === candidate.id;
+    const isChecked = effectiveSelectedManagerId === candidate.id;
     const subtitleParts = [candidate.employeeNo, candidate.positionTitle, candidate.departmentName].filter(
       Boolean,
     );
@@ -268,7 +274,7 @@ export function ReassignSubordinatesDialog({
     return (
       <label
         key={candidate.id}
-        className={`flex min-h-[52px] items-start gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition-colors ${
+        className={`flex min-h-[52px] items-start gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition-colors motion-reduce:transition-none ${
           isChecked
             ? "border-[#102E50] bg-[#f0f5ff] ring-1 ring-[#102E50]/20"
             : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/80"
@@ -322,6 +328,9 @@ export function ReassignSubordinatesDialog({
         }
       }}
       onClose={() => {
+        if (dialogRef.current) {
+          dialogRef.current.returnValue = "";
+        }
         if (open) onClose();
       }}
       onPointerDown={(e) => {
