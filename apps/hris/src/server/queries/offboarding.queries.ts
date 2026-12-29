@@ -6,6 +6,12 @@ import {
 } from "@pspk/db";
 import { ACTIVE_OFFBOARDING_STATUSES } from "../services/offboarding/exit.service";
 import {
+  evaluateManagerPermissions,
+  NEW_MANAGER_ELIGIBLE_STATUSES,
+  SUBORDINATE_ACTIVE_STATUSES,
+  type HierarchyEdge,
+} from "../services/offboarding/reassign-subordinates";
+import {
   evaluateCredentialSyncStatus,
   type CredentialSyncInfo,
 } from "../services/offboarding/it-credential-sync";
@@ -735,4 +741,271 @@ export async function getLastSelectedFinalApproverId(): Promise<string | null> {
     select: { finalApproverId: true },
   });
   return latest?.finalApproverId ?? null;
+}
+
+export interface ReassignSubordinateItem {
+  id: string;
+  employeeNo: string;
+  fullName: string;
+  departmentName: string | null;
+  positionTitle: string | null;
+  status: string;
+  pendingLeavesCount: number;
+  openPerformanceReviewsCount: number;
+  keptManagerReviewsCount: number;
+  pendingTimesheetsCount: number;
+  hasActiveOffboarding: boolean;
+}
+
+export interface ReassignManagerCandidate {
+  id: string;
+  employeeNo: string;
+  fullName: string;
+  departmentName: string | null;
+  positionTitle: string | null;
+  status: string;
+  hasActiveAccount: boolean;
+  hasManagerAccess: boolean;
+  canReviewTimesheet: boolean;
+  roleLabels: string[];
+}
+
+export interface SubordinateReassignmentData {
+  caseId: string;
+  oldManager: {
+    id: string;
+    fullName: string;
+    employeeNo: string;
+  };
+  subordinates: ReassignSubordinateItem[];
+  candidates: ReassignManagerCandidate[];
+  hierarchy: HierarchyEdge[];
+}
+
+/**
+ * Memuat data dialog "Alihkan semua bawahan" untuk kasus offboarding tertentu:
+ * - Daftar bawahan langsung aktif beserta jumlah tanggungan tertunda per bawahan
+ * - Daftar kandidat atasan baru (ACTIVE/PROBATION, bukan atasan lama, tidak sedang offboarding)
+ *   yang diprioritaskan berdasarkan kesiapan akses peran manajer
+ * - Peta hierarki ringkas untuk pemblokiran rantai berputar secara dinamis di UI
+ */
+export async function getSubordinateReassignmentData(
+  caseId: string,
+): Promise<SubordinateReassignmentData | null> {
+  const caseRow = await prisma.offboardingCase.findUnique({
+    where: { id: caseId },
+    select: {
+      id: true,
+      employeeId: true,
+      employee: {
+        select: {
+          id: true,
+          fullName: true,
+          employeeNo: true,
+        },
+      },
+    },
+  });
+
+  if (!caseRow) {
+    return null;
+  }
+
+  const oldManagerId = caseRow.employeeId;
+
+  const [subordinatesRaw, activeOffboardingRows, hierarchyRows, candidatesRaw] = await Promise.all([
+    prisma.employee.findMany({
+      where: {
+        managerId: oldManagerId,
+        deletedAt: null,
+        status: { in: [...SUBORDINATE_ACTIVE_STATUSES] },
+      },
+      select: {
+        id: true,
+        employeeNo: true,
+        fullName: true,
+        status: true,
+        currentDepartment: { select: { name: true } },
+        currentPosition: { select: { title: true } },
+      },
+      orderBy: { fullName: "asc" },
+    }),
+    prisma.offboardingCase.findMany({
+      where: {
+        status: { in: [...ACTIVE_OFFBOARDING_STATUSES] },
+      },
+      select: {
+        employeeId: true,
+        approverManagerId: true,
+      },
+    }),
+    prisma.employee.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: [...SUBORDINATE_ACTIVE_STATUSES] },
+      },
+      select: {
+        id: true,
+        managerId: true,
+      },
+    }),
+    prisma.employee.findMany({
+      where: {
+        id: { not: oldManagerId },
+        deletedAt: null,
+        status: { in: [...NEW_MANAGER_ELIGIBLE_STATUSES] },
+      },
+      select: {
+        id: true,
+        employeeNo: true,
+        fullName: true,
+        status: true,
+        userId: true,
+        currentDepartment: { select: { name: true } },
+        currentPosition: { select: { title: true } },
+        user: {
+          select: {
+            isActive: true,
+            roles: {
+              select: {
+                role: {
+                  select: {
+                    key: true,
+                    name: true,
+                    permissions: {
+                      select: { permission: { select: { key: true } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { fullName: "asc" },
+    }),
+  ]);
+
+  const activeOffboardingEmpSet = new Set(activeOffboardingRows.map((row) => row.employeeId));
+  const subordinateActiveCasesSet = new Set(
+    activeOffboardingRows
+      .filter((row) => row.approverManagerId === oldManagerId)
+      .map((row) => row.employeeId),
+  );
+
+  const subordinateIds = subordinatesRaw.map((s) => s.id);
+
+  const pendingLeavesCountMap = new Map<string, number>();
+  const openPerfCountMap = new Map<string, number>();
+  const keptManagerRevCountMap = new Map<string, number>();
+  const pendingTsCountMap = new Map<string, number>();
+
+  if (subordinateIds.length > 0) {
+    const [pendingLeaves, openReviews, pendingTimesheets] = await Promise.all([
+      prisma.leaveRequest.findMany({
+        where: {
+          employeeId: { in: subordinateIds },
+          status: "PENDING",
+        },
+        select: { employeeId: true },
+      }),
+      prisma.performanceReview.findMany({
+        where: {
+          employeeId: { in: subordinateIds },
+          reviewerId: oldManagerId,
+          status: { in: ["DRAFT", "SELF_REVIEW", "MANAGER_REVIEW"] },
+          period: { status: "OPEN" },
+        },
+        select: { employeeId: true, status: true },
+      }),
+      prisma.timesheetReviewer.findMany({
+        where: {
+          reviewerId: oldManagerId,
+          status: { in: ["PENDING", "IN_REVIEW"] },
+          submission: {
+            employeeId: { in: subordinateIds },
+            status: { in: ["PENDING", "IN_REVIEW"] },
+          },
+        },
+        select: {
+          submission: { select: { employeeId: true } },
+        },
+      }),
+    ]);
+
+    for (const lr of pendingLeaves) {
+      pendingLeavesCountMap.set(lr.employeeId, (pendingLeavesCountMap.get(lr.employeeId) ?? 0) + 1);
+    }
+    for (const rev of openReviews) {
+      if (rev.status === "MANAGER_REVIEW") {
+        keptManagerRevCountMap.set(
+          rev.employeeId,
+          (keptManagerRevCountMap.get(rev.employeeId) ?? 0) + 1,
+        );
+      } else {
+        openPerfCountMap.set(rev.employeeId, (openPerfCountMap.get(rev.employeeId) ?? 0) + 1);
+      }
+    }
+    for (const ts of pendingTimesheets) {
+      const empId = ts.submission.employeeId;
+      pendingTsCountMap.set(empId, (pendingTsCountMap.get(empId) ?? 0) + 1);
+    }
+  }
+
+  const subordinates: ReassignSubordinateItem[] = subordinatesRaw.map((emp) => ({
+    id: emp.id,
+    employeeNo: emp.employeeNo,
+    fullName: emp.fullName,
+    departmentName: emp.currentDepartment?.name ?? null,
+    positionTitle: emp.currentPosition?.title ?? null,
+    status: emp.status,
+    pendingLeavesCount: pendingLeavesCountMap.get(emp.id) ?? 0,
+    openPerformanceReviewsCount: openPerfCountMap.get(emp.id) ?? 0,
+    keptManagerReviewsCount: keptManagerRevCountMap.get(emp.id) ?? 0,
+    pendingTimesheetsCount: pendingTsCountMap.get(emp.id) ?? 0,
+    hasActiveOffboarding: subordinateActiveCasesSet.has(emp.id),
+  }));
+
+  const candidates: ReassignManagerCandidate[] = candidatesRaw
+    .filter((emp) => !activeOffboardingEmpSet.has(emp.id))
+    .map((emp) => {
+      const hasActiveAccount = Boolean(emp.userId && emp.user?.isActive);
+      const { hasManagerAccess, canReviewTimesheet } = evaluateManagerPermissions(emp.user);
+      const roleLabels = emp.user?.roles.map((r) => r.role.name) ?? [];
+
+      return {
+        id: emp.id,
+        employeeNo: emp.employeeNo,
+        fullName: emp.fullName,
+        departmentName: emp.currentDepartment?.name ?? null,
+        positionTitle: emp.currentPosition?.title ?? null,
+        status: emp.status,
+        hasActiveAccount,
+        hasManagerAccess,
+        canReviewTimesheet,
+        roleLabels,
+      };
+    });
+
+  candidates.sort((a, b) => {
+    if (a.hasManagerAccess !== b.hasManagerAccess) {
+      return a.hasManagerAccess ? -1 : 1;
+    }
+    if (a.hasActiveAccount !== b.hasActiveAccount) {
+      return a.hasActiveAccount ? -1 : 1;
+    }
+    return a.fullName.localeCompare(b.fullName, "id");
+  });
+
+  return {
+    caseId: caseRow.id,
+    oldManager: {
+      id: caseRow.employee.id,
+      fullName: caseRow.employee.fullName,
+      employeeNo: caseRow.employee.employeeNo,
+    },
+    subordinates,
+    candidates,
+    hierarchy: hierarchyRows,
+  };
 }
