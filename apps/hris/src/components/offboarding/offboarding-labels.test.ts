@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   offboardingStatusLabel,
   offboardingTypeLabel,
+  eventActionLabel,
   nextStepFor,
   EXIT_REASON_OPTIONS,
 } from "./offboarding-labels";
@@ -20,6 +21,9 @@ describe("offboarding-labels.ts - Label Status, Tipe, dan Panduan Langkah Beriku
     expect(offboardingTypeLabel("RESIGNATION")).toBe("Mengundurkan Diri");
     expect(offboardingTypeLabel("CONTRACT_END")).toBe("Kontrak Berakhir");
     expect(offboardingTypeLabel("RETIREMENT")).toBe("Pensiun");
+    expect(eventActionLabel("REASSIGN_SUBORDINATES")).toBe(
+      "Bawahan langsung dialihkan ke atasan baru",
+    );
   });
 
   it("memuat tepat 15 pilihan alasan berhenti sesuai kode A.1 sampai D.2", () => {

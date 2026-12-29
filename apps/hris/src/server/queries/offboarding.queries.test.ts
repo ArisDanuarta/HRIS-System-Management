@@ -8,6 +8,9 @@ const {
   mockClearanceFindMany,
   mockCredentialFindMany,
   mockEmployeeFindMany,
+  mockLeaveFindMany,
+  mockPerformanceReviewFindMany,
+  mockTimesheetReviewerFindMany,
 } = vi.hoisted(() => ({
   mockCaseFindFirst: vi.fn(),
   mockCaseFindMany: vi.fn(),
@@ -16,6 +19,9 @@ const {
   mockClearanceFindMany: vi.fn(),
   mockCredentialFindMany: vi.fn(),
   mockEmployeeFindMany: vi.fn(),
+  mockLeaveFindMany: vi.fn(),
+  mockPerformanceReviewFindMany: vi.fn(),
+  mockTimesheetReviewerFindMany: vi.fn(),
 }));
 
 vi.mock("@pspk/db", () => ({
@@ -35,6 +41,15 @@ vi.mock("@pspk/db", () => ({
     employee: {
       findMany: mockEmployeeFindMany,
     },
+    leaveRequest: {
+      findMany: mockLeaveFindMany,
+    },
+    performanceReview: {
+      findMany: mockPerformanceReviewFindMany,
+    },
+    timesheetReviewer: {
+      findMany: mockTimesheetReviewerFindMany,
+    },
   },
 }));
 
@@ -52,6 +67,7 @@ import {
   getItClearanceTasks,
   getOffboardingTaskCount,
   getFinalApproverCandidates,
+  getSubordinateReassignmentData,
 } from "./offboarding.queries";
 
 function collectKeysDeep(obj: unknown, out = new Set<string>()): Set<string> {
@@ -433,5 +449,140 @@ describe("offboarding.queries.ts - Isolasi Query Berbasis Peran", () => {
     expect(candidates[1]?.recommendationTier).toBe(2);
     expect(candidates[2]?.recommendationTier).toBe(3);
     expect(candidates[3]?.recommendationTier).toBe(4);
+  });
+
+  it("getSubordinateReassignmentData mengagregasi tanggungan per bawahan, mengecualikan pegawai offboarding dari kandidat, dan memprioritaskan akses manajer", async () => {
+    mockCaseFindUnique.mockResolvedValueOnce({
+      id: "case-old-mgr",
+      employeeId: "emp-old-mgr",
+      employee: { id: "emp-old-mgr", fullName: "Budi Lama", employeeNo: "PSPK-001" },
+    });
+
+    // 1: subordinatesRaw, 2: hierarchyRows, 3: candidatesRaw
+    mockEmployeeFindMany
+      .mockResolvedValueOnce([
+        {
+          id: "emp-b1",
+          employeeNo: "PSPK-010",
+          fullName: "Ani",
+          status: "ACTIVE",
+          currentDepartment: { name: "Riset" },
+          currentPosition: { title: "Peneliti" },
+        },
+        {
+          id: "emp-b2",
+          employeeNo: "PSPK-011",
+          fullName: "Dedi",
+          status: "ON_LEAVE",
+          currentDepartment: { name: "Riset" },
+          currentPosition: { title: "Analis" },
+        },
+      ])
+      .mockResolvedValueOnce([
+        { id: "emp-old-mgr", managerId: null },
+        { id: "emp-b1", managerId: "emp-old-mgr" },
+        { id: "emp-b2", managerId: "emp-old-mgr" },
+        { id: "emp-mgr-ready", managerId: null },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "emp-staff-only",
+          employeeNo: "PSPK-020",
+          fullName: "Alfa Staff",
+          status: "ACTIVE",
+          userId: "u-alfa",
+          currentDepartment: { name: "Riset" },
+          currentPosition: { title: "Peneliti Senior" },
+          user: {
+            isActive: true,
+            roles: [{ role: { key: "staff", name: "Karyawan", permissions: [] } }],
+          },
+        },
+        {
+          id: "emp-exiting-other",
+          employeeNo: "PSPK-021",
+          fullName: "Bambang Keluar",
+          status: "ACTIVE",
+          userId: "u-bambang",
+          currentDepartment: { name: "Riset" },
+          currentPosition: { title: "Lead" },
+          user: {
+            isActive: true,
+            roles: [{ role: { key: "manager", name: "Manajer", permissions: [] } }],
+          },
+        },
+        {
+          id: "emp-mgr-ready",
+          employeeNo: "PSPK-022",
+          fullName: "Zara Manajer",
+          status: "ACTIVE",
+          userId: "u-zara",
+          currentDepartment: { name: "Riset" },
+          currentPosition: { title: "Lead Riset" },
+          user: {
+            isActive: true,
+            roles: [
+              {
+                role: {
+                  key: "manager",
+                  name: "Manajer / Atasan",
+                  permissions: [
+                    { permission: { key: "hris.leave.approve:team" } },
+                    { permission: { key: "hris.timesheet.review:team" } },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ]);
+
+    mockCaseFindMany.mockResolvedValueOnce([
+      { employeeId: "emp-old-mgr", approverManagerId: null },
+      { employeeId: "emp-exiting-other", approverManagerId: null },
+      { employeeId: "emp-b2", approverManagerId: "emp-old-mgr" },
+    ]);
+
+    mockLeaveFindMany.mockResolvedValueOnce([{ employeeId: "emp-b1" }, { employeeId: "emp-b1" }]);
+    mockPerformanceReviewFindMany.mockResolvedValueOnce([
+      { employeeId: "emp-b1", status: "SELF_REVIEW" },
+      { employeeId: "emp-b2", status: "MANAGER_REVIEW" },
+    ]);
+    mockTimesheetReviewerFindMany.mockResolvedValueOnce([
+      { submission: { employeeId: "emp-b1" } },
+    ]);
+
+    const res = await getSubordinateReassignmentData("case-old-mgr");
+
+    expect(res).not.toBeNull();
+    expect(res?.subordinates).toEqual([
+      expect.objectContaining({
+        id: "emp-b1",
+        pendingLeavesCount: 2,
+        openPerformanceReviewsCount: 1,
+        keptManagerReviewsCount: 0,
+        pendingTimesheetsCount: 1,
+        hasActiveOffboarding: false,
+      }),
+      expect.objectContaining({
+        id: "emp-b2",
+        pendingLeavesCount: 0,
+        openPerformanceReviewsCount: 0,
+        keptManagerReviewsCount: 1,
+        pendingTimesheetsCount: 0,
+        hasActiveOffboarding: true,
+      }),
+    ]);
+
+    // emp-exiting-other dikeluarkan; emp-mgr-ready (hasManagerAccess: true) diurutkan sebelum Alfa Staff
+    expect(res?.candidates.map((c) => c.id)).toEqual(["emp-mgr-ready", "emp-staff-only"]);
+    expect(res?.candidates[0]).toMatchObject({
+      hasManagerAccess: true,
+      canReviewTimesheet: true,
+    });
+    expect(res?.candidates[1]).toMatchObject({
+      hasManagerAccess: false,
+      canReviewTimesheet: false,
+    });
   });
 });

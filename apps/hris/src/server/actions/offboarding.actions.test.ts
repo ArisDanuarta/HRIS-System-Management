@@ -28,6 +28,8 @@ const {
   mockCaseUpdate,
   mockReturnAssetAssignment,
   mockGetItClearanceTasks,
+  mockGetSubordinateReassignmentData,
+  mockReassignSubordinatesInTx,
   mockAssetAssignmentFindMany,
   mockCredentialFindMany,
   mockWriteAudit,
@@ -62,6 +64,8 @@ const {
   mockCaseUpdate: vi.fn(),
   mockReturnAssetAssignment: vi.fn(),
   mockGetItClearanceTasks: vi.fn(),
+  mockGetSubordinateReassignmentData: vi.fn(),
+  mockReassignSubordinatesInTx: vi.fn(),
   mockAssetAssignmentFindMany: vi.fn(),
   mockCredentialFindMany: vi.fn(),
   mockWriteAudit: vi.fn(),
@@ -180,6 +184,11 @@ vi.mock("../services/offboarding/notify", () => ({
 
 vi.mock("../queries/offboarding.queries", () => ({
   getItClearanceTasks: mockGetItClearanceTasks,
+  getSubordinateReassignmentData: mockGetSubordinateReassignmentData,
+}));
+
+vi.mock("../services/offboarding/reassign-subordinates", () => ({
+  reassignSubordinatesInTx: mockReassignSubordinatesInTx,
 }));
 
 import {
@@ -210,6 +219,8 @@ import {
   getItClearanceTasksAction,
   skipRequirementAction,
   markClearanceNotApplicableAction,
+  getSubordinateReassignmentDataAction,
+  reassignSubordinatesAction,
 } from "./offboarding.actions";
 
 function mockActor(
@@ -1131,6 +1142,113 @@ describe("offboarding.actions.ts - Alur Pengajuan sampai Pengesahan", () => {
       expect(
         (await confirmClearanceAction({ itemId: "clr-manual-hr", status: "DONE" })).success,
       ).toBe(true);
+    });
+  });
+
+  describe("getSubordinateReassignmentDataAction & reassignSubordinatesAction", () => {
+    it("menolak pengguna yang tidak memiliki izin HR offboarding dan employee write", async () => {
+      // Hanya punya izin offboarding tanpa employee.write:all
+      mockActor({
+        userId: "u-limited",
+        email: "limited@pspk.id",
+        employeeId: "emp-limited",
+        roles: ["staff"],
+        permissions: ["hris.offboarding.manage:all"],
+      });
+
+      const loadRes = await getSubordinateReassignmentDataAction("case-1");
+      expect(loadRes.success).toBe(false);
+      expect(mockGetSubordinateReassignmentData).not.toHaveBeenCalled();
+
+      const execRes = await reassignSubordinatesAction({
+        caseId: "case-1",
+        subordinateIds: ["emp-b1"],
+        newManagerId: "emp-mgr-new",
+      });
+      expect(execRes.success).toBe(false);
+      expect(mockReassignSubordinatesInTx).not.toHaveBeenCalled();
+    });
+
+    it("menolak HR yang mencoba mengalihkan bawahan dari kasus offboarding miliknya sendiri", async () => {
+      mockActor({
+        userId: "u-hr-self",
+        email: "hr@pspk.id",
+        employeeId: "emp-hr-self",
+        roles: ["admin_hr"],
+        permissions: ["hris.offboarding.manage:all", "hris.employee.write:all"],
+      });
+
+      mockGetSubordinateReassignmentData.mockResolvedValueOnce({
+        caseId: "case-self",
+        oldManager: { id: "emp-hr-self", fullName: "HR Sendiri", employeeNo: "PSPK-001" },
+        subordinates: [],
+        candidates: [],
+        hierarchy: [],
+      });
+
+      const loadRes = await getSubordinateReassignmentDataAction("case-self");
+      expect(loadRes.success).toBe(false);
+      expect(loadRes.message).toMatch(/milik Anda sendiri/i);
+
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-self",
+        employeeId: "emp-hr-self",
+      });
+      const execRes = await reassignSubordinatesAction({
+        caseId: "case-self",
+        subordinateIds: ["emp-b1"],
+        newManagerId: "emp-mgr-new",
+      });
+      expect(execRes.success).toBe(false);
+      expect(execRes.message).toMatch(/milik Anda sendiri/i);
+      expect(mockReassignSubordinatesInTx).not.toHaveBeenCalled();
+    });
+
+    it("menjalankan pengalihan dalam satu transaksi, merevalidasi rute lintas modul, dan menyertakan info aktivasi peran IT bila perlu", async () => {
+      mockActor({
+        userId: "u-hr",
+        email: "hr@pspk.id",
+        employeeId: "emp-hr",
+        roles: ["admin_hr"],
+        permissions: ["hris.offboarding.manage:all", "hris.employee.write:all"],
+      });
+
+      mockCaseFindUnique.mockResolvedValueOnce({
+        id: "case-1",
+        employeeId: "emp-old-mgr",
+      });
+      mockReassignSubordinatesInTx.mockResolvedValueOnce({
+        oldManagerName: "Budi Lama",
+        newManagerName: "Raka Senior",
+        reassignedCount: 3,
+        reassignedNames: ["Ani", "Dedi", "Tia"],
+        performanceReviewsMoved: 2,
+        performanceReviewsKeptManagerReview: 0,
+        timesheetReviewsMoved: 0,
+        timesheetReviewsDeduplicated: 0,
+        timesheetReviewsSkippedNoPermission: 1,
+        offboardingCasesMoved: 0,
+        newManagerNeedsManagerRole: true,
+        itNotifiedForRoleActivation: true,
+      });
+
+      const res = await reassignSubordinatesAction({
+        caseId: "case-1",
+        subordinateIds: ["b1", "b2", "b3"],
+        newManagerId: "emp-raka",
+      });
+
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.message).toContain("3 pegawai berhasil dialihkan dari Budi Lama ke Raka Senior");
+        expect(res.message).toMatch(/Admin IT/i);
+      }
+      expect(mockReassignSubordinatesInTx).toHaveBeenCalledTimes(1);
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/offboarding/case-1");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/cuti/persetujuan");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/timesheet/persetujuan");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/kinerja");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/karyawan");
     });
   });
 });
