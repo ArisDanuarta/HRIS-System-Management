@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -67,8 +67,9 @@ export function ReassignSubordinatesDialog({
   const pressedOutsideRef = useRef(false);
 
   const [data, setData] = useState<SubordinateReassignmentData | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [fetchState, setFetchState] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadSeq, setReloadSeq] = useState(0);
 
   const [step, setStep] = useState<DialogStep>("select");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -79,59 +80,73 @@ export function ReassignSubordinatesDialog({
 
   const [isPending, startTransition] = useTransition();
 
-  const loadData = useCallback(
-    async (isCancelledRef?: { current: boolean }) => {
-      setIsLoading(true);
-      setLoadError(null);
-      setSubmitError(null);
-      setSelectionNotice(null);
+  const resetDialogState = () => {
+    setData(null);
+    setFetchState("loading");
+    setLoadError(null);
+    setStep("select");
+    setSelectedIds([]);
+    setSelectedManagerId("");
+    setSearchTerm("");
+    setSelectionNotice(null);
+    setSubmitError(null);
+  };
 
-      try {
-        const res = await getSubordinateReassignmentDataAction(caseId);
-        if (isCancelledRef?.current) return;
-
-        if (!res.success) {
-          setData(null);
-          setLoadError(res.message || "Gagal memuat data bawahan dan kandidat atasan.");
-          return;
-        }
-
-        setData(res.data);
-        setSelectedIds(res.data.subordinates.map((s) => s.id));
-        setSelectedManagerId("");
-        setSearchTerm("");
-        setStep("select");
-      } catch {
-        if (isCancelledRef?.current) return;
-        setData(null);
-        setLoadError("Koneksi terputus saat memuat data pengalihan bawahan.");
-      } finally {
-        if (!isCancelledRef?.current) {
-          setIsLoading(false);
-        }
-      }
-    },
-    [caseId],
-  );
-
-  // Sinkronkan native <dialog> top-layer modal saat prop `open` berubah
+  // Sinkronkan native <dialog> top-layer modal dan muat data secara asinkron saat dibuka
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (open) {
-      if (!dialog.open) {
-        dialog.showModal();
+    if (!open) {
+      if (dialog.open) {
+        dialog.close();
       }
-      const cancelled = { current: false };
-      void loadData(cancelled);
-      return () => {
-        cancelled.current = true;
-      };
-    } else if (dialog.open) {
-      dialog.close();
+      return;
     }
-  }, [open, loadData]);
+
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+
+    let cancelled = false;
+    getSubordinateReassignmentDataAction(caseId)
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.success) {
+          setData(null);
+          setLoadError(res.message || "Gagal memuat data bawahan dan kandidat atasan.");
+          setFetchState("error");
+          return;
+        }
+        setData(res.data);
+        setSelectedIds(res.data.subordinates.map((s) => s.id));
+        setSelectedManagerId("");
+        setSearchTerm("");
+        setSelectionNotice(null);
+        setSubmitError(null);
+        setStep("select");
+        setLoadError(null);
+        setFetchState("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setData(null);
+        setLoadError("Koneksi terputus saat memuat data pengalihan bawahan.");
+        setFetchState("error");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, caseId, reloadSeq]);
+
+  const isLoading = fetchState === "loading";
+
+  const handleRetryLoad = () => {
+    setFetchState("loading");
+    setLoadError(null);
+    setReloadSeq((n) => n + 1);
+  };
 
   // Hitung himpunan kandidat terblokir secara dinamis (anti rantai berputar)
   const blockedManagerIds = useMemo(() => {
@@ -241,6 +256,7 @@ export function ReassignSubordinatesDialog({
 
   const handleRequestClose = () => {
     if (isPending) return;
+    resetDialogState();
     onClose();
   };
 
@@ -261,6 +277,7 @@ export function ReassignSubordinatesDialog({
       }
 
       onSuccess(res.message);
+      resetDialogState();
       onClose();
     });
   };
@@ -331,6 +348,7 @@ export function ReassignSubordinatesDialog({
         if (dialogRef.current) {
           dialogRef.current.returnValue = "";
         }
+        resetDialogState();
         if (open) onClose();
       }}
       onPointerDown={(e) => {
@@ -398,7 +416,7 @@ export function ReassignSubordinatesDialog({
             </div>
             <button
               type="button"
-              onClick={() => void loadData()}
+              onClick={handleRetryLoad}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#102E50] px-4 py-2 text-sm font-semibold text-white hover:bg-[#193d68] cursor-pointer"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
