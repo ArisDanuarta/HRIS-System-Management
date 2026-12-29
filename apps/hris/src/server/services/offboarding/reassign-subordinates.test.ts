@@ -43,6 +43,9 @@ function createMockTx() {
     timesheetSubmission: {
       update: vi.fn().mockResolvedValue({}),
     },
+    timesheetReviewEvent: {
+      create: vi.fn().mockResolvedValue({}),
+    },
     offboardingEvent: {
       create: vi.fn().mockResolvedValue({}),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -385,6 +388,14 @@ describe("reassign-subordinates.ts - reassignSubordinatesInTx", () => {
       where: { id: "ts-dup" },
       data: expect.objectContaining({ status: "APPROVED", approvedAt: expect.any(Date) }),
     });
+    expect(tx.timesheetReviewEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          submissionId: "ts-dup",
+          action: "HR_ADJUSTED",
+        }),
+      }),
+    );
   });
 
   it("tetap mengalihkan struktur ke pegawai non-manager, melewati TimesheetReviewer, dan mengirim notifikasi ke Admin IT", async () => {
@@ -589,5 +600,41 @@ describe("reassign-subordinates.ts - reassignSubordinatesInTx", () => {
       }),
     ).rejects.toThrow(/berputar|melingkar/i);
     expect(txCycle.employee.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("menolak bila kasus offboarding sudah ditutup atau atasan baru sama dengan atasan lama", async () => {
+    const txClosed = createMockTx();
+    txClosed.offboardingCase.findUnique.mockResolvedValueOnce({
+      id: "case-closed",
+      employeeId: "mgr-old",
+      status: "COMPLETED",
+      employee: { id: "mgr-old", fullName: "Budi Lama", employeeNo: "PSPK-001" },
+    });
+
+    await expect(
+      reassignSubordinatesInTx(txClosed as never, {
+        caseId: "case-closed",
+        subordinateIds: ["b1"],
+        newManagerId: "mgr-new",
+        actor: DEFAULT_ACTOR,
+      }),
+    ).rejects.toThrow(/sudah ditutup/i);
+
+    const txSame = createMockTx();
+    txSame.offboardingCase.findUnique.mockResolvedValueOnce({
+      id: "case-1",
+      employeeId: "mgr-old",
+      status: "IN_PROGRESS",
+      employee: { id: "mgr-old", fullName: "Budi Lama", employeeNo: "PSPK-001" },
+    });
+
+    await expect(
+      reassignSubordinatesInTx(txSame as never, {
+        caseId: "case-1",
+        subordinateIds: ["b1"],
+        newManagerId: "mgr-old",
+        actor: DEFAULT_ACTOR,
+      }),
+    ).rejects.toThrow(/tidak boleh sama/i);
   });
 });

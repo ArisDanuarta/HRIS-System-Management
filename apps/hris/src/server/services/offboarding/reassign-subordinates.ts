@@ -135,7 +135,7 @@ export function wouldCreateReportingCycle(params: {
   return false;
 }
 
-function evaluateManagerPermissions(user: {
+export function evaluateManagerPermissions(user: {
   isActive: boolean;
   roles: Array<{
     role: {
@@ -441,6 +441,14 @@ export async function reassignSubordinatesInTx(
               data: {
                 status: "APPROVED",
                 approvedAt: now,
+              },
+            });
+            await tx.timesheetReviewEvent.create({
+              data: {
+                submissionId: row.submissionId,
+                actorId: params.actor.userId,
+                action: "HR_ADJUSTED",
+                notes: `Penilai ${oldManagerName} dilepas saat pengalihan bawahan; pengajuan otomatis disetujui karena seluruh penilai tersisa telah menyetujui.`,
               },
             });
           }
