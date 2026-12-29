@@ -49,6 +49,7 @@ import { OffboardingCaseStepper } from "./case-stepper";
 import { NextStepCard } from "./next-step-card";
 import { ReadinessPanel } from "./readiness-panel";
 import { ApprovalDialog } from "./approval-dialog";
+import { ReassignSubordinatesDialog } from "./reassign-subordinates-dialog";
 import {
   SkipRequirementDialog,
   type SkipRequirementTarget,
@@ -177,6 +178,7 @@ export function HrCaseDetail({
 
   // Dialog-dialog HR
   const [approvalOpen, setApprovalOpen] = useState(false);
+  const [reassignOpen, setReassignOpen] = useState(false);
   const [skipTarget, setSkipTarget] = useState<SkipRequirementTarget | null>(null);
   const [changeDateOpen, setChangeDateOpen] = useState(false);
   const [newLastDate, setNewLastDate] = useState(caseData.requestedLastDate.slice(0, 10));
@@ -737,6 +739,7 @@ export function HrCaseDetail({
                   blocking={readiness.blocking}
                   warnings={readiness.warnings}
                   onNavigateTab={(t) => setActiveTab(t)}
+                  onReassignSubordinates={() => setReassignOpen(true)}
                 />
               )}
 
@@ -1102,6 +1105,19 @@ export function HrCaseDetail({
         defaultApproverId={defaultApproverId}
         onClose={() => setApprovalOpen(false)}
         onSuccess={(msg) => showToast("success", msg)}
+      />
+
+      {/* Dialog Alihkan Semua Bawahan */}
+      <ReassignSubordinatesDialog
+        open={reassignOpen}
+        caseId={caseData.id}
+        oldManagerName={caseData.employee.fullName}
+        onClose={() => setReassignOpen(false)}
+        onSuccess={(msg) => {
+          showToast("success", msg);
+          dispatchNotificationRefresh();
+          router.refresh();
+        }}
       />
 
       {/* Dialog Lewati Syarat */}
