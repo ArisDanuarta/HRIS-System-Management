@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { recordEmailSendLog } from "@pspk/db";
 
 export interface ResetEmailResult {
   success: boolean;
@@ -64,6 +65,7 @@ async function deliverEmail(params: {
   subject: string;
   html: string;
   text: string;
+  source: "reset_password" | "password_reset_success";
   devSimulationLog: string;
 }): Promise<ResetEmailResult> {
   const smtp = resolveSmtpConfig();
@@ -83,12 +85,21 @@ async function deliverEmail(params: {
         socketTimeout: 15_000,
       });
 
+      // Reset kata sandi (AUTH_CRITICAL) tidak pernah diblokir oleh kuota,
+      // namun tetap dicatat ke penghitung rolling 24 jam bersama.
       await transporter.sendMail({
         from: smtp.from,
         to: params.to,
         subject: params.subject,
         text: params.text,
         html: params.html,
+      });
+
+      await recordEmailSendLog({
+        category: "AUTH_CRITICAL",
+        source: params.source,
+        recipientEmail: params.to,
+        simulated: false,
       });
 
       return {
@@ -203,6 +214,7 @@ export async function sendResetPasswordEmail(
     subject,
     html,
     text,
+    source: "reset_password",
     devSimulationLog,
   });
 }
@@ -273,6 +285,7 @@ export async function sendPasswordResetSuccessEmail(
     subject,
     html,
     text,
+    source: "password_reset_success",
     devSimulationLog,
   });
 }

@@ -123,7 +123,7 @@ interface BroadcastCreateFormProps {
 
 export function BroadcastCreateForm({
   initialData,
-  dailyLimit = 400,
+  dailyLimit = 300,
 }: BroadcastCreateFormProps) {
   const router = useRouter();
   const { senderCtx, departments, employees, teamMembers } = initialData;

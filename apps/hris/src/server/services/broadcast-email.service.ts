@@ -1,6 +1,12 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import sanitizeHtml from "sanitize-html";
-import { prisma, writeAudit, BroadcastStatus } from "@pspk/db";
+import {
+  prisma,
+  writeAudit,
+  BroadcastStatus,
+  checkSmtpQuotaForCategory,
+  recordEmailSendLog,
+} from "@pspk/db";
 import { getAuthContext } from "@pspk/auth";
 import { can } from "@pspk/rbac";
 import { getStorageProvider } from "@pspk/storage";
@@ -89,6 +95,7 @@ export interface ProcessBroadcastResult {
   failedCount: number;
   finalStatus?: BroadcastStatus;
   simulated?: boolean;
+  deferred?: boolean;
   reason?: string;
 }
 
@@ -1259,10 +1266,56 @@ export async function processBroadcast(
     sizeBytes: a.sizeBytes,
   }));
 
+  let sentInThisRun = 0;
+
   while (true) {
+    let takeCount = batchSize;
+
+    // Paksakan batas kuota broadcast rolling 24 jam di server (mode SMTP nyata).
+    // Jika jatah broadcast habis, tunda sisa pengiriman (tetap QUEUED), jangan digagalkan.
+    if (!isSimulated) {
+      const quota = await checkSmtpQuotaForCategory("BROADCAST", 1);
+      if (quota.availableCount <= 0) {
+        const currentCounts = await prisma.emailBroadcastRecipient.groupBy({
+          by: ["status"],
+          where: { broadcastId },
+          _count: { id: true },
+        });
+        let deferredSent = 0;
+        let deferredFailed = 0;
+        for (const c of currentCounts) {
+          if (c.status === "SENT") deferredSent = c._count.id;
+          if (c.status === "FAILED") deferredFailed = c._count.id;
+        }
+
+        await prisma.emailBroadcast.update({
+          where: { id: broadcastId },
+          data: {
+            status: "QUEUED",
+            sentCount: deferredSent,
+            failedCount: deferredFailed,
+            lockedAt: null,
+          },
+        });
+
+        return {
+          processed: sentInThisRun > 0,
+          broadcastId,
+          sentCount: deferredSent,
+          failedCount: deferredFailed,
+          finalStatus: "QUEUED",
+          simulated: false,
+          deferred: true,
+          reason: "SMTP_QUOTA_DEFERRED",
+        };
+      }
+
+      takeCount = Math.min(batchSize, quota.availableCount);
+    }
+
     const pendingRecipients = await prisma.emailBroadcastRecipient.findMany({
       where: { broadcastId, status: "PENDING" },
-      take: batchSize,
+      take: takeCount,
       orderBy: { id: "asc" },
     });
 
@@ -1291,6 +1344,7 @@ export async function processBroadcast(
           sentAt: new Date(),
         },
       });
+      sentInThisRun += pendingRecipients.length;
     } else {
       // Mode SMTP produksi
       await Promise.all(
@@ -1304,6 +1358,14 @@ export async function processBroadcast(
             );
             await transporter.sendMail(emailOptions);
 
+            await recordEmailSendLog({
+              category: "BROADCAST",
+              source: "broadcast",
+              recipientEmail: rcpt.email,
+              referenceId: broadcastId,
+              simulated: false,
+            });
+
             await prisma.emailBroadcastRecipient.update({
               where: { id: rcpt.id },
               data: {
@@ -1311,6 +1373,7 @@ export async function processBroadcast(
                 sentAt: new Date(),
               },
             });
+            sentInThisRun += 1;
           } catch (err: unknown) {
             const errorMsg =
               err instanceof Error ? err.message : "Kesalahan pengiriman SMTP";
@@ -1637,6 +1700,13 @@ export async function sendTestBroadcast(
   const smtpFrom = process.env.SMTP_FROM?.trim() || "PSPK HRIS <no-reply@pspk.id>";
 
   if (transporter) {
+    const quota = await checkSmtpQuotaForCategory("BROADCAST", 1);
+    if (!quota.allowed) {
+      throw new Error(
+        "Kuota pengiriman broadcast 24 jam sedang penuh. Pengiriman email uji ditunda sementara.",
+      );
+    }
+
     const testEmailSubject = isPriorityImportant
       ? `[TES] [PENTING] [PSPK HRIS] ${personalizedSubj}`
       : `[TES] [PSPK HRIS] ${personalizedSubj}`;
@@ -1658,6 +1728,14 @@ export async function sendTestBroadcast(
             }
           : {}),
       },
+    });
+
+    await recordEmailSendLog({
+      category: "BROADCAST",
+      source: "broadcast_test",
+      recipientEmail: senderCtx.userEmail,
+      referenceId: "test-broadcast",
+      simulated: false,
     });
   }
 

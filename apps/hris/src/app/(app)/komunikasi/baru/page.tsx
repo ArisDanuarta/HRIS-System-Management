@@ -17,10 +17,13 @@ export const metadata: Metadata = {
 export default async function KomunikasiBaruPage() {
   const result = await getBroadcastFormDataAction();
   const parsedDailyLimit = Number.parseInt(
-    process.env.BROADCAST_DAILY_LIMIT || process.env.NEXT_PUBLIC_BROADCAST_DAILY_LIMIT || "400",
+    process.env.SMTP_DAILY_BROADCAST_LIMIT ||
+      process.env.BROADCAST_DAILY_LIMIT ||
+      process.env.NEXT_PUBLIC_BROADCAST_DAILY_LIMIT ||
+      "300",
     10,
   );
-  const dailyLimit = Number.isFinite(parsedDailyLimit) && parsedDailyLimit > 0 ? parsedDailyLimit : 400;
+  const dailyLimit = Number.isFinite(parsedDailyLimit) && parsedDailyLimit > 0 ? parsedDailyLimit : 300;
 
   if (!result.success || !result.data) {
     if (result.error?.includes("Sesi")) {
