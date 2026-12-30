@@ -1,4 +1,4 @@
-import { prisma, writeAudit } from "@pspk/db";
+import { prisma, writeAudit, type Prisma } from "@pspk/db";
 import {
   calculateWorkingDays,
   isDateOverlapping,
@@ -7,6 +7,106 @@ import {
   toDateString,
 } from "@pspk/shared";
 import { CreateLeaveRequestInput } from "../schemas/leave.schema";
+import {
+  enqueueEmailOutbox,
+  enqueueEmailOutboxMany,
+  resolveOutboxRecipientEmail,
+} from "./email-outbox.service";
+
+interface LeaveEmailTarget {
+  userId: string | null;
+  email: string;
+  name: string;
+}
+
+const LEAVE_OVERRIDE_STATUS_LABELS: Record<"APPROVED" | "REJECTED" | "CANCELLED", string> = {
+  APPROVED: "Disetujui",
+  REJECTED: "Ditolak",
+  CANCELLED: "Dibatalkan",
+};
+
+/**
+ * Resolves approver email recipients for a leave event:
+ * direct active manager first; falls back to active Admin HR users (excluding applicant)
+ * when the employee does not have an active manager account.
+ */
+async function resolveLeaveApproverEmailTargets(
+  manager: {
+    fullName: string;
+    workEmail: string | null;
+    personalEmail: string | null;
+    userId: string | null;
+    user: { email: string; isActive: boolean } | null;
+  } | null,
+  excludeUserId?: string | null,
+  tx?: Prisma.TransactionClient,
+): Promise<LeaveEmailTarget[]> {
+  if (manager?.userId && manager.user?.isActive) {
+    const email = resolveOutboxRecipientEmail({
+      userEmail: manager.user.email,
+      workEmail: manager.workEmail,
+      personalEmail: manager.personalEmail,
+    });
+    if (email) {
+      return [
+        {
+          userId: manager.userId,
+          email,
+          name: manager.fullName || "Atasan Langsung",
+        },
+      ];
+    }
+  }
+
+  const db = tx ?? prisma;
+  if (!db.userRole || typeof db.userRole.findMany !== "function") {
+    return [];
+  }
+
+  const hrUsers = await db.userRole.findMany({
+    where: {
+      role: { key: "admin_hr" },
+      user: { isActive: true },
+    },
+    select: {
+      userId: true,
+      user: {
+        select: {
+          name: true,
+          email: true,
+          employee: {
+            select: {
+              fullName: true,
+              workEmail: true,
+              personalEmail: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const seenEmails = new Set<string>();
+  const targets: LeaveEmailTarget[] = [];
+
+  for (const row of hrUsers) {
+    if (excludeUserId && row.userId === excludeUserId) continue;
+    const email = resolveOutboxRecipientEmail({
+      userEmail: row.user.email,
+      workEmail: row.user.employee?.workEmail,
+      personalEmail: row.user.employee?.personalEmail,
+    });
+    if (!email || seenEmails.has(email)) continue;
+    seenEmails.add(email);
+    targets.push({
+      userId: row.userId,
+      email,
+      name: row.user.employee?.fullName || row.user.name || "Tim HR PSPK",
+    });
+  }
+
+  return targets;
+}
 
 /**
  * Submits a new leave request with pure working days calculation, overlap check, and balance check.
@@ -78,14 +178,28 @@ export async function submitLeaveRequest(
     throw new Error("Jenis cuti yang dipilih tidak aktif atau tidak ditemukan.");
   }
 
+  const applicant = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: {
+      id: true,
+      fullName: true,
+      gender: true,
+      userId: true,
+      manager: {
+        select: {
+          fullName: true,
+          workEmail: true,
+          personalEmail: true,
+          userId: true,
+          user: { select: { email: true, isActive: true } },
+        },
+      },
+    },
+  });
+
   // Validasi kesesuaian kriteria jenis kelamin pegawai
   if (leaveType.applicableGender) {
-    const employee = await prisma.employee.findUnique({
-      where: { id: employeeId },
-      select: { gender: true },
-    });
-
-    if (employee?.gender && employee.gender !== leaveType.applicableGender) {
+    if (applicant?.gender && applicant.gender !== leaveType.applicableGender) {
       const targetText =
         leaveType.applicableGender === "FEMALE" ? "perempuan (wanita)" : "laki-laki (pria)";
       throw new Error(
@@ -159,6 +273,37 @@ export async function submitLeaveRequest(
       tx,
     );
 
+    const approverTargets = await resolveLeaveApproverEmailTargets(
+      applicant?.manager ?? null,
+      applicant?.userId ?? userId,
+      tx,
+    );
+    const applicantName = applicant?.fullName || "Pegawai";
+
+    if (approverTargets.length > 0) {
+      await enqueueEmailOutboxMany(
+        tx,
+        approverTargets.map((target) => ({
+          dedupeKey: `leave:${request.id}:submitted:${target.userId ?? target.email}`,
+          module: "LEAVE",
+          eventType: "LEAVE_SUBMITTED",
+          entityType: "LeaveRequest",
+          entityId: request.id,
+          expectedStatus: "PENDING",
+          recipientUserId: target.userId,
+          recipientEmail: target.email,
+          recipientName: target.name,
+          subject: "Pengajuan cuti menunggu persetujuan Anda",
+          payload: {
+            summaryText: `Ada pengajuan cuti (${leaveType.name}) dari ${applicantName} yang menunggu keputusan Anda.`,
+            actionPath: "/cuti/persetujuan",
+            actionLabel: "Buka di HRIS",
+            moduleLabel: "Persetujuan Cuti",
+          },
+        })),
+      );
+    }
+
     return request;
   });
 
@@ -179,7 +324,11 @@ export async function approveLeaveRequest(
   const request = await prisma.leaveRequest.findUnique({
     where: { id: leaveRequestId },
     include: {
-      employee: true,
+      employee: {
+        include: {
+          user: { select: { email: true, isActive: true } },
+        },
+      },
       leaveType: true,
     },
   });
@@ -220,12 +369,14 @@ export async function approveLeaveRequest(
   const holidaySet = new Set(holidays.map((h) => toDateString(h.date)));
 
   const result = await prisma.$transaction(async (tx) => {
+    const decidedAt = new Date();
+
     // 1. Klaim & ubah status LeaveRequest secara atomik (cegah double-deduction)
     const claimed = await tx.leaveRequest.updateMany({
       where: { id: leaveRequestId, status: "PENDING" },
       data: {
         status: "APPROVED",
-        decidedAt: new Date(),
+        decidedAt,
         approverId: approverEmployeeId || approverUserId,
         decisionNote: decisionNote || "Disetujui",
       },
@@ -314,6 +465,32 @@ export async function approveLeaveRequest(
       tx,
     );
 
+    const applicantEmail = resolveOutboxRecipientEmail({
+      userEmail: request.employee.user?.email,
+      workEmail: request.employee.workEmail,
+      personalEmail: request.employee.personalEmail,
+    });
+    if (applicantEmail) {
+      await enqueueEmailOutbox(tx, {
+        dedupeKey: `leave:${request.id}:approved:${decidedAt.toISOString()}`,
+        module: "LEAVE",
+        eventType: "LEAVE_APPROVED",
+        entityType: "LeaveRequest",
+        entityId: request.id,
+        expectedStatus: null,
+        recipientUserId: request.employee.userId,
+        recipientEmail: applicantEmail,
+        recipientName: request.employee.fullName || "Rekan PSPK",
+        subject: "Pengajuan cuti Anda disetujui",
+        payload: {
+          summaryText: `Pengajuan ${request.leaveType.name} Anda telah disetujui.`,
+          actionPath: "/cuti",
+          actionLabel: "Buka di HRIS",
+          moduleLabel: "Status Cuti",
+        },
+      });
+    }
+
     return updatedRequest;
   });
 
@@ -334,8 +511,17 @@ export async function rejectLeaveRequest(
     where: { id: leaveRequestId },
     include: {
       employee: {
-        select: { id: true, managerId: true },
+        select: {
+          id: true,
+          fullName: true,
+          managerId: true,
+          userId: true,
+          workEmail: true,
+          personalEmail: true,
+          user: { select: { email: true } },
+        },
       },
+      leaveType: { select: { name: true } },
     },
   });
 
@@ -357,11 +543,12 @@ export async function rejectLeaveRequest(
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    const decidedAt = new Date();
     const claimed = await tx.leaveRequest.updateMany({
       where: { id: leaveRequestId, status: "PENDING" },
       data: {
         status: "REJECTED",
-        decidedAt: new Date(),
+        decidedAt,
         approverId: approverEmployeeId || approverUserId,
         decisionNote,
       },
@@ -390,6 +577,32 @@ export async function rejectLeaveRequest(
       tx,
     );
 
+    const applicantEmail = resolveOutboxRecipientEmail({
+      userEmail: request.employee.user?.email,
+      workEmail: request.employee.workEmail,
+      personalEmail: request.employee.personalEmail,
+    });
+    if (applicantEmail) {
+      await enqueueEmailOutbox(tx, {
+        dedupeKey: `leave:${request.id}:rejected:${decidedAt.toISOString()}`,
+        module: "LEAVE",
+        eventType: "LEAVE_REJECTED",
+        entityType: "LeaveRequest",
+        entityId: request.id,
+        expectedStatus: null,
+        recipientUserId: request.employee.userId,
+        recipientEmail: applicantEmail,
+        recipientName: request.employee.fullName || "Rekan PSPK",
+        subject: "Pengajuan cuti Anda ditolak",
+        payload: {
+          summaryText: `Pengajuan ${request.leaveType.name} Anda tidak dapat disetujui. Silakan periksa rincian keputusan di Portal HRIS.`,
+          actionPath: "/cuti",
+          actionLabel: "Buka di HRIS",
+          moduleLabel: "Status Cuti",
+        },
+      });
+    }
+
     return updated;
   });
 
@@ -408,7 +621,25 @@ export async function cancelLeaveRequest(
 ) {
   const request = await prisma.leaveRequest.findUnique({
     where: { id: leaveRequestId },
-    include: { leaveType: true },
+    include: {
+      leaveType: true,
+      employee: {
+        select: {
+          id: true,
+          fullName: true,
+          userId: true,
+          manager: {
+            select: {
+              fullName: true,
+              workEmail: true,
+              personalEmail: true,
+              userId: true,
+              user: { select: { email: true, isActive: true } },
+            },
+          },
+        },
+      },
+    },
   });
 
   if (!request) {
@@ -493,6 +724,41 @@ export async function cancelLeaveRequest(
       tx,
     );
 
+    // Email hanya dikirim bila cuti yang dibatalkan sebelumnya sudah disetujui
+    if (wasApproved) {
+      const approverTargets = await resolveLeaveApproverEmailTargets(
+        request.employee?.manager ?? null,
+        request.employee?.userId ?? userId,
+        tx,
+      );
+      const applicantName = request.employee?.fullName || "Pegawai";
+      const leaveTypeName = request.leaveType?.name || "Cuti";
+
+      if (approverTargets.length > 0) {
+        await enqueueEmailOutboxMany(
+          tx,
+          approverTargets.map((target) => ({
+            dedupeKey: `leave:${request.id}:approved_cancelled:${target.userId ?? target.email}`,
+            module: "LEAVE",
+            eventType: "LEAVE_APPROVED_CANCELLED",
+            entityType: "LeaveRequest",
+            entityId: request.id,
+            expectedStatus: null,
+            recipientUserId: target.userId,
+            recipientEmail: target.email,
+            recipientName: target.name,
+            subject: "Pembatalan cuti yang sebelumnya disetujui",
+            payload: {
+              summaryText: `${applicantName} membatalkan pengajuan ${leaveTypeName} yang sebelumnya telah disetujui.`,
+              actionPath: "/cuti/persetujuan",
+              actionLabel: "Buka di HRIS",
+              moduleLabel: "Persetujuan Cuti",
+            },
+          })),
+        );
+      }
+    }
+
     return updated;
   });
 
@@ -526,6 +792,10 @@ export async function overrideLeaveDecision({
           id: true,
           fullName: true,
           employeeNo: true,
+          userId: true,
+          workEmail: true,
+          personalEmail: true,
+          user: { select: { email: true } },
         },
       },
       leaveType: true,
@@ -569,12 +839,14 @@ export async function overrideLeaveDecision({
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    const decidedAt = new Date();
+
     // 0. Klaim status awal secara atomik (cegah double-adjustment saldo saat concurrent override)
     const claimed = await tx.leaveRequest.updateMany({
       where: { id: leaveRequestId, status: request.status },
       data: {
         status: targetStatus,
-        decidedAt: new Date(),
+        decidedAt,
         approverId: adminEmployeeId || adminUserId,
         decisionNote: `[Override HR] ${overrideReason.trim()}`,
       },
@@ -745,6 +1017,33 @@ export async function overrideLeaveDecision({
       },
       tx,
     );
+
+    const applicantEmail = resolveOutboxRecipientEmail({
+      userEmail: request.employee.user?.email,
+      workEmail: request.employee.workEmail,
+      personalEmail: request.employee.personalEmail,
+    });
+    if (applicantEmail) {
+      const statusLabel = LEAVE_OVERRIDE_STATUS_LABELS[targetStatus];
+      await enqueueEmailOutbox(tx, {
+        dedupeKey: `leave:${request.id}:override:${targetStatus}:${decidedAt.toISOString()}`,
+        module: "LEAVE",
+        eventType: "LEAVE_OVERRIDDEN",
+        entityType: "LeaveRequest",
+        entityId: request.id,
+        expectedStatus: null,
+        recipientUserId: request.employee.userId,
+        recipientEmail: applicantEmail,
+        recipientName: request.employee.fullName || "Rekan PSPK",
+        subject: "Status pengajuan cuti Anda diperbarui oleh HR",
+        payload: {
+          summaryText: `Status pengajuan ${request.leaveType.name} Anda telah diperbarui oleh tim HR menjadi ${statusLabel}. Silakan cek rinciannya di Portal HRIS.`,
+          actionPath: "/cuti",
+          actionLabel: "Buka di HRIS",
+          moduleLabel: "Status Cuti",
+        },
+      });
+    }
 
     return updatedRequest;
   });
