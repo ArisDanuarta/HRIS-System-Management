@@ -109,7 +109,7 @@ vi.mock("@pspk/storage", () => ({
 }));
 
 import { getAuthContext } from "@pspk/auth";
-import { prisma } from "@pspk/db";
+import { prisma, checkSmtpQuotaForCategory } from "@pspk/db";
 
 type MockEmployeeFirst = Awaited<ReturnType<typeof prisma.employee.findFirst>>;
 type MockEmployeeMany = Awaited<ReturnType<typeof prisma.employee.findMany>>;
@@ -1844,6 +1844,93 @@ describe("broadcast-email.service.ts", () => {
           ]),
         },
       });
+    });
+  });
+
+  describe("Penegakan Kuota SMTP Broadcast Rolling 24 Jam", () => {
+    it("menunda broadcast (status kembali QUEUED) tanpa menandai recipient FAILED saat kuota broadcast 24 jam habis", async () => {
+      const origHost = process.env.SMTP_HOST;
+      const origUser = process.env.SMTP_USER;
+      const origPass = process.env.SMTP_PASS;
+      process.env.SMTP_HOST = "smtp.gmail.com";
+      process.env.SMTP_USER = "notifikasi@pspk.id";
+      process.env.SMTP_PASS = "abcd efgh ijkl mnop";
+
+      try {
+        vi.mocked(prisma.emailBroadcast.findUnique).mockResolvedValueOnce({
+          id: "bc-quota-full",
+          subject: "Pengumuman Besar",
+          contentHtml: "<p>Isi</p>",
+          contentText: "Isi",
+          senderUserId: "user-hr-1",
+          senderName: "Tim HR",
+          senderEmail: "hr@pspk.id",
+          replyToEmail: "hr@pspk.id",
+          targetScope: "ALL_EMPLOYEES",
+          totalRecipients: 20,
+          sentCount: 5,
+          failedCount: 0,
+          sendInApp: false,
+          inAppDispatchedAt: new Date(),
+          status: "QUEUED",
+          startedAt: new Date(),
+        } as never);
+
+        vi.mocked(prisma.emailBroadcast.updateMany).mockResolvedValueOnce({ count: 1 } as never);
+        vi.mocked(prisma.emailBroadcastRecipient.updateMany).mockResolvedValueOnce({ count: 0 } as never);
+        vi.mocked(prisma.emailBroadcastAttachment.findMany).mockResolvedValueOnce([] as never);
+        vi.mocked(checkSmtpQuotaForCategory).mockResolvedValueOnce({
+          allowed: false,
+          availableCount: 0,
+          usage: {
+            limits: {
+              totalLimit: 450,
+              broadcastLimit: 300,
+              reservedNonBroadcastMin: 150,
+              windowHours: 24,
+            },
+            windowStart: new Date(),
+            totalUsed: 300,
+            broadcastUsed: 300,
+            transactionalUsed: 0,
+            authCriticalUsed: 0,
+            totalRemaining: 150,
+            broadcastRemaining: 0,
+            transactionalRemaining: 150,
+          },
+        });
+        vi.mocked(prisma.emailBroadcastRecipient.groupBy).mockResolvedValueOnce([
+          { status: "SENT", _count: { id: 5 } },
+          { status: "PENDING", _count: { id: 15 } },
+        ] as never);
+        vi.mocked(prisma.emailBroadcast.update).mockResolvedValueOnce({} as never);
+
+        const res = await processBroadcast("bc-quota-full");
+
+        expect(res.deferred).toBe(true);
+        expect(res.finalStatus).toBe("QUEUED");
+        expect(res.reason).toBe("SMTP_QUOTA_DEFERRED");
+        expect(res.sentCount).toBe(5);
+        expect(res.failedCount).toBe(0);
+        expect(prisma.emailBroadcast.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: "bc-quota-full" },
+            data: expect.objectContaining({
+              status: "QUEUED",
+              lockedAt: null,
+              sentCount: 5,
+              failedCount: 0,
+            }),
+          }),
+        );
+      } finally {
+        if (origHost === undefined) delete process.env.SMTP_HOST;
+        else process.env.SMTP_HOST = origHost;
+        if (origUser === undefined) delete process.env.SMTP_USER;
+        else process.env.SMTP_USER = origUser;
+        if (origPass === undefined) delete process.env.SMTP_PASS;
+        else process.env.SMTP_PASS = origPass;
+      }
     });
   });
 });
