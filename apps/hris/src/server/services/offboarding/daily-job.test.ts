@@ -81,6 +81,7 @@ vi.mock("./readiness", () => ({
 
 vi.mock("./notify", () => ({
   notifyOffboarding: mockNotifyOffboarding,
+  enqueueOffboardingEmailsInTx: vi.fn().mockResolvedValue(0),
 }));
 
 vi.mock("../notification.service", () => ({
