@@ -38,6 +38,7 @@ const mockEntryFindMany = vi.fn();
 const mockEntryUpdateMany = vi.fn();
 const mockEmployeeFindMany = vi.fn();
 const mockEventCreate = vi.fn();
+const mockEmailOutboxCreateMany = vi.fn();
 const mockWriteAudit = vi.fn();
 
 vi.mock("@pspk/db", async () => {
@@ -65,6 +66,9 @@ vi.mock("@pspk/db", async () => {
     },
     employee: {
       findMany: (...args: unknown[]) => mockEmployeeFindMany(...args),
+    },
+    emailOutbox: {
+      createMany: (...args: unknown[]) => mockEmailOutboxCreateMany(...args),
     },
     $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(prismaObj)),
   };
@@ -101,6 +105,7 @@ describe("Timesheet v2 Workflow Actions & Monitoring", () => {
     mockSubmissionFindFirst.mockResolvedValue(null);
     mockWriteAudit.mockResolvedValue({});
     mockCreateNotification.mockResolvedValue({});
+    mockEmailOutboxCreateMany.mockResolvedValue({ count: 1 });
   });
 
   describe("submitTimesheetAction (v2)", () => {
@@ -520,6 +525,355 @@ describe("Timesheet v2 Workflow Actions & Monitoring", () => {
           permissions: new Set(["hris.timesheet.review:team"]),
         }),
       ).rejects.toThrow();
+    });
+  });
+
+  describe("Transactional EmailOutbox Integration (Timesheet)", () => {
+    it("submitTimesheetAction menulis EmailOutbox ke setiap reviewer dengan guard multi-reviewer dan tanpa deskripsi", async () => {
+      mockEmployeeFindMany.mockResolvedValueOnce([
+        {
+          id: "emp-mgr-1",
+          userId: "user-mgr-1",
+          fullName: "Manajer Riset",
+          workEmail: "mgr1@pspk.id",
+          personalEmail: null,
+          user: {
+            email: "mgr1@pspk.id",
+            roles: [
+              {
+                role: {
+                  key: "manager",
+                  permissions: [{ permission: { key: "hris.timesheet.review:team" } }],
+                },
+              },
+            ],
+          },
+        },
+        {
+          id: "emp-mgr-2",
+          userId: "user-mgr-2",
+          fullName: "Lead Proyek",
+          workEmail: null,
+          personalEmail: "lead2@gmail.com",
+          user: {
+            email: null,
+            roles: [
+              {
+                role: {
+                  key: "manager",
+                  permissions: [{ permission: { key: "hris.timesheet.review:team" } }],
+                },
+              },
+            ],
+          },
+        },
+      ]);
+      mockEntryFindMany.mockResolvedValueOnce([
+        {
+          id: "e1",
+          workDate: new Date("2026-11-02T00:00:00.000Z"),
+          startMinute: 540,
+          endMinute: 720,
+          durationMinutes: 180,
+          description: "Riset data",
+          projectTag: null,
+          isLate: false,
+        },
+      ]);
+      mockSubmissionCreate.mockResolvedValueOnce({
+        id: "sub-outbox-1",
+        title: "Timesheet Nov 2026",
+        periodMonth: 11,
+        periodYear: 2026,
+        employee: { fullName: "Staf Peneliti", employeeNo: "PSPK-P01" },
+      });
+
+      const res = await submitTimesheetAction({
+        title: "Timesheet Nov 2026",
+        payrollYear: 2026,
+        payrollMonth: 11,
+        reviewerIds: ["emp-mgr-1", "emp-mgr-2"],
+        description: "CATATAN_PRIBADI_PENGAJUAN",
+      });
+
+      expect(res.ok).toBe(true);
+      expect(mockEmailOutboxCreateMany).toHaveBeenCalledTimes(1);
+      const rows = mockEmailOutboxCreateMany.mock.calls[0]?.[0]?.data;
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({
+        dedupeKey: "ts:sub-outbox-1:rev0:submitted:user-mgr-1",
+        module: "TIMESHEET",
+        eventType: "TIMESHEET_SUBMITTED",
+        entityType: "TimesheetSubmission",
+        entityId: "sub-outbox-1",
+        expectedStatus: "PENDING,IN_REVIEW",
+        guardMeta: { reviewerEmployeeId: "emp-mgr-1", expectedReviewerStatus: "PENDING" },
+        recipientEmail: "mgr1@pspk.id",
+      });
+      expect(rows[1].recipientEmail).toBe("lead2@gmail.com");
+      expect(JSON.stringify(rows)).not.toContain("CATATAN_PRIBADI_PENGAJUAN");
+    });
+
+    it("resubmitTimesheetAction menulis EmailOutbox dengan revisionCount baru pada dedupeKey", async () => {
+      mockSubmissionFindUnique
+        .mockResolvedValueOnce({
+          id: "sub-rev-1",
+          employeeId: "emp-staff-1",
+          source: "ENTRY",
+          status: "REVISION_REQUESTED",
+          title: "Timesheet Nov 2026",
+          description: null,
+          periodMonth: 11,
+          periodYear: 2026,
+          periodStart: new Date("2026-10-21T00:00:00.000Z"),
+          periodEnd: new Date("2026-11-20T00:00:00.000Z"),
+          revisionCount: 1,
+          employee: { fullName: "Staf Peneliti" },
+          reviewers: [
+            {
+              reviewerId: "emp-mgr-1",
+              reviewer: {
+                userId: "user-mgr-1",
+                fullName: "Manajer Riset",
+                workEmail: "mgr1@pspk.id",
+                personalEmail: null,
+                user: { email: "mgr1@pspk.id" },
+              },
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ status: "REVISION_REQUESTED" });
+      mockEntryFindMany.mockResolvedValueOnce([
+        {
+          id: "e1",
+          workDate: new Date("2026-11-02T00:00:00.000Z"),
+          startMinute: null,
+          endMinute: null,
+          durationMinutes: 120,
+          description: "Perbaikan analisis",
+          projectTag: null,
+          isLate: false,
+        },
+      ]);
+
+      const res = await resubmitTimesheetAction({
+        submissionId: "sub-rev-1",
+        description: "Sudah diperbaiki",
+      });
+
+      expect(res.ok).toBe(true);
+      expect(mockEmailOutboxCreateMany).toHaveBeenCalledTimes(1);
+      const row = mockEmailOutboxCreateMany.mock.calls[0]?.[0]?.data?.[0];
+      expect(row).toMatchObject({
+        dedupeKey: "ts:sub-rev-1:rev2:resubmitted:user-mgr-1",
+        eventType: "TIMESHEET_RESUBMITTED",
+        expectedStatus: "PENDING,IN_REVIEW",
+        recipientEmail: "mgr1@pspk.id",
+      });
+    });
+
+    it("submitReviewDecisionAction tidak mengirim email pada persetujuan parsial dan mengirim pada persetujuan final", async () => {
+      mockRequireTimesheetContext.mockResolvedValue({
+        userId: "user-mgr-1",
+        email: "mgr1@pspk.id",
+        employeeId: "emp-mgr-1",
+        authCtx: {
+          userId: "user-mgr-1",
+          employeeId: "emp-mgr-1",
+          roles: ["manager"],
+          permissions: new Set(["hris.timesheet.review:team"]),
+        },
+        config: { cutoffDay: 20, backdateDays: 2, timezone: "Asia/Jakarta" },
+        ip: "127.0.0.1",
+        userAgent: "Vitest",
+      });
+
+      const baseRecord = {
+        id: "rev-row-1",
+        submissionId: "sub-multi-1",
+        reviewerId: "emp-mgr-1",
+        status: "PENDING",
+        submission: {
+          id: "sub-multi-1",
+          employeeId: "emp-staff-1",
+          source: "ENTRY",
+          status: "PENDING",
+          revisionCount: 0,
+          title: "Timesheet Nov 2026",
+          payrollPeriod: null,
+          entries: [],
+          employee: {
+            id: "emp-staff-1",
+            fullName: "Staf Peneliti",
+            userId: "user-staff-1",
+            workEmail: "peneliti@pspk.id",
+            personalEmail: null,
+            user: { email: "peneliti@pspk.id" },
+          },
+        },
+        reviewer: { fullName: "Manajer Riset" },
+      };
+
+      // 1. Parsial (reviewer-2 masih PENDING) -> tidak ada email outbox
+      mockReviewerFindFirst.mockResolvedValueOnce(baseRecord);
+      mockSubmissionFindUnique.mockResolvedValueOnce({ status: "PENDING" });
+      mockReviewerFindMany.mockResolvedValueOnce([
+        { id: "rev-row-1", status: "PENDING" },
+        { id: "rev-row-2", status: "PENDING" },
+      ]);
+      mockEventCreate.mockResolvedValueOnce({ id: "ev-partial-1" });
+
+      const partialRes = await submitReviewDecisionAction({
+        submissionId: "sub-multi-1",
+        decision: "APPROVE",
+      });
+      expect(partialRes.ok).toBe(true);
+      expect(mockEmailOutboxCreateMany).not.toHaveBeenCalled();
+
+      // 2. Final (semua reviewer APPROVED) -> tulis TIMESHEET_APPROVED_FINAL
+      mockReviewerFindFirst.mockResolvedValueOnce(baseRecord);
+      mockSubmissionFindUnique.mockResolvedValueOnce({ status: "IN_REVIEW" });
+      mockReviewerFindMany.mockResolvedValueOnce([
+        { id: "rev-row-1", status: "PENDING" },
+        { id: "rev-row-2", status: "APPROVED" },
+      ]);
+      mockEventCreate.mockResolvedValueOnce({ id: "ev-final-1" });
+
+      const finalRes = await submitReviewDecisionAction({
+        submissionId: "sub-multi-1",
+        decision: "APPROVE",
+      });
+      expect(finalRes.ok).toBe(true);
+      expect(mockEmailOutboxCreateMany).toHaveBeenCalledTimes(1);
+      expect(mockEmailOutboxCreateMany.mock.calls[0]?.[0]?.data?.[0]).toMatchObject({
+        dedupeKey: "ts:sub-multi-1:rev0:approved",
+        eventType: "TIMESHEET_APPROVED_FINAL",
+        expectedStatus: null,
+        recipientEmail: "peneliti@pspk.id",
+      });
+    });
+
+    it("submitReviewDecisionAction menulis EmailOutbox pada REQUEST_REVISION dan REJECT tanpa membocorkan catatan penilai", async () => {
+      mockRequireTimesheetContext.mockResolvedValue({
+        userId: "user-mgr-1",
+        email: "mgr1@pspk.id",
+        employeeId: "emp-mgr-1",
+        authCtx: {
+          userId: "user-mgr-1",
+          employeeId: "emp-mgr-1",
+          roles: ["manager"],
+          permissions: new Set(["hris.timesheet.review:team"]),
+        },
+        config: { cutoffDay: 20, backdateDays: 2, timezone: "Asia/Jakarta" },
+        ip: "127.0.0.1",
+        userAgent: "Vitest",
+      });
+
+      const baseRecord = {
+        id: "rev-row-1",
+        submissionId: "sub-dec-1",
+        reviewerId: "emp-mgr-1",
+        status: "PENDING",
+        submission: {
+          id: "sub-dec-1",
+          employeeId: "emp-staff-1",
+          source: "ENTRY",
+          status: "PENDING",
+          revisionCount: 0,
+          title: "Timesheet Nov 2026",
+          payrollPeriod: null,
+          entries: [],
+          employee: {
+            id: "emp-staff-1",
+            fullName: "Staf Peneliti",
+            userId: "user-staff-1",
+            workEmail: "peneliti@pspk.id",
+            personalEmail: null,
+            user: { email: "peneliti@pspk.id" },
+          },
+        },
+        reviewer: { fullName: "Manajer Riset" },
+      };
+
+      // REQUEST_REVISION
+      mockReviewerFindFirst.mockResolvedValueOnce(baseRecord);
+      mockSubmissionFindUnique.mockResolvedValueOnce({ status: "PENDING" });
+      mockReviewerFindMany.mockResolvedValueOnce([{ id: "rev-row-1", status: "PENDING" }]);
+      mockEventCreate.mockResolvedValueOnce({ id: "ev-rev-99" });
+
+      const revRes = await submitReviewDecisionAction({
+        submissionId: "sub-dec-1",
+        decision: "REQUEST_REVISION",
+        notes: "CATATAN_SENSITIF_JAM_KERJA_TIDAK_COCOK",
+      });
+      expect(revRes.ok).toBe(true);
+      const revRow = mockEmailOutboxCreateMany.mock.calls[0]?.[0]?.data?.[0];
+      expect(revRow).toMatchObject({
+        dedupeKey: "ts:sub-dec-1:event:ev-rev-99:revision",
+        eventType: "TIMESHEET_REVISION_REQUESTED",
+        expectedStatus: "REVISION_REQUESTED",
+        recipientEmail: "peneliti@pspk.id",
+      });
+      expect(JSON.stringify(revRow)).not.toContain("CATATAN_SENSITIF_JAM_KERJA_TIDAK_COCOK");
+
+      // REJECT
+      mockReviewerFindFirst.mockResolvedValueOnce(baseRecord);
+      mockSubmissionFindUnique.mockResolvedValueOnce({ status: "PENDING" });
+      mockReviewerFindMany.mockResolvedValueOnce([{ id: "rev-row-1", status: "PENDING" }]);
+      mockEventCreate.mockResolvedValueOnce({ id: "ev-rej-100" });
+
+      const rejRes = await submitReviewDecisionAction({
+        submissionId: "sub-dec-1",
+        decision: "REJECT",
+        notes: "CATATAN_PENOLAKAN_INTERNAL_PROYEK",
+      });
+      expect(rejRes.ok).toBe(true);
+      const rejRow = mockEmailOutboxCreateMany.mock.calls[1]?.[0]?.data?.[0];
+      expect(rejRow).toMatchObject({
+        dedupeKey: "ts:sub-dec-1:event:ev-rej-100:rejected",
+        eventType: "TIMESHEET_REJECTED",
+        expectedStatus: null,
+        recipientEmail: "peneliti@pspk.id",
+      });
+      expect(JSON.stringify(rejRow)).not.toContain("CATATAN_PENOLAKAN_INTERNAL_PROYEK");
+    });
+
+    it("startTimesheetReviewAction (IN_REVIEW) tidak menulis EmailOutbox", async () => {
+      mockRequireTimesheetContext.mockResolvedValue({
+        userId: "user-mgr-1",
+        email: "mgr1@pspk.id",
+        employeeId: "emp-mgr-1",
+        authCtx: {
+          userId: "user-mgr-1",
+          employeeId: "emp-mgr-1",
+          roles: ["manager"],
+          permissions: new Set(["hris.timesheet.review:team"]),
+        },
+        config: { cutoffDay: 20, backdateDays: 2, timezone: "Asia/Jakarta" },
+        ip: "127.0.0.1",
+        userAgent: "Vitest",
+      });
+
+      mockReviewerFindFirst.mockResolvedValueOnce({
+        id: "rev-row-1",
+        submissionId: "sub-inrev-1",
+        reviewerId: "emp-mgr-1",
+        status: "PENDING",
+        submission: {
+          id: "sub-inrev-1",
+          employeeId: "emp-staff-1",
+          status: "PENDING",
+          title: "Timesheet Nov 2026",
+          payrollPeriod: null,
+          employee: { id: "emp-staff-1", fullName: "Staf Peneliti", userId: "user-staff-1" },
+        },
+        reviewer: { fullName: "Manajer Riset" },
+      });
+      mockSubmissionFindUnique.mockResolvedValueOnce({ status: "PENDING" });
+
+      const res = await startTimesheetReviewAction("sub-inrev-1");
+      expect(res.ok).toBe(true);
+      expect(mockEmailOutboxCreateMany).not.toHaveBeenCalled();
     });
   });
 });
