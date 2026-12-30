@@ -1,6 +1,79 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
+import { checkSmtpQuotaForCategory, recordEmailSendLog } from "@pspk/db";
 import { formatDateTime } from "@pspk/shared";
 import type { TalentEmailReplyMode } from "../../lib/recruitment-constants";
+
+export interface SmtpResolvedConfig {
+  host?: string;
+  port: number;
+  user?: string;
+  pass?: string;
+  from: string;
+  configured: boolean;
+}
+
+export function resolveDefaultSmtpConfig(): SmtpResolvedConfig {
+  const host = process.env.SMTP_HOST?.trim();
+  const portRaw = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587;
+  const port = Number.isNaN(portRaw) ? 587 : portRaw;
+  const user = process.env.SMTP_USER?.trim();
+  const rawPass = process.env.SMTP_PASS?.trim();
+  // Khusus Gmail App Password: jika terdapat spasi pemisah per 4 huruf, hilangkan spasi agar aman
+  const pass =
+    host && host.includes("gmail") && rawPass
+      ? rawPass.replace(/\s+/g, "")
+      : rawPass;
+  const from = process.env.SMTP_FROM?.trim() || "PSPK HRIS <no-reply@pspk.id>";
+
+  return {
+    host,
+    port,
+    user,
+    pass,
+    from,
+    configured: Boolean(host && user && pass),
+  };
+}
+
+export function createSmtpTransporter(options?: { pool?: boolean }): Transporter | null {
+  const smtp = resolveDefaultSmtpConfig();
+  if (!smtp.configured || !smtp.host || !smtp.user || !smtp.pass) {
+    return null;
+  }
+
+  return nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.port === 465,
+    pool: options?.pool ?? false,
+    auth: {
+      user: smtp.user,
+      pass: smtp.pass,
+    },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+}
+
+export function resolveHrisBaseUrl(): string {
+  const baseHrisUrl =
+    process.env.HRIS_URL ||
+    process.env.NEXT_PUBLIC_HRIS_URL ||
+    (process.env.NODE_ENV === "production"
+      ? "https://hris.pspk.id"
+      : "http://localhost:3001");
+  return baseHrisUrl.replace(/\/+$/, "");
+}
+
+export function buildSafeHrisDeepLink(actionPath: string): string {
+  const trimmed = actionPath.trim();
+  const safePath =
+    trimmed.startsWith("/") && !trimmed.startsWith("//") && !/[\r\n]/.test(trimmed)
+      ? trimmed
+      : "/dashboard";
+  return `${resolveHrisBaseUrl()}${safePath}`;
+}
 
 export interface SendCredentialsEmailParams {
   to: string;
@@ -144,8 +217,18 @@ Sistem HRIS PSPK
 Pusat Studi Pendidikan dan Kebijakan
   `.trim();
 
-  // Jika SMTP dikonfigurasi, kirim email sungguhan
+  // Jika SMTP dikonfigurasi, cek kuota rolling 24 jam lalu kirim email sungguhan
   if (smtpHost && smtpUser && smtpPass) {
+    const quota = await checkSmtpQuotaForCategory("TRANSACTIONAL", 1);
+    if (!quota.allowed) {
+      return {
+        success: false,
+        simulated: false,
+        message: "Kuota pengiriman email harian (24 jam) telah mencapai batas.",
+        error: "SMTP_QUOTA_EXCEEDED",
+      };
+    }
+
     try {
       const transporter = nodemailer.createTransport({
         host: smtpHost,
@@ -155,6 +238,9 @@ Pusat Studi Pendidikan dan Kebijakan
           user: smtpUser,
           pass: smtpPass,
         },
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 15_000,
       });
 
       await transporter.sendMail({
@@ -168,6 +254,13 @@ Pusat Studi Pendidikan dan Kebijakan
           "X-Auto-Response-Suppress": "OOF, AutoReply",
           "X-Mailer": "PSPK-HRIS-Mailer",
         },
+      });
+
+      await recordEmailSendLog({
+        category: "TRANSACTIONAL",
+        source: "credentials",
+        recipientEmail: to,
+        simulated: false,
       });
 
       return {
@@ -325,7 +418,7 @@ Sistem HRIS PSPK
 Pusat Studi Pendidikan dan Kebijakan
   `.trim();
 
-  // Jika SMTP dikonfigurasi, kirim email sungguhan
+  // Jika SMTP dikonfigurasi, kirim email konfirmasi keamanan (AUTH_CRITICAL: tidak diblokir, tetap dihitung)
   if (smtpHost && smtpUser && smtpPass) {
     try {
       const transporter = nodemailer.createTransport({
@@ -336,6 +429,9 @@ Pusat Studi Pendidikan dan Kebijakan
           user: smtpUser,
           pass: smtpPass,
         },
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 15_000,
       });
 
       await transporter.sendMail({
@@ -349,6 +445,13 @@ Pusat Studi Pendidikan dan Kebijakan
           "X-Auto-Response-Suppress": "OOF, AutoReply",
           "X-Mailer": "PSPK-HRIS-Mailer",
         },
+      });
+
+      await recordEmailSendLog({
+        category: "AUTH_CRITICAL",
+        source: "password_changed",
+        recipientEmail: to,
+        simulated: false,
       });
 
       return {
@@ -542,6 +645,16 @@ export async function sendTalentOutreachEmail(
   const finalPlainText = `${bodyText}${replyNoticeText}`;
 
   if (smtpHost && smtpUser && smtpPass) {
+    const quota = await checkSmtpQuotaForCategory("TRANSACTIONAL", 1);
+    if (!quota.allowed) {
+      return {
+        success: false,
+        simulated: false,
+        message: "Kuota pengiriman email harian (24 jam) telah mencapai batas.",
+        error: "SMTP_QUOTA_EXCEEDED",
+      };
+    }
+
     try {
       const transporter = nodemailer.createTransport({
         host: smtpHost,
@@ -551,6 +664,9 @@ export async function sendTalentOutreachEmail(
           user: smtpUser,
           pass: smtpPass,
         },
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 15_000,
       });
 
       await transporter.sendMail({
@@ -569,6 +685,13 @@ export async function sendTalentOutreachEmail(
               }
             : {}),
         },
+      });
+
+      await recordEmailSendLog({
+        category: "TRANSACTIONAL",
+        source: "talent_outreach",
+        recipientEmail: to,
+        simulated: false,
       });
 
       return {
@@ -605,5 +728,153 @@ ${finalPlainText}
     success: true,
     simulated: true,
     message: "Email disimulasikan ke log server (SMTP belum dikonfigurasi).",
+  };
+}
+
+export interface ActionNotificationEmailParams {
+  to: string;
+  recipientName: string;
+  subject: string;
+  summaryText: string;
+  actionPath: string;
+  actionLabel?: string;
+  moduleLabel?: string;
+}
+
+export interface RenderedActionNotificationEmail {
+  subject: string;
+  html: string;
+  text: string;
+  actionUrl: string;
+}
+
+/**
+ * Merender template email notifikasi persetujuan/keputusan HRIS yang aman:
+ * hanya memuat ringkasan singkat + tombol tautan ke portal (tanpa alasan, data gaji,
+ * atau tombol persetujuan langsung di email).
+ */
+export function renderApprovalNotificationEmail(
+  params: ActionNotificationEmailParams,
+): RenderedActionNotificationEmail {
+  const safeRecipientName = escapeHtmlBasic(params.recipientName.trim() || "Rekan PSPK");
+  const safeSummary = escapeHtmlBasic(params.summaryText.trim());
+  const actionUrl = buildSafeHrisDeepLink(params.actionPath);
+  const safeActionUrl = escapeHtmlBasic(actionUrl);
+  const actionLabel = params.actionLabel?.trim() || "Buka di HRIS";
+  const safeActionLabel = escapeHtmlBasic(actionLabel);
+  const moduleLabel = params.moduleLabel?.trim() || "Notifikasi HRIS PSPK";
+  const safeModuleLabel = escapeHtmlBasic(moduleLabel);
+  const subject = params.subject.trim().startsWith("[HRIS PSPK]")
+    ? params.subject.trim()
+    : `[HRIS PSPK] ${params.subject.trim()}`;
+
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtmlBasic(subject)}</title>
+</head>
+<body style="font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;background-color:#f5f7fa;color:#1b2430;margin:0;padding:20px;line-height:1.6;">
+  <div style="max-width:580px;margin:0 auto;background-color:#ffffff;border-radius:12px;border:1px solid #e1e6ed;overflow:hidden;">
+    <div style="background-color:#102E50;padding:24px;text-align:center;border-bottom:4px solid #F2AF3E;">
+      <div style="color:#ffffff;font-size:18px;font-weight:700;margin:0;">Pusat Studi Pendidikan dan Kebijakan</div>
+      <div style="color:#d6e0f0;font-size:12px;margin-top:4px;letter-spacing:0.5px;text-transform:uppercase;">${safeModuleLabel}</div>
+    </div>
+    <div style="padding:28px 24px;">
+      <p style="font-size:15px;font-weight:600;color:#102E50;margin:0 0 12px 0;">Halo ${safeRecipientName},</p>
+      <p style="font-size:14px;color:#334155;margin:0 0 24px 0;">${safeSummary}</p>
+      <div style="text-align:center;margin:24px 0;">
+        <a href="${safeActionUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#102E50;color:#ffffff;text-decoration:none;padding:12px 26px;border-radius:8px;font-weight:600;font-size:14px;">${safeActionLabel}</a>
+      </div>
+      <p style="font-size:12px;color:#64748b;margin:20px 0 0 0;">
+        Seluruh peninjauan dan persetujuan dilakukan langsung di Portal HRIS setelah Anda masuk menggunakan akun resmi PSPK.
+      </p>
+    </div>
+    <div style="background-color:#f1f5f9;padding:16px 24px;text-align:center;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;">
+      Email ini dikirim otomatis oleh Sistem HRIS PSPK. Mohon tidak membalas email ini.<br/>
+      &copy; ${new Date().getFullYear()} Yayasan Pusat Studi Pendidikan dan Kebijakan (PSPK)
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const text = [
+    `Halo ${params.recipientName.trim() || "Rekan PSPK"},`,
+    "",
+    params.summaryText.trim(),
+    "",
+    `${actionLabel}: ${actionUrl}`,
+    "",
+    "Seluruh peninjauan dan persetujuan dilakukan langsung di Portal HRIS setelah Anda masuk.",
+    "---",
+    "Sistem HRIS PSPK (Email otomatis, mohon tidak dibalas)",
+  ].join("\n");
+
+  return { subject, html, text, actionUrl };
+}
+
+/**
+ * Mengirim email notifikasi persetujuan/keputusan dari antrean EmailOutbox.
+ * Pengelolaan kuota & pencatatan EmailSendLog ditangani oleh worker outbox secara terpusat.
+ */
+export async function sendActionNotificationEmail(
+  params: ActionNotificationEmailParams,
+  options?: { transporter?: Transporter | null },
+): Promise<EmailSendResult> {
+  const rendered = renderApprovalNotificationEmail(params);
+  const smtp = resolveDefaultSmtpConfig();
+  const transporter =
+    options?.transporter !== undefined ? options.transporter : createSmtpTransporter();
+
+  if (transporter) {
+    try {
+      await transporter.sendMail({
+        from: smtp.from,
+        to: params.to,
+        subject: rendered.subject,
+        text: rendered.text,
+        html: rendered.html,
+        headers: {
+          "Auto-Submitted": "auto-generated",
+          "X-Auto-Response-Suppress": "OOF, AutoReply",
+          "X-Mailer": "PSPK-HRIS-Outbox",
+        },
+      });
+
+      return {
+        success: true,
+        simulated: false,
+        message: `Email notifikasi berhasil dikirim ke ${params.to}.`,
+      };
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : "Kesalahan pengiriman SMTP";
+      console.error("[EMAIL SERVICE] Gagal mengirim email notifikasi via SMTP:", errorMsg);
+      return {
+        success: false,
+        simulated: false,
+        message: `Gagal mengirim email via SMTP: ${errorMsg}`,
+        error: errorMsg,
+      };
+    }
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    console.error("[EMAIL SERVICE] SMTP belum dikonfigurasi di environment produksi.");
+    return {
+      success: false,
+      simulated: false,
+      message: "Layanan email SMTP belum dikonfigurasi di server produksi.",
+      error: "SMTP_UNCONFIGURED",
+    };
+  }
+
+  console.log(
+    `[SIMULASI EMAIL OUTBOX HRIS] Kepada: ${params.to} | Subjek: ${rendered.subject} | Tautan: ${rendered.actionUrl}`,
+  );
+  return {
+    success: true,
+    simulated: true,
+    message: "Email notifikasi disimulasikan ke log server (SMTP belum dikonfigurasi).",
   };
 }
