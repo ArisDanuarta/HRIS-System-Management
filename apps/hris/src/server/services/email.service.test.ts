@@ -1,8 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("@pspk/db", () => ({
+  checkSmtpQuotaForCategory: vi.fn().mockResolvedValue({
+    allowed: true,
+    availableCount: 150,
+    usage: {
+      totalUsed: 0,
+      totalRemaining: 450,
+      broadcastUsed: 0,
+      broadcastRemaining: 300,
+      transactionalRemaining: 450,
+    },
+  }),
+  recordEmailSendLog: vi.fn().mockResolvedValue(undefined),
+}));
+
 import {
   sendEmployeeCredentialsEmail,
   sendPasswordChangedConfirmationEmail,
   sendTalentOutreachEmail,
+  renderApprovalNotificationEmail,
+  buildSafeHrisDeepLink,
+  sendActionNotificationEmail,
 } from "./email.service";
 
 describe("email.service.ts - sendEmployeeCredentialsEmail", () => {
@@ -102,5 +121,66 @@ describe("email.service.ts - sendEmployeeCredentialsEmail", () => {
     expect(logged).toContain("hr@pspk.id");
     expect(logged).toContain("Mode: NO_REPLY");
     expect(logged).toContain("satu arah");
+  });
+
+  it("buildSafeHrisDeepLink hanya menerima path relatif portal dan menolak URL eksternal", () => {
+    process.env.HRIS_URL = "https://hris.pspk.id";
+    expect(buildSafeHrisDeepLink("/cuti/persetujuan")).toBe(
+      "https://hris.pspk.id/cuti/persetujuan",
+    );
+    expect(buildSafeHrisDeepLink("https://evil.example/phish")).toBe(
+      "https://hris.pspk.id/dashboard",
+    );
+    expect(buildSafeHrisDeepLink("//evil.example/phish")).toBe(
+      "https://hris.pspk.id/dashboard",
+    );
+  });
+
+  it("renderApprovalNotificationEmail merender ringkasan aman, escape HTML, dan tombol Buka di HRIS tanpa tombol approve", () => {
+    process.env.HRIS_URL = "https://hris.pspk.id";
+    const rendered = renderApprovalNotificationEmail({
+      to: "manajer@pspk.id",
+      recipientName: "Dian <Lead>",
+      subject: "Pengajuan cuti menunggu persetujuan Anda",
+      summaryText: "Ada pengajuan cuti dari Budi Santoso yang menunggu keputusan Anda.",
+      actionPath: "/cuti/persetujuan",
+      moduleLabel: "Persetujuan Cuti",
+    });
+
+    expect(rendered.subject).toBe("[HRIS PSPK] Pengajuan cuti menunggu persetujuan Anda");
+    expect(rendered.html).toContain("Halo Dian &lt;Lead&gt;,");
+    expect(rendered.html).toContain("Buka di HRIS");
+    expect(rendered.html).toContain("https://hris.pspk.id/cuti/persetujuan");
+    expect(rendered.html).not.toContain("Setujui Sekarang");
+    expect(rendered.text).toContain("https://hris.pspk.id/cuti/persetujuan");
+  });
+
+  it("sendActionNotificationEmail mensimulasikan di dev dan menolak simulasi di production saat SMTP belum diatur", async () => {
+    const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    (process.env as Record<string, string | undefined>).NODE_ENV = "test";
+
+    const devRes = await sendActionNotificationEmail({
+      to: "manajer@pspk.id",
+      recipientName: "Dian",
+      subject: "Pengajuan cuti menunggu persetujuan Anda",
+      summaryText: "Ada pengajuan cuti dari Budi Santoso.",
+      actionPath: "/cuti/persetujuan",
+    });
+    expect(devRes.success).toBe(true);
+    expect(devRes.simulated).toBe(true);
+    consoleSpy.mockRestore();
+
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    const prodRes = await sendActionNotificationEmail({
+      to: "manajer@pspk.id",
+      recipientName: "Dian",
+      subject: "Pengajuan cuti menunggu persetujuan Anda",
+      summaryText: "Ada pengajuan cuti dari Budi Santoso.",
+      actionPath: "/cuti/persetujuan",
+    });
+    expect(prodRes.success).toBe(false);
+    expect(prodRes.error).toBe("SMTP_UNCONFIGURED");
+    errSpy.mockRestore();
   });
 });

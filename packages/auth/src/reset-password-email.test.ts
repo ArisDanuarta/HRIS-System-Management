@@ -1,15 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { mockSendMail, mockCreateTransport } = vi.hoisted(() => {
+const { mockSendMail, mockCreateTransport, mockRecordEmailSendLog } = vi.hoisted(() => {
   const mockSendMail = vi.fn().mockResolvedValue({ messageId: "msg-1" });
   const mockCreateTransport = vi.fn(() => ({ sendMail: mockSendMail }));
-  return { mockSendMail, mockCreateTransport };
+  const mockRecordEmailSendLog = vi.fn().mockResolvedValue(undefined);
+  return { mockSendMail, mockCreateTransport, mockRecordEmailSendLog };
 });
 
 vi.mock("nodemailer", () => ({
   default: {
     createTransport: mockCreateTransport,
   },
+}));
+
+vi.mock("@pspk/db", () => ({
+  recordEmailSendLog: mockRecordEmailSendLog,
 }));
 
 import {
@@ -100,6 +105,14 @@ describe("reset-password-email.ts", () => {
       expect.objectContaining({
         to: "anisa@pspk.id",
         html: expect.stringContaining("Anisa &lt;Admin&gt;"),
+      }),
+    );
+    expect(mockRecordEmailSendLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: "AUTH_CRITICAL",
+        source: "password_reset_success",
+        recipientEmail: "anisa@pspk.id",
+        simulated: false,
       }),
     );
   });

@@ -67,6 +67,11 @@ vi.mock("@pspk/db", () => ({
     },
   },
   writeAudit: vi.fn(async () => {}),
+  checkSmtpQuotaForCategory: vi.fn(async () => ({
+    allowed: true,
+    availableCount: 300,
+  })),
+  recordEmailSendLog: vi.fn(async () => {}),
 }));
 
 import { getSession, getAuthContext } from "@pspk/auth";

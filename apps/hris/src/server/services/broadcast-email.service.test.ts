@@ -84,6 +84,18 @@ vi.mock("@pspk/db", () => ({
     },
   },
   writeAudit: vi.fn(async () => {}),
+  checkSmtpQuotaForCategory: vi.fn(async () => ({
+    allowed: true,
+    availableCount: 300,
+    usage: {
+      totalUsed: 0,
+      totalRemaining: 450,
+      broadcastUsed: 0,
+      broadcastRemaining: 300,
+      transactionalRemaining: 450,
+    },
+  })),
+  recordEmailSendLog: vi.fn(async () => {}),
 }));
 
 const mockStorageGetBuffer = vi.fn(async () => Buffer.from("%PDF-1.4 mock buffer"));
