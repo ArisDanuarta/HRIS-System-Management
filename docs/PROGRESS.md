@@ -4551,3 +4551,31 @@ pnpm build         # Next.js standalone build
    - Mengganti `moduleCount={6}` yang statis di `apps/sysmgmt/src/app/(app)/pengguna/page.tsx` menjadi `SYSTEM_MODULE_DEFINITIONS.length` (8).
    - Mengganti pembacaan langsung `process.env.NEXT_PUBLIC_*` pada komponen klien (`hr-dashboard.tsx`, `it-dashboard.tsx`, `user-management-table.tsx`) menjadi `resolveAppUrl()` dari `@pspk/shared` agar tautan lintas portal di Docker VPS tidak jatuh ke `localhost`.
    - Menambahkan `overflow-x-auto` pada tabel daftar pelamar (`applications-board.tsx`) untuk layar Tablet dan `max-h-[calc(100dvh-4rem)] overflow-y-auto` pada menu drawer mobile (`sysmgmt-navbar.tsx`).
+
+
+---
+
+## Implementasi Notifikasi Email Persetujuan (Cuti, Timesheet, Offboarding) & Penegakan Kuota SMTP Rolling 24 Jam (30 Desember 2026 — Selesai)
+
+1. **Tahap 1 — Fondasi `EmailOutbox`, Kuota SMTP Rolling 24 Jam, Template Aman, & Cron (`@pspk/db`, `@pspk/auth`, `apps/hris`):**
+   - Menambahkan model `EmailOutbox` (`EmailOutboxStatus`: `PENDING`, `PROCESSING`, `SENT`, `FAILED`, `SKIPPED`) dan `EmailSendLog` (`EmailSendCategory`: `BROADCAST`, `TRANSACTIONAL`, `AUTH_CRITICAL`) di `packages/db/prisma/schema/core.prisma` beserta migrasi SQL `20261230060000_add_email_outbox_and_send_logs/migration.sql` (belum dijalankan ke database produksi).
+   - Menambahkan penghitung kuota terpusat di `packages/db/src/email-quota.ts` (default aman batas Gmail 500/24 jam: `SMTP_DAILY_TOTAL_LIMIT=450`, `SMTP_DAILY_BROADCAST_LIMIT=300`, cadangan minimal 150 untuk persetujuan/auth/akun baru; seluruh angka dapat diatur melalui env).
+   - Menerapkan penghitung dan batas kuota di semua jalur kirim:
+     - `broadcast-email.service.ts`: broadcast yang melebihi jatah 300/24 jam ditunda (kembali ke `QUEUED`, tidak digagalkan); `broadcast-dispatch/route.ts` langsung berhenti lebih awal (`early break`) saat kuota habis.
+     - `packages/auth/src/reset-password-email.ts` dan konfirmasi ganti kata sandi di `email.service.ts`: kategori `AUTH_CRITICAL` tetap dikirim langsung tanpa diblokir dan ikut tercatat pada kuota total.
+     - `email.service.ts`: menambahkan template notifikasi persetujuan aman (`renderApprovalNotificationEmail`, `buildSafeHrisDeepLink`, `sendActionNotificationEmail`) dengan escape HTML, validasi jalur relatif `/...`, tombol **Buka di HRIS**, tanpa alasan, data gaji, maupun tombol persetujuan di email.
+   - Membangun `apps/hris/src/server/services/email-outbox.service.ts` (schema payload `strict()`, `dedupeKey`, guard cek status ulang sebelum kirim, lease lock, exponential backoff 2m/5m/15m/60m/180m, penundaan tanpa menaikkan `attempts` saat kuota penuh) dan cron `POST /api/cron/email-outbox`.
+2. **Tahap 2 sampai Tahap 4 — Integrasi Transaksional Cuti, Timesheet, & Offboarding (`apps/hris`):**
+   - **Cuti (`leave.service.ts`, `leave.actions.ts`):** `LEAVE_SUBMITTED` (atasan langsung, fallback `admin_hr` aktif), `LEAVE_APPROVED`, `LEAVE_REJECTED`, `LEAVE_OVERRIDDEN`, dan `LEAVE_APPROVED_CANCELLED` (hanya bila cuti yang dibatalkan berstatus `APPROVED`) ditulis satu transaksi dengan perubahan status; notifikasi portal cancel & override ikut disinkronkan.
+   - **Timesheet (`timesheet.actions.ts`):** `TIMESHEET_SUBMITTED` (guard multi-reviewer per `reviewerEmployeeId`), `TIMESHEET_RESUBMITTED` (menyertakan `revisionCount`), `TIMESHEET_APPROVED_FINAL` (hanya saat seluruh reviewer menyetujui), `TIMESHEET_REVISION_REQUESTED`, dan `TIMESHEET_REJECTED`. Status perantara `IN_REVIEW` dan persetujuan parsial tetap di portal saja.
+   - **Offboarding (`offboarding/notify.ts`, `offboarding.actions.ts`, `offboarding/daily-job.ts`):** menambahkan `enqueueOffboardingEmailsInTx` untuk 14 kejadian tindakan/keputusan termasuk tugas Admin IT (`IT_ITEMS_CREATED`, `IT_ITEMS_OVERDUE`), tombol `REMIND`, penjadwalan exit interview, serah terima (cooldown 1 jam untuk revisi), dan fallback `personalEmail` bila akun kerja pegawai sudah nonaktif.
+3. **Tahap 5 — Pengingat Persetujuan Pending > 2 Hari & Penguatan Quality Guard:**
+   - Membangun `apps/hris/src/server/services/approval-reminder.service.ts` dan cron `POST /api/cron/approval-reminder` (mengelompokkan pengingat pending > `APPROVAL_REMINDER_THRESHOLD_DAYS=2` hari menjadi maksimal 1 email per penerima per modul per hari via `EmailOutbox`).
+   - Menambahkan dukungan redirect deep link pasca-login (`apps/hris/src/lib/safe-redirect.ts`, `apps/hris/src/proxy.ts`, `(app)/layout.tsx`, `login/page.tsx`, `login/login-client.tsx`) agar klik tombol **Buka di HRIS** dari email tetap mendarat ke halaman tujuan setelah login.
+   - Memperbarui `docs/DEPLOYMENT_VPS_GUIDE.md` dengan jadwal `crontab` lengkap (`/api/cron/email-outbox`, `/api/cron/approval-reminder`, `/api/cron/broadcast-dispatch`).
+   - Memperbaiki tanggal statis pra-eksisting pada `apps/sysmgmt/src/server/queries/dashboard.queries.test.ts` menjadi tanggal relatif terhadap `Date.now()`.
+4. **Verifikasi Akhir:**
+   - `pnpm typecheck` (9/9 package): **lulus**.
+   - `pnpm lint`: **lulus**.
+   - `pnpm test`: **139/139 file uji lulus (1.075/1.075 test lulus 100%)**.
+   - `pnpm build`: **`@pspk/hris` dan `@pspk/sysmgmt` sukses penuh**.
