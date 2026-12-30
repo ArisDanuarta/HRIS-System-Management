@@ -8,7 +8,7 @@ import {
 import { ACTIVE_OFFBOARDING_STATUSES, applyEmployeeExit } from "./exit.service";
 import { HRIS_ACCOUNT_REF_ID } from "./checklist";
 import { getOffboardingReadiness } from "./readiness";
-import { notifyOffboarding } from "./notify";
+import { enqueueOffboardingEmailsInTx, notifyOffboarding } from "./notify";
 import { createNotification } from "../notification.service";
 
 const DEFAULT_TIMEZONE = "Asia/Jakarta";
@@ -371,6 +371,7 @@ export async function runOffboardingDailyJob(
       }
 
       await notifyOffboarding("IT_ITEMS_OVERDUE", c.id);
+      await enqueueOffboardingEmailsInTx(prisma, "IT_ITEMS_OVERDUE", c.id, { todayStr });
       result.itOverdueNotified.push(c.id);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Kesalahan tidak diketahui";

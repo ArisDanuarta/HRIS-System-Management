@@ -74,7 +74,7 @@ import {
   assertNoActiveOffboardingCase,
 } from "../services/offboarding/exit.service";
 import { buildClearanceItems, HRIS_ACCOUNT_REF_ID } from "../services/offboarding/checklist";
-import { notifyOffboarding } from "../services/offboarding/notify";
+import { enqueueOffboardingEmailsInTx, notifyOffboarding } from "../services/offboarding/notify";
 
 interface AuthenticatedActor {
   userId: string;
@@ -261,7 +261,7 @@ export async function submitResignationAction(input: SubmitResignationInput) {
         },
       });
 
-      await tx.offboardingEvent.create({
+      const submitEv = await tx.offboardingEvent.create({
         data: {
           caseId: createdCase.id,
           actorId: actor.userId,
@@ -294,6 +294,10 @@ export async function submitResignationAction(input: SubmitResignationInput) {
         },
         tx,
       );
+
+      await enqueueOffboardingEmailsInTx(tx, "SUBMITTED", createdCase.id, {
+        eventKey: submitEv?.id,
+      });
 
       return createdCase;
     });
@@ -397,7 +401,7 @@ export async function createCaseForEmployeeAction(input: CreateCaseForEmployeeIn
         },
       });
 
-      await tx.offboardingEvent.create({
+      const createByHrEv = await tx.offboardingEvent.create({
         data: {
           caseId: createdCase.id,
           actorId: actor.userId,
@@ -441,6 +445,10 @@ export async function createCaseForEmployeeAction(input: CreateCaseForEmployeeIn
         },
         tx,
       );
+
+      await enqueueOffboardingEmailsInTx(tx, "SUBMITTED", createdCase.id, {
+        eventKey: createByHrEv?.id,
+      });
 
       return createdCase;
     });
@@ -620,7 +628,7 @@ export async function managerDecisionAction(input: ManagerDecisionInput) {
         throw new OffboardingActionError("Status kasus sudah berubah. Silakan muat ulang halaman.");
       }
 
-      await tx.offboardingEvent.create({
+      const mgrEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -648,6 +656,13 @@ export async function managerDecisionAction(input: ManagerDecisionInput) {
           userAgent: actor.userAgent,
         },
         tx,
+      );
+
+      await enqueueOffboardingEmailsInTx(
+        tx,
+        validated.decision === "OBJECT" ? "MANAGER_OBJECTED" : "MANAGER_CONFIRMED",
+        current.id,
+        { eventKey: mgrEv?.id ?? now.toISOString() },
       );
     });
 
@@ -734,7 +749,7 @@ export async function hrApproveAction(input: HrApproveInput) {
 
       const built = await buildClearanceItems(tx, current.id, current.employeeId);
 
-      await tx.offboardingEvent.create({
+      const hrApproveEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -765,6 +780,16 @@ export async function hrApproveAction(input: HrApproveInput) {
         },
         tx,
       );
+
+      await enqueueOffboardingEmailsInTx(tx, "HR_APPROVED", current.id, {
+        eventKey: hrApproveEv?.id ?? now.toISOString(),
+      });
+      if (built.itItemTitles.length > 0) {
+        await enqueueOffboardingEmailsInTx(tx, "IT_ITEMS_CREATED", current.id, {
+          itItemTitles: built.itItemTitles,
+          eventKey: hrApproveEv?.id ?? now.toISOString(),
+        });
+      }
 
       return built;
     });
@@ -864,7 +889,7 @@ export async function changeLastDateAction(input: ChangeLastDateInput) {
         throw new OffboardingActionError("Status kasus sudah berubah. Silakan muat ulang halaman.");
       }
 
-      await tx.offboardingEvent.create({
+      const dateEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -894,6 +919,10 @@ export async function changeLastDateAction(input: ChangeLastDateInput) {
         },
         tx,
       );
+
+      await enqueueOffboardingEmailsInTx(tx, "DATE_CHANGED", current.id, {
+        eventKey: dateEv?.id ?? now.toISOString(),
+      });
     });
 
     await safeNotify(async () => {
@@ -1003,7 +1032,7 @@ export async function submitApprovalAction(input: SubmitApprovalInput) {
           throw new OffboardingActionError("Status kasus sudah berubah. Silakan muat ulang halaman.");
         }
 
-        await tx.offboardingEvent.create({
+        const submitAppEv = await tx.offboardingEvent.create({
           data: {
             caseId: current.id,
             actorId: actor.userId,
@@ -1033,6 +1062,10 @@ export async function submitApprovalAction(input: SubmitApprovalInput) {
           },
           tx,
         );
+
+        await enqueueOffboardingEmailsInTx(tx, "SUBMITTED_FOR_APPROVAL", current.id, {
+          eventKey: submitAppEv?.id ?? now.toISOString(),
+        });
       });
 
       await safeNotify(() => notifyOffboarding("SUBMITTED_FOR_APPROVAL", current.id));
@@ -1072,7 +1105,7 @@ export async function submitApprovalAction(input: SubmitApprovalInput) {
         throw new OffboardingActionError("Status kasus sudah berubah. Silakan muat ulang halaman.");
       }
 
-      await tx.offboardingEvent.create({
+      const directEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -1102,6 +1135,11 @@ export async function submitApprovalAction(input: SubmitApprovalInput) {
         },
         tx,
       );
+
+      await enqueueOffboardingEmailsInTx(tx, "HR_DIRECT_APPROVED", current.id, {
+        notifyEmployeeId: validated.notifyEmployeeId ?? null,
+        eventKey: directEv?.id ?? now.toISOString(),
+      });
     });
 
     await safeNotify(() =>
@@ -1183,7 +1221,7 @@ export async function finalDecisionAction(input: FinalDecisionInput) {
         throw new OffboardingActionError("Status kasus sudah berubah. Silakan muat ulang halaman.");
       }
 
-      await tx.offboardingEvent.create({
+      const finalEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -1211,6 +1249,13 @@ export async function finalDecisionAction(input: FinalDecisionInput) {
           userAgent: actor.userAgent,
         },
         tx,
+      );
+
+      await enqueueOffboardingEmailsInTx(
+        tx,
+        validated.decision === "APPROVE" ? "FINAL_APPROVED" : "FINAL_RETURNED",
+        current.id,
+        { eventKey: finalEv?.id ?? now.toISOString() },
       );
     });
 
@@ -1585,7 +1630,7 @@ export async function remindAction(input: { caseId: string }) {
     }
 
     await prisma.$transaction(async (tx) => {
-      await tx.offboardingEvent.create({
+      const remindEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -1594,6 +1639,11 @@ export async function remindAction(input: { caseId: string }) {
           toStatus: current.status,
           note: "HR mengirim pengingat tindak lanjut.",
         },
+      });
+
+      await enqueueOffboardingEmailsInTx(tx, "REMIND", current.id, {
+        eventKey: remindEv?.id,
+        todayStr,
       });
     });
 
@@ -1859,7 +1909,7 @@ export async function submitHandoverAction(input: { caseId: string }) {
         throw new OffboardingActionError("Tidak ada baris serah terima baru untuk dikirim.");
       }
 
-      await tx.offboardingEvent.create({
+      const handoverEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -1869,6 +1919,11 @@ export async function submitHandoverAction(input: { caseId: string }) {
           note: `${res.count} baris serah terima dikirim untuk verifikasi.`,
         },
       });
+
+      await enqueueOffboardingEmailsInTx(tx, "HANDOVER_SUBMITTED", current.id, {
+        eventKey: handoverEv?.id,
+      });
+
       return res.count;
     });
 
@@ -1975,6 +2030,10 @@ export async function verifyHandoverAction(input: VerifyHandoverInput) {
         },
         tx,
       );
+
+      if (validated.decision === "REVISION") {
+        await enqueueOffboardingEmailsInTx(tx, "HANDOVER_REVISION", item.caseId);
+      }
     });
 
     if (validated.decision === "REVISION") {
@@ -2177,6 +2236,15 @@ export async function scheduleInterviewAction(input: ExitInterviewHrInput) {
     }
 
     const scheduledDate = validated.scheduledAt ? new Date(validated.scheduledAt) : null;
+    let interviewerUserId: string | null = null;
+    if (scheduledDate && validated.interviewerId) {
+      const emp = await prisma.employee.findUnique({
+        where: { id: validated.interviewerId },
+        select: { userId: true },
+      });
+      interviewerUserId = emp?.userId ?? null;
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.exitInterview.upsert({
         where: { caseId: current.id },
@@ -2195,7 +2263,7 @@ export async function scheduleInterviewAction(input: ExitInterviewHrInput) {
         },
       });
 
-      await tx.offboardingEvent.create({
+      const interviewEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -2207,17 +2275,17 @@ export async function scheduleInterviewAction(input: ExitInterviewHrInput) {
             : "Detail exit interview diperbarui oleh HR.",
         },
       });
+
+      if (scheduledDate) {
+        await enqueueOffboardingEmailsInTx(tx, "INTERVIEW_SCHEDULED", current.id, {
+          interviewerUserId,
+          eventKey: interviewEv?.id,
+          scheduledAtIso: scheduledDate.toISOString(),
+        });
+      }
     });
 
     if (scheduledDate) {
-      let interviewerUserId: string | null = null;
-      if (validated.interviewerId) {
-        const emp = await prisma.employee.findUnique({
-          where: { id: validated.interviewerId },
-          select: { userId: true },
-        });
-        interviewerUserId = emp?.userId ?? null;
-      }
       await safeNotify(() =>
         notifyOffboarding("INTERVIEW_SCHEDULED", current.id, { interviewerUserId }),
       );
@@ -2545,7 +2613,7 @@ export async function addManualClearanceItemAction(input: AddManualClearanceItem
         select: { id: true },
       });
 
-      await tx.offboardingEvent.create({
+      const clearanceEv = await tx.offboardingEvent.create({
         data: {
           caseId: current.id,
           actorId: actor.userId,
@@ -2555,6 +2623,13 @@ export async function addManualClearanceItemAction(input: AddManualClearanceItem
           note: `Item manual "${validated.title}" (${validated.responsible}) ditambahkan oleh HR.`,
         },
       });
+
+      if (validated.responsible === "IT") {
+        await enqueueOffboardingEmailsInTx(tx, "IT_ITEMS_CREATED", current.id, {
+          itItemTitles: [validated.title],
+          eventKey: clearanceEv?.id ?? item.id,
+        });
+      }
 
       return item;
     });
