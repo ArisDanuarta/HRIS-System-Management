@@ -321,6 +321,17 @@ export async function cancelLeaveRequestAction(input: CancelLeaveRequestInput) {
 
     const validated = cancelLeaveRequestSchema.parse(input);
     const canCancelAny = can(authCtx, "hris.leave.approve:all");
+
+    const beforeCancel = await prisma.leaveRequest.findUnique({
+      where: { id: validated.leaveRequestId },
+      select: {
+        status: true,
+        employeeId: true,
+        employee: { select: { fullName: true, managerId: true } },
+        leaveType: { select: { name: true } },
+      },
+    });
+
     const cancelled = await cancelLeaveRequest(
       validated.leaveRequestId,
       userId,
@@ -330,6 +341,35 @@ export async function cancelLeaveRequestAction(input: CancelLeaveRequestInput) {
         allowAnyOwner: canCancelAny,
       },
     );
+
+    // Sinkronkan notifikasi portal bila cuti yang sudah disetujui dibatalkan
+    if (beforeCancel?.status === "APPROVED") {
+      try {
+        const empName = beforeCancel.employee?.fullName || "Pegawai";
+        const leaveTypeName = beforeCancel.leaveType?.name || "Cuti";
+        const managerNotif = await createNotificationForEmployeeManager(
+          beforeCancel.employeeId,
+          {
+            title: "Cuti Disetujui Dibatalkan",
+            message: `${empName} membatalkan pengajuan ${leaveTypeName} yang sebelumnya telah disetujui.`,
+            type: "WARNING",
+            category: "LEAVE",
+            link: "/cuti/persetujuan",
+          },
+        );
+        if (!managerNotif) {
+          await createNotificationForRole("admin_hr", {
+            title: "Cuti Disetujui Dibatalkan",
+            message: `${empName} membatalkan pengajuan ${leaveTypeName} yang sebelumnya telah disetujui.`,
+            type: "WARNING",
+            category: "LEAVE",
+            link: "/cuti/persetujuan",
+          });
+        }
+      } catch (notifErr) {
+        console.error("Gagal mengirim notifikasi pembatalan cuti:", notifErr);
+      }
+    }
 
     revalidatePath("/cuti");
     revalidatePath("/cuti/persetujuan");
@@ -805,6 +845,35 @@ export async function overrideLeaveDecisionAction(input: OverrideLeaveDecisionIn
       adminEmail: userEmail,
       adminEmployeeId: employeeId,
     });
+
+    // Sinkronkan notifikasi portal ke pegawai terkait penyesuaian keputusan HR
+    try {
+      const leaveReq = await prisma.leaveRequest.findUnique({
+        where: { id: validated.leaveRequestId },
+        include: {
+          employee: { select: { userId: true } },
+          leaveType: { select: { name: true } },
+        },
+      });
+      if (leaveReq?.employee?.userId) {
+        const statusLabel =
+          validated.targetStatus === "APPROVED"
+            ? "Disetujui"
+            : validated.targetStatus === "REJECTED"
+              ? "Ditolak"
+              : "Dibatalkan";
+        await createNotification({
+          userId: leaveReq.employee.userId,
+          title: "Keputusan Cuti Diperbarui HR",
+          message: `Status pengajuan ${leaveReq.leaveType.name} Anda telah diperbarui oleh tim HR menjadi ${statusLabel}.`,
+          type: validated.targetStatus === "APPROVED" ? "SUCCESS" : "WARNING",
+          category: "LEAVE",
+          link: "/cuti",
+        });
+      }
+    } catch (notifErr) {
+      console.error("Gagal mengirim notifikasi penyesuaian keputusan cuti:", notifErr);
+    }
 
     revalidatePath("/tata-kelola");
     revalidatePath("/cuti");
