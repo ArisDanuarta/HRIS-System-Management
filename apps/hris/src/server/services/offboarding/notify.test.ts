@@ -326,7 +326,7 @@ describe("enqueueOffboardingEmailsInTx - Transactional EmailOutbox Offboarding",
 
     // INTERVIEW_SCHEDULED -> pegawai + pewawancara
     mockCaseFindUnique.mockResolvedValueOnce({ ...baseCase, status: "IN_PROGRESS" });
-    mockEmployeeFindFirst.mockResolvedValueOnce({
+    mockEmployeeFindUnique.mockResolvedValueOnce({
       fullName: "Pewawancara HR",
       workEmail: "interviewer@pspk.id",
       personalEmail: null,

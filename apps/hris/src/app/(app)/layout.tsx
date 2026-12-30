@@ -9,6 +9,7 @@ import {
   hasSidebarPermission,
 } from "@/lib/sidebar-permissions";
 import { getOffboardingTaskCount } from "@/server/queries/offboarding.queries";
+import { buildLoginRedirectUrl } from "@/lib/safe-redirect";
 import { ShellContainer } from "@/components/shell/shell-container";
 import { RoleViewType } from "@/components/shell/app-sidebar";
 
@@ -16,10 +17,12 @@ export const dynamic = "force-dynamic";
 
 export default async function AppProtectedLayout({ children }: { children: React.ReactNode }) {
   const reqHeaders = await headers();
+  const requestedPath = reqHeaders.get("x-pspk-pathname");
+  const loginRedirectUrl = buildLoginRedirectUrl(requestedPath);
   const session = await getSession(reqHeaders);
 
   if (!session || !session.user) {
-    redirect("/login");
+    redirect(loginRedirectUrl);
   }
 
   const [userProfile, authCtx, activeEmployeeCount, moduleFlags] =
@@ -31,7 +34,7 @@ export default async function AppProtectedLayout({ children }: { children: React
     ]);
 
   if (!authCtx || !userProfile || !userProfile.isActive) {
-    redirect("/login");
+    redirect(loginRedirectUrl);
   }
 
   // Proteksi: Pengguna berstatus wajib ganti kata sandi dilarang mengakses layout dashboard

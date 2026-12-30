@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
     });
 
     const results = [];
+    let quotaDeferred = false;
     for (const b of candidateBroadcasts) {
       try {
         const processResult = await processBroadcast(b.id);
@@ -71,6 +72,10 @@ export async function POST(req: NextRequest) {
           subject: b.subject,
           result: processResult,
         });
+        if (processResult.deferred) {
+          quotaDeferred = true;
+          break;
+        }
       } catch (err: unknown) {
         console.error(`Gagal memproses broadcast id ${b.id} pada cron:`, err);
         results.push({
@@ -85,6 +90,7 @@ export async function POST(req: NextRequest) {
       success: true,
       scheduledDispatch: scheduledDispatchResult,
       processedCandidates: candidateBroadcasts.length,
+      quotaDeferred,
       details: results,
       timestamp: new Date().toISOString(),
     });

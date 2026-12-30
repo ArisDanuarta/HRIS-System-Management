@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { sanitizeNextPath } from "@/lib/safe-redirect";
 import { LoginPageClient } from "./login-client";
 
 export const metadata: Metadata = {
@@ -10,9 +11,10 @@ export const metadata: Metadata = {
 export default async function HrisLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mode?: string }>;
+  searchParams: Promise<{ mode?: string; next?: string }>;
 }) {
   const sp = await searchParams;
   const initialMode = sp.mode === "forgot" ? "forgot" : "login";
-  return <LoginPageClient initialMode={initialMode} />;
+  const nextPath = sanitizeNextPath(sp.next, "/");
+  return <LoginPageClient initialMode={initialMode} nextPath={nextPath} />;
 }

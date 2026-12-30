@@ -449,7 +449,7 @@ export async function enqueueOffboardingEmailsInTx(
       }
 
       if (extra?.interviewerUserId && tx.employee && typeof tx.employee.findUnique === "function") {
-        const interviewer = await tx.employee.findFirst?.({
+        const interviewer = await tx.employee.findUnique({
           where: { userId: extra.interviewerUserId },
           select: {
             fullName: true,

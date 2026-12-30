@@ -4,11 +4,14 @@ import { useEffect } from "react";
 import { LoginPage } from "@pspk/ui";
 import { requestPasswordReset, signIn } from "@pspk/auth/client";
 import { clearProtectedPwaCache } from "@/lib/pwa-cache-cleanup";
+import { sanitizeNextPath } from "@/lib/safe-redirect";
 
 export function LoginPageClient({
   initialMode = "login",
+  nextPath = "/",
 }: {
   initialMode?: "login" | "forgot";
+  nextPath?: string;
 }) {
   useEffect(() => {
     void clearProtectedPwaCache();
@@ -41,7 +44,9 @@ export function LoginPageClient({
             ? (res.data.user as { mustChangePassword?: boolean })
             : null;
 
-        const targetPath = userObj?.mustChangePassword ? "/ganti-password-wajib" : "/";
+        const targetPath = userObj?.mustChangePassword
+          ? "/ganti-password-wajib"
+          : sanitizeNextPath(nextPath, "/");
         // Menggunakan hard navigation pasca login agar sesi dan cookie Better Auth sinkron sempurna
         window.location.href = targetPath;
       }}

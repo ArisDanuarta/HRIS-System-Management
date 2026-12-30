@@ -102,4 +102,35 @@ describe("POST /api/cron/broadcast-dispatch", () => {
     expect(processBroadcast).toHaveBeenCalledWith("bc-1");
     expect(processBroadcast).toHaveBeenCalledWith("bc-2");
   });
+
+  it("harus menghentikan loop lebih awal (early break) ketika kuota broadcast 24 jam habis (deferred)", async () => {
+    vi.mocked(prisma.emailBroadcast.findMany).mockResolvedValueOnce([
+      { id: "bc-1", subject: "Pengumuman 1", status: "QUEUED" },
+      { id: "bc-2", subject: "Pengumuman 2", status: "QUEUED" },
+    ] as never);
+
+    vi.mocked(processBroadcast).mockResolvedValueOnce({
+      processed: false,
+      broadcastId: "bc-1",
+      sentCount: 0,
+      failedCount: 0,
+      finalStatus: "QUEUED",
+      deferred: true,
+      reason: "SMTP_QUOTA_DEFERRED",
+    });
+
+    const req = new NextRequest("http://localhost:3001/api/cron/broadcast-dispatch", {
+      method: "POST",
+      headers: { authorization: "Bearer super-secret-cron-token" },
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(body.success).toBe(true);
+    expect(body.quotaDeferred).toBe(true);
+    expect(processBroadcast).toHaveBeenCalledTimes(1);
+    expect(processBroadcast).toHaveBeenCalledWith("bc-1");
+  });
 });
