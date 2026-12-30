@@ -6,7 +6,14 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 const isOutdated = (client?: PrismaClient): boolean => {
   if (!client) return true;
   const c = client as unknown as Record<string, unknown>;
-  if (!c.employeeDocument || !c.emailBroadcast || !c.timesheetEntry || !c.offboardingCase) {
+  if (
+    !c.employeeDocument ||
+    !c.emailBroadcast ||
+    !c.timesheetEntry ||
+    !c.offboardingCase ||
+    !c.emailOutbox ||
+    !c.emailSendLog
+  ) {
     return true;
   }
 
@@ -127,9 +134,12 @@ export {
   ClearanceStatus,
   ClearanceSource,
   ClearanceResponsible,
+  EmailOutboxStatus,
+  EmailSendCategory,
 } from "@prisma/client";
 export type * from "@prisma/client";
 export * from "./audit";
 export * from "./assets";
 export * from "./modules";
 export * from "./timesheet-period";
+export * from "./email-quota";

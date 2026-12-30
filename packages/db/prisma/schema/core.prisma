@@ -179,3 +179,70 @@ model SystemSetting {
   @@map("system_settings")
   @@schema("core")
 }
+
+enum EmailOutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  SKIPPED
+
+  @@schema("core")
+}
+
+enum EmailSendCategory {
+  BROADCAST
+  TRANSACTIONAL
+  AUTH_CRITICAL
+
+  @@schema("core")
+}
+
+model EmailOutbox {
+  id              String            @id @default(uuid())
+  dedupeKey       String            @unique @map("dedupe_key")
+  module          String
+  eventType       String            @map("event_type")
+  entityType      String            @map("entity_type")
+  entityId        String            @map("entity_id")
+  expectedStatus  String?           @map("expected_status")
+  guardMeta       Json?             @map("guard_meta")
+  recipientUserId String?           @map("recipient_user_id")
+  recipientEmail  String            @map("recipient_email")
+  recipientName   String            @map("recipient_name")
+  subject         String
+  templateKey     String            @map("template_key")
+  payload         Json
+  status          EmailOutboxStatus @default(PENDING)
+  attempts        Int               @default(0)
+  maxAttempts     Int               @default(5) @map("max_attempts")
+  nextRetryAt     DateTime          @default(now()) @map("next_retry_at") @db.Timestamptz(6)
+  lockedAt        DateTime?         @map("locked_at") @db.Timestamptz(6)
+  sentAt          DateTime?         @map("sent_at") @db.Timestamptz(6)
+  lastError       String?           @map("last_error")
+  skipReason      String?           @map("skip_reason")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, nextRetryAt])
+  @@index([status, lockedAt])
+  @@index([entityType, entityId])
+  @@map("email_outbox")
+  @@schema("core")
+}
+
+model EmailSendLog {
+  id             String            @id @default(uuid())
+  category       EmailSendCategory
+  source         String
+  recipientEmail String            @map("recipient_email")
+  referenceId    String?           @map("reference_id")
+  simulated      Boolean           @default(false)
+  sentAt         DateTime          @default(now()) @map("sent_at") @db.Timestamptz(6)
+
+  @@index([sentAt])
+  @@index([category, sentAt])
+  @@index([simulated, sentAt])
+  @@map("email_send_logs")
+  @@schema("core")
+}
