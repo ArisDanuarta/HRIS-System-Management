@@ -180,6 +180,7 @@ vi.mock("../services/offboarding/exit.service", async (importOriginal) => {
 
 vi.mock("../services/offboarding/notify", () => ({
   notifyOffboarding: mockNotifyOffboarding,
+  enqueueOffboardingEmailsInTx: vi.fn().mockResolvedValue(0),
 }));
 
 vi.mock("../queries/offboarding.queries", () => ({
