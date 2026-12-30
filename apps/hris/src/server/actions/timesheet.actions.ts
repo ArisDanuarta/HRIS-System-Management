@@ -13,6 +13,11 @@ import {
 } from "@pspk/db";
 import { getStorageProvider } from "@pspk/storage";
 import { createNotification } from "../services/notification.service";
+import {
+  enqueueEmailOutbox,
+  enqueueEmailOutboxMany,
+  resolveOutboxRecipientEmail,
+} from "../services/email-outbox.service";
 import { requireTimesheetContext } from "../services/timesheet-guard";
 import {
   TimesheetEntryInputSchema,
@@ -136,8 +141,11 @@ async function validateSelectedReviewers(reviewerIds: string[], actorEmployeeId:
       id: true,
       userId: true,
       fullName: true,
+      workEmail: true,
+      personalEmail: true,
       user: {
         select: {
+          email: true,
           roles: {
             select: {
               role: {
@@ -175,7 +183,16 @@ async function validateSelectedReviewers(reviewerIds: string[], actorEmployeeId:
     );
   }
 
-  return reviewers.map((r) => ({ id: r.id, userId: r.userId, fullName: r.fullName }));
+  return reviewers.map((r) => ({
+    id: r.id,
+    userId: r.userId,
+    fullName: r.fullName,
+    email: resolveOutboxRecipientEmail({
+      userEmail: r.user?.email,
+      workEmail: r.workEmail,
+      personalEmail: r.personalEmail,
+    }),
+  }));
 }
 
 /**
@@ -326,6 +343,35 @@ export async function submitTimesheetAction(rawInput: SubmitTimesheetInput) {
         userAgent: actor.userAgent,
       });
 
+      const reviewerOutboxItems = reviewersWithUser
+        .filter((r): r is typeof r & { email: string } => Boolean(r.email))
+        .map((r) => ({
+          dedupeKey: `ts:${created.id}:rev0:submitted:${r.userId ?? r.id}`,
+          module: "TIMESHEET" as const,
+          eventType: "TIMESHEET_SUBMITTED",
+          entityType: "TimesheetSubmission" as const,
+          entityId: created.id,
+          expectedStatus: "PENDING,IN_REVIEW",
+          guardMeta: {
+            reviewerEmployeeId: r.id,
+            expectedReviewerStatus: "PENDING",
+          },
+          recipientUserId: r.userId,
+          recipientEmail: r.email,
+          recipientName: r.fullName,
+          subject: "Pengajuan timesheet menunggu peninjauan Anda",
+          payload: {
+            summaryText: `${created.employee.fullName} mengajukan timesheet "${created.title}" yang menunggu peninjauan Anda.`,
+            actionPath: `/timesheet/persetujuan/${created.id}`,
+            actionLabel: "Buka di HRIS",
+            moduleLabel: "Persetujuan Timesheet",
+          },
+        }));
+
+      if (reviewerOutboxItems.length > 0) {
+        await enqueueEmailOutboxMany(tx, reviewerOutboxItems);
+      }
+
       return {
         ok: true as const,
         submission: created,
@@ -388,7 +434,15 @@ export async function resubmitTimesheetAction(rawInput: ResubmitTimesheetInput) 
         employee: { select: { fullName: true } },
         reviewers: {
           include: {
-            reviewer: { select: { userId: true, fullName: true } },
+            reviewer: {
+              select: {
+                userId: true,
+                fullName: true,
+                workEmail: true,
+                personalEmail: true,
+                user: { select: { email: true } },
+              },
+            },
           },
         },
       },
@@ -451,6 +505,19 @@ export async function resubmitTimesheetAction(rawInput: ResubmitTimesheetInput) 
     const totalHours = Math.round((totalMinutes / 60) * 100) / 100;
     const entriesSnapshot = buildEntriesSnapshot(entries);
     const nextRevision = existing.revisionCount + 1;
+
+    const notifyTargets = validatedReviewers
+      ? validatedReviewers
+      : existing.reviewers.map((r) => ({
+          id: r.reviewerId,
+          userId: r.reviewer.userId,
+          fullName: r.reviewer.fullName,
+          email: resolveOutboxRecipientEmail({
+            userEmail: r.reviewer.user?.email,
+            workEmail: r.reviewer.workEmail,
+            personalEmail: r.reviewer.personalEmail,
+          }),
+        }));
 
     await prisma.$transaction(async (tx) => {
       await lockSubmissionRow(tx, existing.id);
@@ -529,15 +596,37 @@ export async function resubmitTimesheetAction(rawInput: ResubmitTimesheetInput) 
         ip: actor.ip,
         userAgent: actor.userAgent,
       });
-    });
 
-    const notifyTargets = validatedReviewers
-      ? validatedReviewers
-      : existing.reviewers.map((r) => ({
-          id: r.reviewerId,
-          userId: r.reviewer.userId,
-          fullName: r.reviewer.fullName,
+      const resubmitTitle = validated.title ?? existing.title;
+      const resubmitOutboxItems = notifyTargets
+        .filter((r): r is typeof r & { email: string } => Boolean(r.email))
+        .map((r) => ({
+          dedupeKey: `ts:${existing.id}:rev${nextRevision}:resubmitted:${r.userId ?? r.id}`,
+          module: "TIMESHEET" as const,
+          eventType: "TIMESHEET_RESUBMITTED",
+          entityType: "TimesheetSubmission" as const,
+          entityId: existing.id,
+          expectedStatus: "PENDING,IN_REVIEW",
+          guardMeta: {
+            reviewerEmployeeId: r.id,
+            expectedReviewerStatus: "PENDING",
+          },
+          recipientUserId: r.userId,
+          recipientEmail: r.email,
+          recipientName: r.fullName,
+          subject: "Pengajuan ulang timesheet menunggu peninjauan Anda",
+          payload: {
+            summaryText: `${existing.employee.fullName} telah memperbarui dan mengajukan ulang timesheet "${resubmitTitle}" untuk ditinjau kembali.`,
+            actionPath: `/timesheet/persetujuan/${existing.id}`,
+            actionLabel: "Buka di HRIS",
+            moduleLabel: "Persetujuan Timesheet",
+          },
         }));
+
+      if (resubmitOutboxItems.length > 0) {
+        await enqueueEmailOutboxMany(tx, resubmitOutboxItems);
+      }
+    });
 
     for (const r of notifyTargets) {
       if (r.userId) {
@@ -902,6 +991,9 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
                 id: true,
                 fullName: true,
                 userId: true,
+                workEmail: true,
+                personalEmail: true,
+                user: { select: { email: true } },
               },
             },
           },
@@ -1027,7 +1119,7 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
             ? "REVISION_REQUESTED"
             : "REJECTED";
 
-      await tx.timesheetReviewEvent.create({
+      const reviewEvent = await tx.timesheetReviewEvent.create({
         data: {
           submissionId: validated.submissionId,
           actorId: actor.employeeId,
@@ -1057,6 +1149,79 @@ export async function submitReviewDecisionAction(input: SubmitReviewDecisionInpu
         ip: actor.ip,
         userAgent: actor.userAgent,
       });
+
+      // Email hanya dikirim pada keputusan final (disetujui penuh), permintaan revisi, atau ditolak.
+      // Persetujuan parsial saat masih menunggu penilai lain tetap di portal saja.
+      const employeeEmail = resolveOutboxRecipientEmail({
+        userEmail: reviewerRecord.submission.employee.user?.email,
+        workEmail: reviewerRecord.submission.employee.workEmail,
+        personalEmail: reviewerRecord.submission.employee.personalEmail,
+      });
+
+      if (employeeEmail) {
+        const eventKey = reviewEvent?.id || now.toISOString();
+        const revCount = reviewerRecord.submission.revisionCount ?? 0;
+        const subTitle = reviewerRecord.submission.title;
+
+        if (validated.decision === "APPROVE" && isFullyApproved) {
+          await enqueueEmailOutbox(tx, {
+            dedupeKey: `ts:${validated.submissionId}:rev${revCount}:approved`,
+            module: "TIMESHEET",
+            eventType: "TIMESHEET_APPROVED_FINAL",
+            entityType: "TimesheetSubmission",
+            entityId: validated.submissionId,
+            expectedStatus: null,
+            recipientUserId: reviewerRecord.submission.employee.userId,
+            recipientEmail: employeeEmail,
+            recipientName: reviewerRecord.submission.employee.fullName || "Rekan PSPK",
+            subject: "Timesheet Anda telah disetujui",
+            payload: {
+              summaryText: `Pengajuan timesheet "${subTitle}" Anda telah disetujui oleh seluruh atasan penilai.`,
+              actionPath: "/timesheet",
+              actionLabel: "Buka di HRIS",
+              moduleLabel: "Status Timesheet",
+            },
+          });
+        } else if (validated.decision === "REQUEST_REVISION") {
+          await enqueueEmailOutbox(tx, {
+            dedupeKey: `ts:${validated.submissionId}:event:${eventKey}:revision`,
+            module: "TIMESHEET",
+            eventType: "TIMESHEET_REVISION_REQUESTED",
+            entityType: "TimesheetSubmission",
+            entityId: validated.submissionId,
+            expectedStatus: "REVISION_REQUESTED",
+            recipientUserId: reviewerRecord.submission.employee.userId,
+            recipientEmail: employeeEmail,
+            recipientName: reviewerRecord.submission.employee.fullName || "Rekan PSPK",
+            subject: "Timesheet Anda memerlukan revisi",
+            payload: {
+              summaryText: `Pengajuan timesheet "${subTitle}" Anda memerlukan revisi. Silakan lihat catatan penilai di Portal HRIS dan ajukan ulang.`,
+              actionPath: "/timesheet",
+              actionLabel: "Buka di HRIS",
+              moduleLabel: "Status Timesheet",
+            },
+          });
+        } else if (validated.decision === "REJECT") {
+          await enqueueEmailOutbox(tx, {
+            dedupeKey: `ts:${validated.submissionId}:event:${eventKey}:rejected`,
+            module: "TIMESHEET",
+            eventType: "TIMESHEET_REJECTED",
+            entityType: "TimesheetSubmission",
+            entityId: validated.submissionId,
+            expectedStatus: null,
+            recipientUserId: reviewerRecord.submission.employee.userId,
+            recipientEmail: employeeEmail,
+            recipientName: reviewerRecord.submission.employee.fullName || "Rekan PSPK",
+            subject: "Pengajuan timesheet Anda ditolak",
+            payload: {
+              summaryText: `Pengajuan timesheet "${subTitle}" Anda tidak dapat disetujui. Silakan periksa rinciannya di Portal HRIS.`,
+              actionPath: "/timesheet",
+              actionLabel: "Buka di HRIS",
+              moduleLabel: "Status Timesheet",
+            },
+          });
+        }
+      }
     });
 
     if (reviewerRecord.submission.employee.userId) {
