@@ -375,11 +375,12 @@ Buka editor crontab server:
 crontab -e
 ```
 
-Tambahkan baris berikut di paling bawah (backup otomatis setiap pukul 02:00 WIB, cron harian offboarding pukul 00:15 WIB, pengiriman antrean email persetujuan setiap 2 menit, dan pemrosesan antrean broadcast setiap 5 menit):
+Tambahkan baris berikut di paling bawah (backup otomatis pukul 02:00 WIB, cron harian offboarding pukul 00:15 WIB, pengingat persetujuan pending > 2 hari tiap hari kerja pukul 08:30 WIB, pengiriman antrean email persetujuan setiap 2 menit, dan pemrosesan antrean broadcast setiap 5 menit):
 
 ```cron
 0 2 * * * /opt/pspk-platform/scripts/backup.sh >> /var/log/pspk-backup.log 2>&1
 15 0 * * * curl -fsS -X POST -H "Authorization: Bearer $(grep '^CRON_SECRET=' /opt/pspk-platform/.env.production | cut -d= -f2-)" https://hris.pspk.id/api/cron/offboarding-daily >> /var/log/pspk-offboarding-cron.log 2>&1
+30 8 * * 1-5 curl -fsS -X POST -H "Authorization: Bearer $(grep '^CRON_SECRET=' /opt/pspk-platform/.env.production | cut -d= -f2-)" https://hris.pspk.id/api/cron/approval-reminder >> /var/log/pspk-approval-reminder-cron.log 2>&1
 */2 * * * * curl -fsS -X POST -H "Authorization: Bearer $(grep '^CRON_SECRET=' /opt/pspk-platform/.env.production | cut -d= -f2-)" https://hris.pspk.id/api/cron/email-outbox >> /var/log/pspk-email-outbox-cron.log 2>&1
 */5 * * * * curl -fsS -X POST -H "Authorization: Bearer $(grep '^CRON_SECRET=' /opt/pspk-platform/.env.production | cut -d= -f2-)" https://hris.pspk.id/api/cron/broadcast-dispatch >> /var/log/pspk-broadcast-cron.log 2>&1
 ```

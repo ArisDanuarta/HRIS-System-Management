@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const {
   mockCaseFindUnique,
   mockEmployeeFindUnique,
-  mockEmployeeFindFirst,
   mockUserRoleFindFirst,
   mockUserRoleFindMany,
   mockEmailOutboxCreateMany,
@@ -11,7 +10,6 @@ const {
 } = vi.hoisted(() => ({
   mockCaseFindUnique: vi.fn(),
   mockEmployeeFindUnique: vi.fn(),
-  mockEmployeeFindFirst: vi.fn(),
   mockUserRoleFindFirst: vi.fn(),
   mockUserRoleFindMany: vi.fn(),
   mockEmailOutboxCreateMany: vi.fn(),
@@ -26,7 +24,6 @@ vi.mock("@pspk/db", async () => {
       offboardingCase: { findUnique: mockCaseFindUnique },
       employee: {
         findUnique: mockEmployeeFindUnique,
-        findFirst: mockEmployeeFindFirst,
       },
       userRole: {
         findFirst: mockUserRoleFindFirst,

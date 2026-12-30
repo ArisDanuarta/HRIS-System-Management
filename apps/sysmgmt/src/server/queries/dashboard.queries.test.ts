@@ -115,9 +115,10 @@ describe("dashboard.queries.ts - getSysmgmtDashboardStats", () => {
     vi.mocked(db.prisma.credential.count).mockResolvedValueOnce(25); // total
 
     const credItems = [];
+    const recentRotationDate = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000);
     for (let i = 0; i < 20; i++) {
       credItems.push({
-        lastRotatedAt: i < 5 ? null : new Date("2026-10-01"), // 5 need rotation
+        lastRotatedAt: i < 5 ? null : recentRotationDate, // 5 need rotation
         twoFactorType: i < 16 ? "AUTHENTICATOR_APP" : "NONE", // 16 protected
       });
     }

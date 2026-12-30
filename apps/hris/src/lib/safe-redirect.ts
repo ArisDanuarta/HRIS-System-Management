@@ -3,7 +3,7 @@ const BLOCKED_NEXT_PREFIXES = [
   "/lupa-kata-sandi",
   "/reset-kata-sandi",
   "/ganti-password-wajib",
-  "/api/",
+  "/api",
 ] as const;
 
 /**
